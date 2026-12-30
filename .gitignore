@@ -1,0 +1,32 @@
+# Runtime data & local volumes
+/data/
+/mysql-data/
+
+# Database files & SQLite WAL/SHM journals
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Environment secrets & local overrides
+.env
+.env.*
+!.env.example
+
+# Compiled binaries, test & coverage artifacts
+/vitoolbox
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
