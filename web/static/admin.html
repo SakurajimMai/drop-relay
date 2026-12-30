@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ViToolbox 管理控制台 - 多云存储引擎与安全策略中心</title>
+  <meta name="description" content="ViToolbox 文件中转站管理后台：多云存储后端热切换（Local/S3/R2/OSS/COS/SFTP）、SQLite/MySQL 数据库引擎、操作审计日志与全局配额安全策略管理。">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/admin-extra.css">
+</head>
+<body class="admin-body">
+  <!-- 启动鉴权检测加载层 -->
+  <div class="admin-boot-screen" id="adminBootScreen" aria-live="polite">
+    <div class="admin-boot-box">
+      <div class="brand-icon-box admin-boot-logo" id="bootBrandIcon"></div>
+      <div class="admin-boot-text">正在校验管理控制台会话...</div>
+    </div>
+  </div>
+
+  <!-- 未认证登录门禁 -->
+  <div class="admin-login-gate" id="adminLoginGate" style="display: none;">
+    <div class="admin-login-card">
+      <div class="admin-login-brand">
+        <div class="brand-icon-box admin-login-icon" id="loginBrandIcon"></div>
+        <div>
+          <span class="domain-primary">ViToolbox<span class="domain-tld">.admin</span></span>
+          <span class="domain-desc">多云存储引擎与安全策略控制台</span>
+        </div>
+      </div>
+
+      <div class="admin-inline-banner ok" id="loginInfoBanner" style="display: none;"></div>
+      <div class="admin-inline-banner err" id="loginErrorBanner" style="display: none;"></div>
+
+      <form id="adminLoginForm" class="admin-login-form" autocomplete="off">
+        <div class="field-block">
+          <label class="field-label" for="loginPasswordInput">
+            <span data-admin-icon="lock" data-size="15"></span>
+            <span>管理员访问密码</span>
+          </label>
+          <div class="input-with-action">
+            <input
+              type="password"
+              id="loginPasswordInput"
+              class="vi-input"
+              placeholder="请输入管理员密码..."
+              required
+              autocomplete="current-password"
+            >
+            <button type="button" class="input-eye-btn" id="loginEyeBtn" aria-label="显示或隐藏密码" title="显示/隐藏密码"></button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary-wide" id="loginSubmitBtn">
+          <span data-admin-icon="shield" data-size="18"></span>
+          <span>验证并进入控制台</span>
+        </button>
+      </form>
+
+      <div class="admin-login-footer">
+        <a href="/" class="admin-back-link">
+          <span data-admin-icon="chevronLeft" data-size="15"></span>
+          <span>返回中转站前台 (/)</span>
+        </a>
+        <span class="admin-dot-sep">·</span>
+        <a href="/p2p" class="admin-back-link">局域网飞传 (/p2p)</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 已认证管理后台工作台 -->
+  <div id="adminWorkspace" style="display: none;">
+    <!-- 移动端顶部栏 -->
+    <header class="mobile-topbar">
+      <a href="/admin" class="site-brand" id="mobileAdminBrand">
+        <div class="brand-icon-box" id="mobileAdminBrandIcon"></div>
+        <span class="domain-primary">ViToolbox<span class="domain-tld">.admin</span></span>
+      </a>
+      <div class="mobile-topbar-right">
+        <span class="storage-mini-pill" id="mobileStoragePill">LOCAL</span>
+        <button type="button" class="hamburger-btn" id="adminHamburgerBtn" aria-label="打开管理菜单">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="sidebar-overlay" id="adminSidebarOverlay"></div>
+
+    <!-- 左侧管理导航栏 -->
+    <aside class="sidebar admin-sidebar" id="adminSidebar">
+      <div class="sidebar-header">
+        <a href="/admin" class="site-brand" id="desktopAdminBrand">
+          <div class="brand-icon-box" id="desktopAdminBrandIcon"></div>
+          <div>
+            <span class="domain-primary">ViToolbox<span class="domain-tld">.admin</span></span>
+            <span class="domain-desc">存储调度与安全管理中心</span>
+          </div>
+        </a>
+        <button type="button" class="sidebar-close-btn" id="adminSidebarCloseBtn" aria-label="关闭导航">✕</button>
+      </div>
+
+      <!-- 当前生效存储引擎状态胶囊 -->
+      <div class="admin-active-storage-wrap">
+        <button type="button" class="admin-active-storage-card" id="sidebarStorageQuickBtn" title="点击配置或切换存储后端">
+          <div class="aas-top">
+            <span class="aas-label">
+              <span class="aas-pulse"></span>
+              <span>当前生效存储引擎</span>
+            </span>
+            <span class="aas-code" id="sidebarStorageCode">LOCAL</span>
+          </div>
+          <div class="aas-name-row">
+            <span id="sidebarStorageIcon" class="aas-icon"></span>
+            <span id="sidebarStorageName" class="aas-name">本地磁盘存储</span>
+          </div>
+        </button>
+      </div>
+
+      <nav class="sidebar-menu" aria-label="管理控制台模块导航">
+        <div class="menu-group-title">系统监控与多云调度</div>
+
+        <button type="button" class="nav-item admin-nav-btn active" data-view="overview">
+          <span class="nav-icon-badge" data-admin-icon="dashboard" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span>控制台总览</span>
+            <span class="nav-item-sub">节点负载 · 存储分布 · 快捷运维</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="storage">
+          <span class="nav-icon-badge" data-admin-icon="server" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span>多云存储引擎配置</span>
+            <span class="nav-item-sub">Local · S3 · R2 · OSS · COS · SFTP</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="database">
+          <span class="nav-icon-badge" data-admin-icon="database" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span>数据库引擎配置</span>
+            <span class="nav-item-sub">SQLite · MySQL · 健康度与热切换</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="mcp">
+          <span class="nav-icon-badge" data-admin-icon="plug" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span class="nav-title-with-pill">
+              <span>MCP 服务管理</span>
+              <span class="nav-count-pill" id="navMcpStatusPill">ON</span>
+            </span>
+            <span class="nav-item-sub">AI 接入开关 · Bearer 鉴权 · 令牌统计</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="items">
+          <span class="nav-icon-badge" data-admin-icon="folder" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span class="nav-title-with-pill">
+              <span>中转文件管理</span>
+              <span class="nav-count-pill" id="navItemsCountPill" style="display: none;">0</span>
+            </span>
+            <span class="nav-item-sub">全局检索 · 存储归属 · 强制销毁</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="audit">
+          <span class="nav-icon-badge" data-admin-icon="clipboardList" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span>操作审计日志</span>
+            <span class="nav-item-sub">安全登录 · 运维变更 · 前台生命周期</span>
+          </span>
+        </button>
+
+        <button type="button" class="nav-item admin-nav-btn" data-view="policy">
+          <span class="nav-icon-badge" data-admin-icon="sliders" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span>配额策略与安全</span>
+            <span class="nav-item-sub">上传开关 · 容量配额 · 密码修改</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer admin-sidebar-footer">
+        <div class="admin-footer-btns">
+          <a href="/pan" class="admin-footer-btn">
+            <span data-admin-icon="externalLink" data-size="14"></span>
+            <span>返回前台 (/pan)</span>
+          </a>
+          <button type="button" class="admin-footer-btn logout" id="adminLogoutBtn">
+            <span data-admin-icon="logOut" data-size="14"></span>
+            <span>退出登录</span>
+          </button>
+        </div>
+        <div class="site-footer-note">ViToolbox Admin · 内网离线零依赖</div>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <div class="app-shell">
+      <main class="admin-stage" id="adminStage">
+        <!-- 默认初始密码高危提醒横幅 -->
+        <div class="default-pwd-banner" id="defaultPwdBanner" style="display: none;" role="alert">
+          <div class="dpb-left">
+            <span class="dpb-icon" data-admin-icon="alert" data-size="20"></span>
+            <div class="dpb-text">
+              <strong>安全提醒：当前仍在使用默认管理员密码（admin123456）</strong>
+              <span>为保障中转文件与云存储密钥安全，请立即修改为高强度管理员密码。</span>
+            </div>
+          </div>
+          <button type="button" class="dpb-action-btn" id="jumpChangePwdBtn">
+            <span data-admin-icon="key" data-size="14"></span>
+            <span>立即修改密码</span>
+          </button>
+        </div>
+
+        <!-- 视图 1：控制台总览 -->
+        <section id="viewOverview" class="admin-view">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="dashboard" data-size="24"></span>
+                <span>控制台总览</span>
+              </h1>
+              <p class="admin-page-sub">实时掌握存储引擎工作状态、各池容量水位、后端数据分布与快捷清理运维。</p>
+            </div>
+            <div class="admin-header-actions">
+              <span class="vi-badge ok" id="ovUploadModeBadge">运行正常 · 允许上传</span>
+              <button type="button" class="btn-outline btn-sm" id="ovRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新状态</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- 核心指标卡片网格 -->
+          <div class="ov-metrics-grid" id="ovMetricsGrid"></div>
+
+          <!-- 各存储后端在存数据分布 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="layers" data-size="18"></span>
+                  <span>各存储后端在存数据分布</span>
+                </h2>
+                <p class="admin-panel-desc">支持多云平滑热切换：切换新存储引擎后，历史已存于旧引擎的中转项仍可正常提取并按期自动销毁。</p>
+              </div>
+              <button type="button" class="chip-btn" id="ovGoStorageBtn">
+                <span data-admin-icon="server" data-size="14"></span>
+                <span>管理存储引擎</span>
+              </button>
+            </div>
+            <div class="storage-breakdown-grid" id="ovBreakdownGrid"></div>
+          </div>
+
+          <!-- 快捷运维操作 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="bolt" data-size="18"></span>
+                  <span>快捷存储运维操作</span>
+                </h2>
+                <p class="admin-panel-desc">手动触发过期巡检回收，或在紧急维护时一键物理销毁所有在存中转数据。</p>
+              </div>
+            </div>
+
+            <div class="maint-actions-grid">
+              <div class="maint-card">
+                <div class="maint-info">
+                  <div class="maint-title">
+                    <span data-admin-icon="clock" data-size="17"></span>
+                    <span>立即清理过期与已焚毁文件</span>
+                  </div>
+                  <p class="maint-desc">主动扫描全部中转池，立即擦除并释放已到期或已完成阅后即焚的残留对象与元数据。</p>
+                </div>
+                <button type="button" class="btn-outline" id="btnTriggerCleanup">
+                  <span data-admin-icon="refresh" data-size="15"></span>
+                  <span>立即清理过期文件</span>
+                </button>
+              </div>
+
+              <div class="maint-card danger">
+                <div class="maint-info">
+                  <div class="maint-title">
+                    <span data-admin-icon="trash" data-size="17"></span>
+                    <span>清空全部在存中转数据</span>
+                  </div>
+                  <p class="maint-desc">高危操作：无视剩余有效期，强制销毁当前所有存储后端上的全部文件、图片与文本中转项。</p>
+                </div>
+                <button type="button" class="btn-outline danger" id="btnTriggerPurgeAll">
+                  <span data-admin-icon="flame" data-size="15"></span>
+                  <span>清空全部在存数据</span>
+                </button>
+              </div>
+            </div>
+            <div id="maintResultBanner" class="admin-inline-banner ok" style="display: none; margin-top: 1rem;"></div>
+          </div>
+        </section>
+
+        <!-- 视图 2：多云存储引擎配置 -->
+        <section id="viewStorage" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="server" data-size="24"></span>
+                <span>多云存储引擎配置</span>
+              </h1>
+              <p class="admin-page-sub">支持本地磁盘、标准 S3 / MinIO、Cloudflare R2、阿里云 OSS、腾讯云 COS 与远程 SFTP 无缝切换。</p>
+            </div>
+            <div class="admin-header-actions">
+              <button type="button" class="btn-outline btn-sm" id="stReloadBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>重新加载配置</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- 6 大存储引擎选择卡片 -->
+          <div class="provider-cards-grid" id="providerCardsGrid" role="tablist" aria-label="存储引擎类型选择"></div>
+
+          <!-- 当前选中存储引擎专属配置表单 -->
+          <div class="admin-panel" id="storageFormPanel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title" id="stFormTitle">本地磁盘存储配置</h2>
+                <p class="admin-panel-desc" id="stFormDesc"></p>
+              </div>
+              <div id="stFormStatusBadges" class="st-status-badges"></div>
+            </div>
+
+            <form id="storageConfigForm" autocomplete="off">
+              <div id="storageDynamicFields"></div>
+
+              <!-- 探针测试开关与操作栏 -->
+              <div class="storage-test-bar">
+                <div class="toggle-pill active" id="writeProbeToggle" role="switch" aria-checked="true" tabindex="0">
+                  <div class="toggle-pill-label">
+                    <span data-admin-icon="shield" data-size="16"></span>
+                    <div>
+                      <div>执行真实读写探针测试 (write_probe)</div>
+                      <div class="toggle-sub-hint">开启后将写入临时探针对象、回读校验并自动删除；关闭仅测试基础连通性</div>
+                    </div>
+                  </div>
+                  <span class="toggle-switch"></span>
+                </div>
+
+                <div id="storageProbeBanner" class="admin-inline-banner" style="display: none;"></div>
+
+                <div class="storage-actions-row">
+                  <button type="button" class="btn-outline" id="btnTestStorage">
+                    <span data-admin-icon="activity" data-size="16"></span>
+                    <span>测试连接与读写权限</span>
+                  </button>
+                  <button type="button" class="btn-outline" id="btnSaveStorageOnly">
+                    <span data-admin-icon="save" data-size="16"></span>
+                    <span>仅保存此存储配置</span>
+                  </button>
+                  <button type="submit" class="btn-primary-wide storage-activate-btn" id="btnSaveAndActivateStorage">
+                    <span data-admin-icon="checkCircle" data-size="17"></span>
+                    <span>保存并设为当前生效存储</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- 视图 2.5：数据库引擎配置 -->
+        <section id="viewDatabase" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="database" data-size="24"></span>
+                <span>数据库引擎配置</span>
+              </h1>
+              <p class="admin-page-sub">默认使用纯 Go 内嵌 SQLite（WAL 模式、零外部依赖），也可切换至 MySQL 8.0+ 实现多实例共享持久化。</p>
+            </div>
+            <div class="admin-header-actions">
+              <button type="button" class="btn-outline btn-sm" id="dbRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新数据库状态</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="activity" data-size="18"></span>
+                  <span>当前数据库引擎状态</span>
+                </h2>
+                <p class="admin-panel-desc">实时展示当前生效的数据库驱动类型、连接延迟、版本与核心数据表行数统计。</p>
+              </div>
+              <div id="dbStatusBadges" class="st-status-badges"></div>
+            </div>
+            <div id="dbStatusMount" class="db-status-mount"></div>
+          </div>
+
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="sliders" data-size="18"></span>
+                  <span>数据库连接参数配置</span>
+                </h2>
+                <p class="admin-panel-desc">保存后写入数据目录引导配置文件 <code class="inline-code-tag">db_config.json</code>；开启热切换时若目标库可直连将立即迁移当前内存状态与审计日志并切换，无需重启。</p>
+              </div>
+            </div>
+
+            <form id="dbConfigForm" autocomplete="off">
+              <div class="settings-grid">
+                <div class="field-block full">
+                  <div class="toggle-pill active" id="dbHotSwitchToggle" role="switch" aria-checked="true" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="bolt" data-size="17"></span>
+                      <div>
+                        <div>保存后立即尝试运行时热切换 (hot_switch)</div>
+                        <div class="toggle-sub-hint">目标数据库可直连时立即迁移当前在存中转项、管理员设置与审计日志并切换；不可直连时保留引导配置并提示重启生效</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+
+                <div class="field-block full">
+                  <label class="field-label">
+                    <span data-admin-icon="database" data-size="14"></span>
+                    <span>数据库驱动类型 (driver)</span>
+                  </label>
+                  <div class="filter-pills" id="dbDriverPills" role="tablist" aria-label="数据库驱动类型选择">
+                    <button type="button" class="filter-pill active" data-db-driver="sqlite">SQLite（纯 Go 内嵌 · 默认）</button>
+                    <button type="button" class="filter-pill" data-db-driver="mysql">MySQL 8.0+（外部数据库）</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="dbDynamicFields" style="margin-top: 0.35rem;"></div>
+
+              <div id="dbTestBanner" class="admin-inline-banner" style="display: none; margin-top: 1rem;"></div>
+
+              <div class="admin-form-footer db-form-footer">
+                <button type="button" class="btn-outline" id="btnTestDB">
+                  <span data-admin-icon="activity" data-size="16"></span>
+                  <span>测试数据库连接</span>
+                </button>
+                <button type="submit" class="btn-primary-wide" id="btnSaveDB">
+                  <span data-admin-icon="save" data-size="17"></span>
+                  <span>保存数据库配置</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- 视图 2.8：MCP 服务与访问令牌管理 -->
+        <section id="viewMcp" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="plug" data-size="24"></span>
+                <span>MCP 服务管理</span>
+              </h1>
+              <p class="admin-page-sub">管理 Model Context Protocol (Streamable HTTP &amp; SSE) 服务总开关、强制 Bearer 鉴权策略以及一次性 API 访问令牌生命周期。</p>
+            </div>
+            <div class="admin-header-actions">
+              <span class="vi-badge ok" id="mcpHeaderStatusBadge">MCP 已启用</span>
+              <a href="/mcp-hub" target="_blank" rel="noopener" class="btn-outline btn-sm">
+                <span data-admin-icon="externalLink" data-size="14"></span>
+                <span>前台接入向导</span>
+              </a>
+              <button type="button" class="btn-outline btn-sm" id="mcpRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新列表</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- MCP 开关与鉴权策略面板 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="shield" data-size="18"></span>
+                  <span>MCP 服务开关与安全鉴权策略</span>
+                </h2>
+                <p class="admin-panel-desc">保存后立即热生效，无需重启进程。公网部署建议开启「强制 Token 鉴权」并签发独立访问令牌。</p>
+              </div>
+            </div>
+
+            <form id="mcpSettingsForm" autocomplete="off">
+              <div class="settings-grid">
+                <div class="field-block full">
+                  <div class="toggle-pill active" id="mcpEnabledToggle" role="switch" aria-checked="true" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="plug" data-size="17"></span>
+                      <div>
+                        <div id="mcpEnabledTitle">启用 MCP 服务（允许 AI 客户端接入 /mcp 与 /mcp/sse）</div>
+                        <div class="toggle-sub-hint">默认开启；关闭后所有 MCP HTTP / SSE / Stdio 请求将立即返回 HTTP 503 拒绝响应</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+
+                <div class="field-block full">
+                  <div class="toggle-pill" id="mcpRequireTokenToggle" role="switch" aria-checked="false" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="lock" data-size="17"></span>
+                      <div>
+                        <div id="mcpRequireTokenTitle">强制 Token 鉴权（开启后必须携带有效的 Bearer 访问令牌）</div>
+                        <div class="toggle-sub-hint">关闭时免密开放给个人本机或可信内网使用；开启后请求 /mcp、/mcp/sse、/mcp/messages 必须携带有效的 Authorization: Bearer vtk_... 或 ?token=vtk_...</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mcp-admin-endpoints-bar">
+                <div class="mcp-admin-ep-item">
+                  <span class="mcp-admin-ep-tag">Streamable HTTP</span>
+                  <code id="adminMcpHttpUrl">/mcp</code>
+                  <button type="button" class="chip-btn" id="btnAdminCopyMcpHttp">复制</button>
+                </div>
+                <div class="mcp-admin-ep-item">
+                  <span class="mcp-admin-ep-tag">兼容 SSE</span>
+                  <code id="adminMcpSseUrl">/mcp/sse</code>
+                  <button type="button" class="chip-btn" id="btnAdminCopyMcpSse">复制</button>
+                </div>
+              </div>
+
+              <div class="admin-form-footer">
+                <button type="submit" class="btn-primary-wide admin-save-policy-btn" id="btnSaveMcpSettings">
+                  <span data-admin-icon="save" data-size="17"></span>
+                  <span>保存并热应用 MCP 服务设置</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- MCP 访问令牌签发与管理面板 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="key" data-size="18"></span>
+                  <span>MCP 访问令牌（API Keys）管理</span>
+                </h2>
+                <p class="admin-panel-desc">数据库中仅持久化令牌的 SHA-256 哈希值与脱敏前缀（<code class="inline-code-tag">vtk_xxxx...</code>），完整明文仅在创建成功时展示一次。</p>
+              </div>
+              <span class="vi-badge" id="mcpTokensCountBadge">共 0 个令牌</span>
+            </div>
+
+            <!-- 签发新令牌表单 -->
+            <form id="mcpCreateTokenForm" class="mcp-create-token-bar" autocomplete="off">
+              <div class="mcp-create-input-wrap">
+                <span class="search-prefix-icon" data-admin-icon="key" data-size="15"></span>
+                <input
+                  type="text"
+                  id="mcpTokenNameInput"
+                  class="vi-input mcp-token-name-input"
+                  maxlength="64"
+                  placeholder="输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）..."
+                  required
+                >
+              </div>
+              <button type="submit" class="btn-primary-wide mcp-create-token-btn" id="btnCreateMcpToken">
+                <span data-admin-icon="plus" data-size="16"></span>
+                <span>创建新访问令牌</span>
+              </button>
+            </form>
+
+            <!-- 一次性明文令牌展示横幅 -->
+            <div id="mcpNewTokenRevealBox" class="mcp-token-reveal-box" style="display: none;" role="region" aria-label="新签发一次性访问令牌">
+              <div class="mcp-reveal-head">
+                <div class="mcp-reveal-title">
+                  <span data-admin-icon="checkCircle" data-size="18"></span>
+                  <strong id="mcpRevealTokenName">新令牌已签发</strong>
+                </div>
+                <button type="button" class="chip-btn" id="btnDismissTokenReveal">我已妥善保存，关闭提示</button>
+              </div>
+              <p class="mcp-reveal-warn">请立即复制保存下方完整令牌明文！关闭或刷新后系统将永远无法再次还原该明文（库中仅保留 SHA-256 摘要）：</p>
+              <div class="mcp-reveal-secret-row">
+                <code id="mcpRevealPlaintext" class="mcp-reveal-code"></code>
+                <button type="button" class="btn-outline btn-sm" id="btnCopyRevealedToken">
+                  <span data-admin-icon="copy" data-size="14"></span>
+                  <span>一键复制明文 Token</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 已创建令牌列表 -->
+            <div id="mcpTokensListMount" class="items-list-mount"></div>
+          </div>
+        </section>
+
+        <!-- 视图 3：中转文件管理 -->
+        <section id="viewItems" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="folder" data-size="24"></span>
+                <span>中转文件管理</span>
+              </h1>
+              <p class="admin-page-sub">全局检视所有活跃中转文件、图片与文本便签，查看存储位置与文件清单，支持一键强制物理销毁。</p>
+            </div>
+            <div class="admin-header-actions">
+              <span class="vi-badge" id="itemsSummaryBadge">共 0 项 · 0 B</span>
+              <button type="button" class="btn-outline btn-sm" id="itemsRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新列表</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="admin-panel">
+            <!-- 筛选与搜索工具栏 -->
+            <div class="items-toolbar">
+              <div class="filter-pills" id="itemsKindPills" role="tablist" aria-label="按中转模块筛选">
+                <button type="button" class="filter-pill active" data-kind="">全部模块</button>
+                <button type="button" class="filter-pill" data-kind="pan">小文件 (pan)</button>
+                <button type="button" class="filter-pill" data-kind="img">图片 (img)</button>
+                <button type="button" class="filter-pill" data-kind="txt">纯文本 (txt)</button>
+              </div>
+
+              <form class="items-search-form" id="itemsSearchForm">
+                <div class="items-search-box">
+                  <span class="search-prefix-icon" data-admin-icon="search" data-size="15"></span>
+                  <input
+                    type="text"
+                    id="itemsSearchInput"
+                    class="items-search-input"
+                    placeholder="搜索 4 位提取码、标题或文件名..."
+                    autocomplete="off"
+                  >
+                  <button type="button" class="search-clear-btn" id="itemsSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
+                </div>
+                <button type="submit" class="btn-outline btn-sm">查询</button>
+              </form>
+            </div>
+
+            <!-- 列表容器 -->
+            <div id="itemsTableMount" class="items-list-mount"></div>
+          </div>
+        </section>
+
+        <!-- 视图 3.5：操作审计日志 -->
+        <section id="viewAudit" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="clipboardList" data-size="24"></span>
+                <span>操作审计日志</span>
+              </h1>
+              <p class="admin-page-sub">完整记录管理员登录与运维变更、云存储与数据库配置调整，以及前台中转项创建、提取、阅后即焚与销毁等关键生命周期事件。</p>
+            </div>
+            <div class="admin-header-actions">
+              <span class="vi-badge" id="auditSummaryBadge">共 0 条</span>
+              <button type="button" class="btn-outline btn-sm" id="auditRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新日志</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="admin-panel">
+            <div class="audit-toolbar">
+              <div class="audit-filter-row">
+                <span class="audit-filter-label">分类筛选</span>
+                <div class="filter-pills" id="auditCategoryPills" role="tablist" aria-label="按审计分类筛选">
+                  <button type="button" class="filter-pill active" data-category="">全部</button>
+                  <button type="button" class="filter-pill" data-category="admin">后台运维 admin</button>
+                  <button type="button" class="filter-pill" data-category="security">安全 security</button>
+                  <button type="button" class="filter-pill" data-category="relay">前台 relay</button>
+                </div>
+              </div>
+
+              <div class="audit-filter-row">
+                <span class="audit-filter-label">状态筛选</span>
+                <div class="filter-pills" id="auditStatusPills" role="tablist" aria-label="按审计状态筛选">
+                  <button type="button" class="filter-pill active" data-status="">全部</button>
+                  <button type="button" class="filter-pill" data-status="success">成功 success</button>
+                  <button type="button" class="filter-pill" data-status="failed">失败 failed</button>
+                </div>
+                <div class="audit-toolbar-actions">
+                  <button type="button" class="btn-outline btn-sm" id="auditExportCsvBtn">
+                    <span data-admin-icon="download" data-size="14"></span>
+                    <span>导出 CSV</span>
+                  </button>
+                  <button type="button" class="btn-outline btn-sm" id="auditExportJsonBtn">
+                    <span data-admin-icon="download" data-size="14"></span>
+                    <span>导出 JSON</span>
+                  </button>
+                  <button type="button" class="btn-outline danger btn-sm" id="auditCleanupBtn">
+                    <span data-admin-icon="trash" data-size="14"></span>
+                    <span>清理历史日志</span>
+                  </button>
+                </div>
+              </div>
+
+              <form class="items-search-form audit-search-form" id="auditSearchForm">
+                <div class="items-search-box">
+                  <span class="search-prefix-icon" data-admin-icon="search" data-size="15"></span>
+                  <input
+                    type="text"
+                    id="auditSearchInput"
+                    class="items-search-input"
+                    placeholder="搜索 IP、提取码、动作或详情关键词..."
+                    autocomplete="off"
+                  >
+                  <button type="button" class="search-clear-btn" id="auditSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
+                </div>
+                <button type="submit" class="btn-outline btn-sm">查询</button>
+              </form>
+            </div>
+
+            <div id="auditListMount" class="audit-list-mount"></div>
+            <div id="auditPagination" class="audit-pagination"></div>
+          </div>
+        </section>
+
+        <!-- 视图 4：配额策略与安全 -->
+        <section id="viewPolicy" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="sliders" data-size="24"></span>
+                <span>配额策略与安全</span>
+              </h1>
+              <p class="admin-page-sub">热更新站点维护开关、顶部公告、单文件与总存储容量配额及管理员登录密码，无需重启服务立即生效。</p>
+            </div>
+          </header>
+
+          <!-- 全局策略与配额表单 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="globe" data-size="18"></span>
+                  <span>站点状态、公告与容量配额策略</span>
+                </h2>
+                <p class="admin-panel-desc">保存后立即热应用至内存与持久化配置，前台页面将在下次状态轮询或刷新时自动同步。</p>
+              </div>
+            </div>
+
+            <form id="policyConfigForm" autocomplete="off">
+              <!-- 上传总开关 -->
+              <div class="policy-section-label">运行状态与前台展示</div>
+              <div class="settings-grid">
+                <div class="field-block full">
+                  <div class="toggle-pill active" id="allowUploadToggle" role="switch" aria-checked="true" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="cloudUpload" data-size="17"></span>
+                      <div>
+                        <div id="allowUploadTitle">允许新文件与文本上传（正常运行模式）</div>
+                        <div class="toggle-sub-hint">关闭后系统进入「维护模式」，前台将禁止新上传并展示维护提示，已存在提取码仍可正常下载</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <label class="field-label" for="polSiteTitle">
+                    <span data-admin-icon="edit" data-size="14"></span>
+                    <span>站点名称 (site_title)</span>
+                  </label>
+                  <input type="text" id="polSiteTitle" class="vi-input" maxlength="80" placeholder="例如：ViToolbox 文件中转站">
+                </div>
+
+                <div class="field-block full">
+                  <label class="field-label" for="polAnnouncement">
+                    <span data-admin-icon="megaphone" data-size="14"></span>
+                    <span>全局顶部公告通知 (announcement)</span>
+                  </label>
+                  <textarea id="polAnnouncement" class="vi-textarea admin-short-textarea" rows="2" maxlength="500" placeholder="留空则前台不展示公告栏；填写后将在前台所有模块顶部醒目展示..."></textarea>
+                </div>
+              </div>
+
+              <!-- 单次上传体积与批次数量上限 -->
+              <div class="policy-section-label">单次上传体积与单批数量限制</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polMaxFileMB">单文件体积上限 (MB)</label>
+                  <input type="number" id="polMaxFileMB" class="vi-input" min="1" max="10240" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxBatchMB">多文件批次总上限 (MB)</label>
+                  <input type="number" id="polMaxBatchMB" class="vi-input" min="1" max="20480" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxImageMB">单张图片体积上限 (MB)</label>
+                  <input type="number" id="polMaxImageMB" class="vi-input" min="1" max="1024" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxTextKB">单条文本体积上限 (KB)</label>
+                  <input type="number" id="polMaxTextKB" class="vi-input" min="1" max="65536" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxFilesPerBatch">单批最大文件数 (个)</label>
+                  <input type="number" id="polMaxFilesPerBatch" class="vi-input" min="1" max="500" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxImagesPerBatch">单批最大图片数 (张)</label>
+                  <input type="number" id="polMaxImagesPerBatch" class="vi-input" min="1" max="500" required>
+                </div>
+              </div>
+
+              <!-- 中转池容量与全局存储配额 -->
+              <div class="policy-section-label">中转池容量上限与过期时间策略</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polMaxPanItems">文件中转池容量上限 (批)</label>
+                  <input type="number" id="polMaxPanItems" class="vi-input" min="1" max="100000" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxImgItems">图片暂存池容量上限 (张)</label>
+                  <input type="number" id="polMaxImgItems" class="vi-input" min="1" max="100000" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxTxtItems">文本暂存池容量上限 (条)</label>
+                  <input type="number" id="polMaxTxtItems" class="vi-input" min="1" max="100000" required>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxTotalStorageMB">总存储空间配额 (MB)</label>
+                  <input type="number" id="polMaxTotalStorageMB" class="vi-input" min="10" max="10485760" required>
+                  <span class="field-hint" id="polTotalStorageHint"></span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polDefaultTTL">默认过期时间 (秒)</label>
+                  <input type="number" id="polDefaultTTL" class="vi-input" min="60" max="2592000" required>
+                  <div class="ttl-preset-row">
+                    <span class="field-hint" id="polDefaultTTLHint"></span>
+                    <div class="ttl-chips">
+                      <button type="button" class="mini-preset-btn" data-target="polDefaultTTL" data-val="1800">30分</button>
+                      <button type="button" class="mini-preset-btn" data-target="polDefaultTTL" data-val="3600">1小时</button>
+                      <button type="button" class="mini-preset-btn" data-target="polDefaultTTL" data-val="21600">6小时</button>
+                      <button type="button" class="mini-preset-btn" data-target="polDefaultTTL" data-val="86400">24小时</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polMaxTTL">最大允许过期时间 (秒)</label>
+                  <input type="number" id="polMaxTTL" class="vi-input" min="60" max="7776000" required>
+                  <div class="ttl-preset-row">
+                    <span class="field-hint" id="polMaxTTLHint"></span>
+                    <div class="ttl-chips">
+                      <button type="button" class="mini-preset-btn" data-target="polMaxTTL" data-val="86400">24小时</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxTTL" data-val="259200">3天</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxTTL" data-val="604800">7天</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 审计日志容量保护策略 -->
+              <div class="policy-section-label">审计日志容量保护与自动清理策略</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polAuditRetentionDays">审计日志保留天数 (天)</label>
+                  <input type="number" id="polAuditRetentionDays" class="vi-input" min="1" max="3650" required>
+                  <span class="field-hint">自动清理超过该天数的历史审计日志（默认 30 天）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polAuditMaxEntries">审计日志最大条数上限 (条)</label>
+                  <input type="number" id="polAuditMaxEntries" class="vi-input" min="100" max="1000000" required>
+                  <span class="field-hint">超出上限时自动裁剪最旧的记录（默认 10000 条）</span>
+                </div>
+              </div>
+
+              <div class="admin-form-footer">
+                <button type="submit" class="btn-primary-wide admin-save-policy-btn" id="btnSavePolicy">
+                  <span data-admin-icon="save" data-size="17"></span>
+                  <span>保存并热应用全局配额策略</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 管理员密码修改卡片 -->
+          <div class="admin-panel" id="passwordSecurityCard">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="lock" data-size="18"></span>
+                  <span>修改管理员登录密码</span>
+                </h2>
+                <p class="admin-panel-desc">新密码长度不少于 6 位；修改成功后旧的会话令牌将自动失效以保障安全。</p>
+              </div>
+            </div>
+
+            <form id="adminPasswordForm" autocomplete="off">
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="pwdCurrentInput">当前管理员密码</label>
+                  <input type="password" id="pwdCurrentInput" class="vi-input" placeholder="输入当前密码" required autocomplete="current-password">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="pwdNewInput">新管理员密码（至少 6 位）</label>
+                  <input type="password" id="pwdNewInput" class="vi-input" minlength="6" placeholder="设置高强度新密码" required autocomplete="new-password">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="pwdConfirmInput">确认新管理员密码</label>
+                  <input type="password" id="pwdConfirmInput" class="vi-input" minlength="6" placeholder="再次输入新密码" required autocomplete="new-password">
+                </div>
+              </div>
+
+              <div id="pwdFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;"></div>
+
+              <div class="admin-form-footer">
+                <button type="submit" class="btn-outline" id="btnUpdatePassword">
+                  <span data-admin-icon="key" data-size="16"></span>
+                  <span>确认更新管理员密码</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 通用暗黑安全确认弹窗 -->
+  <div class="modal-backdrop" id="adminConfirmModal" role="dialog" aria-modal="true" aria-labelledby="adminConfirmTitle">
+    <div class="modal-dialog">
+      <h3 id="adminConfirmTitle" class="admin-modal-title">安全操作确认</h3>
+      <p id="adminConfirmMessage" class="admin-modal-desc"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn-outline" id="adminConfirmCancelBtn">取消</button>
+        <button type="button" class="btn-outline danger" id="adminConfirmOkBtn">确认执行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 清空全部数据高危确认弹窗 (需输入 PURGE) -->
+  <div class="modal-backdrop" id="adminPurgeModal" role="dialog" aria-modal="true" aria-labelledby="adminPurgeTitle">
+    <div class="modal-dialog admin-danger-dialog">
+      <h3 id="adminPurgeTitle" class="admin-modal-title danger">
+        <span data-admin-icon="flame" data-size="20"></span>
+        <span>高危确认：清空全部在存中转数据</span>
+      </h3>
+      <p class="admin-modal-desc">
+        此操作将立即从所有已关联的本地及云存储后端中<strong>永久物理擦除全部在存中转文件、图片与文本</strong>，操作不可撤销！
+      </p>
+      <div class="field-block" style="margin-bottom: 16px;">
+        <label class="field-label" for="purgeConfirmInput">
+          请输入大写确认词 <code class="inline-code-tag">PURGE</code> 以解锁执行：
+        </label>
+        <input type="text" id="purgeConfirmInput" class="vi-input mono-confirm-input" placeholder="在此输入 PURGE" autocomplete="off">
+      </div>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn-outline" id="adminPurgeCancelBtn">取消</button>
+        <button type="button" class="btn-outline danger" id="adminPurgeOkBtn" disabled>永久清空全部数据</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 清理历史审计日志弹窗 -->
+  <div class="modal-backdrop" id="adminAuditCleanupModal" role="dialog" aria-modal="true" aria-labelledby="adminAuditCleanupTitle">
+    <div class="modal-dialog admin-danger-dialog">
+      <h3 id="adminAuditCleanupTitle" class="admin-modal-title danger">
+        <span data-admin-icon="trash" data-size="20"></span>
+        <span>清理历史审计日志</span>
+      </h3>
+      <p class="admin-modal-desc">
+        可按保留天数清理旧日志，或勾选下方选项清空全部历史日志。清理动作本身会写入一条新的审计记录。
+      </p>
+      <div class="field-block" style="margin-bottom: 12px;">
+        <label class="field-label" for="auditKeepDaysInput">保留最近 N 天日志（默认 7 天）</label>
+        <input type="number" id="auditKeepDaysInput" class="vi-input" min="0" max="3650" value="7">
+      </div>
+      <label class="audit-clear-check" for="auditClearAllCheck">
+        <input type="checkbox" id="auditClearAllCheck">
+        <span>清空全部历史日志（不再保留最近记录）</span>
+      </label>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn-outline" id="auditCleanupCancelBtn">取消</button>
+        <button type="button" class="btn-outline danger" id="auditCleanupOkBtn">确认清理</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局轻提示 -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

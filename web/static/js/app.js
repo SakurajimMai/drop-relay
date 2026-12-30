@@ -1,0 +1,499 @@
+// Core SPA shell, router, stats polling, modals, lightbox, clipboard & local recent history
+(function () {
+  const RECENT_KEY = 'vitoolbox_recent_items_v1';
+
+  const ViApp = {
+    currentRoute: 'pan',
+    stats: null,
+    siteConfig: {
+      siteTitle: '',
+      announcement: '',
+      allowUpload: true,
+      activeStorage: '',
+      mcpEnabled: true,
+      mcpRequireToken: false
+    },
+    cleanupCurrentView: null,
+    lightboxList: [],
+    lightboxIdx: 0,
+
+    escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    },
+
+    formatBytes(bytes) {
+      const b = Number(bytes || 0);
+      if (b <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const idx = Math.min(Math.floor(Math.log(b) / Math.log(1024)), units.length - 1);
+      const val = b / Math.pow(1024, idx);
+      return `${val >= 100 || idx === 0 ? Math.round(val) : val.toFixed(val >= 10 ? 1 : 2)} ${units[idx]}`;
+    },
+
+    formatDuration(sec) {
+      const s = Math.max(0, Math.floor(Number(sec || 0)));
+      if (s === 0) return '已到期';
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return `${h}小时 ${String(m).padStart(2, '0')}分`;
+      if (m > 0) return `${m}分 ${String(r).padStart(2, '0')}秒`;
+      return `${r}秒`;
+    },
+
+    // Smartly parses 4-digit (or 6-digit) code even if user pasted a full share URL
+    parsePinInput(raw, digits = 4) {
+      const s = String(raw || '').trim();
+      if (s.includes('://') || s.includes('?')) {
+        try {
+          const qIdx = s.indexOf('?');
+          if (qIdx !== -1) {
+            const params = new URLSearchParams(s.slice(qIdx));
+            const c = params.get(digits === 6 ? 'connect' : 'code') || params.get('id');
+            if (c && new RegExp(`^\\d{${digits}}$`).test(c)) {
+              return c;
+            }
+          }
+        } catch (_) {}
+      }
+      return s.replace(/\D/g, '').slice(0, digits);
+    },
+
+    toast(message, type = 'info') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = `toast-item ${type}`;
+      const iconName = type === 'success' ? 'checkCircle' : type === 'error' ? 'alert' : 'microchip';
+      el.innerHTML = `${viIcon(iconName, 16)}<span>${ViApp.escapeHtml(message)}</span>`;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2900);
+    },
+
+    async copyText(text, successMsg = '已复制到剪贴板') {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          ViApp.toast(successMsg, 'success');
+          return true;
+        }
+      } catch (_) {}
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (_) {}
+      ta.remove();
+      if (ok) ViApp.toast(successMsg, 'success');
+      else ViApp.toast('浏览器限制自动复制，请手动选中复制', 'error');
+      return ok;
+    },
+
+    shareUrlFor(kind, code) {
+      const route = kind === 'img' ? '/img' : kind === 'txt' ? '/txt' : '/pan';
+      return `${window.location.origin}${route}?code=${encodeURIComponent(code)}`;
+    },
+
+    qrImageUrl(text, size = 240) {
+      return `/api/qr?size=${size}&text=${encodeURIComponent(text)}`;
+    },
+
+    showQRModal({ title = '手机扫码提取', subtitle = '', code = '', url = '' }) {
+      const modal = document.getElementById('qrModal');
+      document.getElementById('qrModalTitle').textContent = title;
+      document.getElementById('qrModalSub').textContent = subtitle || url;
+      document.getElementById('qrModalImg').src = ViApp.qrImageUrl(url, 260);
+      document.getElementById('qrModalCodeBadge').textContent = code ? `提取码: ${code}` : '';
+      const copyBtn = document.getElementById('qrModalCopyLinkBtn');
+      copyBtn.onclick = () => ViApp.copyText(url, '专属直连链接已复制');
+      modal.classList.add('open');
+    },
+
+    confirmDialog({ title = '安全确认', message = '', confirmText = '确认执行', danger = true }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        const okBtn = document.getElementById('confirmOkBtn');
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+        okBtn.textContent = confirmText;
+        okBtn.className = danger ? 'btn-outline danger' : 'btn-outline';
+
+        const done = (val) => {
+          modal.classList.remove('open');
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          resolve(val);
+        };
+        okBtn.onclick = () => done(true);
+        cancelBtn.onclick = () => done(false);
+        modal.onclick = (e) => {
+          if (e.target === modal) done(false);
+        };
+        modal.classList.add('open');
+      });
+    },
+
+    promptDialog({ title = '修改昵称', initialValue = '', placeholder = '', maxLength = 16 }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('promptModal');
+        const input = document.getElementById('promptInput');
+        const okBtn = document.getElementById('promptOkBtn');
+        const cancelBtn = document.getElementById('promptCancelBtn');
+
+        document.getElementById('promptTitle').textContent = title;
+        input.value = initialValue;
+        input.placeholder = placeholder;
+        input.maxLength = maxLength;
+
+        const done = (val) => {
+          modal.classList.remove('open');
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          input.onkeydown = null;
+          resolve(val);
+        };
+        okBtn.onclick = () => done(input.value.trim());
+        cancelBtn.onclick = () => done(null);
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            done(input.value.trim());
+          } else if (e.key === 'Escape') {
+            done(null);
+          }
+        };
+        modal.onclick = (e) => {
+          if (e.target === modal) done(null);
+        };
+        modal.classList.add('open');
+        setTimeout(() => {
+          input.focus();
+          input.select();
+        }, 30);
+      });
+    },
+
+    openLightbox(items, startIndex = 0) {
+      if (!items || !items.length) return;
+      ViApp.lightboxList = items;
+      ViApp.lightboxIdx = Math.max(0, Math.min(startIndex, items.length - 1));
+      ViApp.renderLightboxSlide();
+      document.getElementById('lightboxModal').classList.add('open');
+    },
+
+    renderLightboxSlide() {
+      const item = ViApp.lightboxList[ViApp.lightboxIdx];
+      if (!item) return;
+      document.getElementById('lightboxImg').src = item.inlineUrl;
+      document.getElementById('lbCaption').textContent = `${ViApp.lightboxIdx + 1}/${ViApp.lightboxList.length} · ${item.name}`;
+      const dl = document.getElementById('lbDownloadBtn');
+      dl.href = item.downloadUrl;
+      dl.setAttribute('download', item.name);
+      document.getElementById('lbPrevBtn').style.display = ViApp.lightboxList.length > 1 ? 'inline-flex' : 'none';
+      document.getElementById('lbNextBtn').style.display = ViApp.lightboxList.length > 1 ? 'inline-flex' : 'none';
+    },
+
+    // Local Recent Uploads History (stored only in this browser)
+    getRecentUploads() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+        const now = Date.now();
+        const valid = raw.filter((it) => it && it.code && it.expiresAtMs > now);
+        if (valid.length !== raw.length) {
+          localStorage.setItem(RECENT_KEY, JSON.stringify(valid));
+        }
+        return valid;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    saveRecentUpload(item, manageToken, label) {
+      const list = ViApp.getRecentUploads().filter((x) => x.code !== item.code);
+      list.unshift({
+        code: item.code,
+        kind: item.kind,
+        label: label || (item.kind === 'txt' ? '纯文本便签' : `${item.file_count} 个文件`),
+        expiresAtMs: new Date(item.expires_at).getTime(),
+        burn: Boolean(item.burn_after_read),
+        hasPassword: Boolean(item.has_password),
+        manageToken: manageToken || ''
+      });
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8)));
+    },
+
+    removeRecentUpload(code) {
+      const list = ViApp.getRecentUploads().filter((x) => x.code !== code);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    },
+
+    clearRecentUploads() {
+      localStorage.removeItem(RECENT_KEY);
+    },
+
+    updatePageTitle() {
+      const brand = ViApp.siteConfig.siteTitle || 'ViToolbox';
+      const titles = {
+        pan: `小文件临时中转站 - 多文件打包与4位提取码 - ${brand}`,
+        img: `临时图片中转站 - 剪贴板贴图与阅后自毁 - ${brand}`,
+        txt: `文本临时中转站 - 纯文本与密码安全暂存 - ${brand}`,
+        p2p: `局域网飞传 - P2P极速互传与同网设备发现 - ${brand}`,
+        'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`
+      };
+      document.title = titles[ViApp.currentRoute] || titles.pan;
+    },
+
+    renderStageCallout() {
+      const stage = document.getElementById('mainStage');
+      if (!stage) return;
+      const { announcement, allowUpload } = ViApp.siteConfig;
+      const isMaintenance = allowUpload === false;
+      const hasAnnouncement = Boolean(announcement);
+
+      let bar = document.getElementById('siteStageCallout');
+      if (!isMaintenance && !hasAnnouncement) {
+        if (bar) bar.remove();
+        return;
+      }
+
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'siteStageCallout';
+        bar.className = 'site-callout-stack';
+        stage.insertBefore(bar, stage.firstChild);
+      } else if (stage.firstChild !== bar) {
+        stage.insertBefore(bar, stage.firstChild);
+      }
+
+      const blocks = [];
+      if (isMaintenance) {
+        blocks.push(`
+          <div class="site-callout-banner maintenance" role="status">
+            <span class="site-callout-icon">${viIcon('alert', 17)}</span>
+            <div class="site-callout-body">
+              <strong>系统维护模式：</strong>当前已暂停新文件与文本上传，已有 4 位提取码仍可正常提取下载。
+            </div>
+          </div>
+        `);
+      }
+      if (hasAnnouncement) {
+        blocks.push(`
+          <div class="site-callout-banner announcement" role="region" aria-label="站点公告">
+            <span class="site-callout-icon">${viIcon('megaphone', 17)}</span>
+            <div class="site-callout-body">${ViApp.escapeHtml(announcement)}</div>
+          </div>
+        `);
+      }
+      bar.innerHTML = blocks.join('');
+    },
+
+    async refreshStats() {
+      try {
+        const res = await fetch('/api/stats', { cache: 'no-store' });
+        const data = await res.json();
+        if (data && data.ok) {
+          ViApp.stats = data.stats;
+          if (typeof data.site_title === 'string') {
+            ViApp.siteConfig.siteTitle = data.site_title.trim();
+          }
+          if (typeof data.announcement === 'string') {
+            ViApp.siteConfig.announcement = data.announcement.trim();
+          }
+          if (typeof data.allow_upload === 'boolean') {
+            ViApp.siteConfig.allowUpload = data.allow_upload;
+          }
+          if (typeof data.active_storage === 'string') {
+            ViApp.siteConfig.activeStorage = data.active_storage;
+          }
+          if (typeof data.mcp_enabled === 'boolean') {
+            ViApp.siteConfig.mcpEnabled = data.mcp_enabled;
+          }
+          if (typeof data.mcp_require_token === 'boolean') {
+            ViApp.siteConfig.mcpRequireToken = data.mcp_require_token;
+          }
+          ViApp.updatePageTitle();
+          ViApp.renderStageCallout();
+
+          document.getElementById('telPan').textContent = `${data.stats.pan_used} / ${data.stats.pan_max}`;
+          document.getElementById('telImgTxt').textContent = `${data.stats.img_files_used} 张 / ${data.stats.txt_used} 条`;
+          document.getElementById('telP2P').textContent = `${data.p2p_online || 0} 台`;
+          document.getElementById('telTotal').textContent = `${data.stats.total_processed_count || 0} 次`;
+          window.dispatchEvent(new CustomEvent('vi-stats-updated', { detail: data }));
+        }
+      } catch (_) {}
+    },
+
+    resolveRoute(pathname) {
+      if (pathname === '/img') return 'img';
+      if (pathname === '/txt') return 'txt';
+      if (pathname === '/p2p' || pathname === '/qq') return 'p2p';
+      if (pathname === '/mcp-hub') return 'mcp-hub';
+      return 'pan';
+    },
+
+    navigate(url, replace = false) {
+      const parsed = new URL(url, window.location.origin);
+      if (replace) {
+        window.history.replaceState({}, '', parsed.pathname + parsed.search);
+      } else if (window.location.pathname + window.location.search !== parsed.pathname + parsed.search) {
+        window.history.pushState({}, '', parsed.pathname + parsed.search);
+      }
+      ViApp.closeMobileSidebar();
+      ViApp.mountRoute();
+    },
+
+    mountRoute() {
+      if (typeof ViApp.cleanupCurrentView === 'function') {
+        ViApp.cleanupCurrentView();
+        ViApp.cleanupCurrentView = null;
+      }
+
+      const route = ViApp.resolveRoute(window.location.pathname);
+      ViApp.currentRoute = route;
+
+      document.querySelectorAll('.nav-item[data-route]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-route') === route);
+      });
+
+      const stage = document.getElementById('mainStage');
+      stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub');
+
+      ViApp.updatePageTitle();
+
+      if (route === 'p2p') {
+        ViApp.cleanupCurrentView = window.ViP2P.mount(stage);
+      } else if (route === 'mcp-hub') {
+        ViApp.cleanupCurrentView = window.ViMCP.mount(stage);
+      } else {
+        ViApp.cleanupCurrentView = window.ViRelay.mount(stage, route);
+      }
+      ViApp.renderStageCallout();
+      ViApp.refreshStats();
+    },
+
+    async quickLookupAndRoute(rawCode) {
+      const code = ViApp.parsePinInput(rawCode, 4);
+      if (code.length !== 4) {
+        ViApp.toast('请输入 4 位数字提取码', 'error');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/relay/${code}`);
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          ViApp.toast(data.error || '提取码不存在或已过期销毁', 'error');
+          return;
+        }
+        const kind = data.item.kind;
+        const targetPath = kind === 'img' ? '/img' : kind === 'txt' ? '/txt' : '/pan';
+        ViApp.navigate(`${targetPath}?code=${code}`);
+      } catch (_) {
+        ViApp.toast('网络请求失败，请检查服务连接', 'error');
+      }
+    },
+
+    closeMobileSidebar() {
+      document.getElementById('mainSidebar').classList.remove('open');
+      document.getElementById('sidebarOverlay').classList.remove('show');
+    },
+
+    initShell() {
+      // Hydrate static shell SVG icons
+      document.getElementById('desktopBrandIcon').innerHTML = viIcon('microchip', 20);
+      document.getElementById('mobileBrandIcon').innerHTML = viIcon('microchip', 19);
+      document.getElementById('dragOverlayIcon').innerHTML = viIcon('cloudUpload', 52);
+      document.querySelectorAll('[data-icon]').forEach((el) => {
+        const sz = Number(el.getAttribute('data-icon-size')) || 17;
+        el.innerHTML = viIcon(el.getAttribute('data-icon'), sz);
+      });
+
+      // Sidebar navigation links
+      document.querySelectorAll('[data-nav]').forEach((link) => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          ViApp.navigate(link.getAttribute('href'));
+        });
+      });
+
+      // Mobile drawer toggles
+      const sidebar = document.getElementById('mainSidebar');
+      const overlay = document.getElementById('sidebarOverlay');
+      document.getElementById('hamburgerBtn').addEventListener('click', () => {
+        const open = sidebar.classList.toggle('open');
+        overlay.classList.toggle('show', open);
+      });
+      document.getElementById('sidebarCloseBtn').addEventListener('click', () => ViApp.closeMobileSidebar());
+      overlay.addEventListener('click', () => ViApp.closeMobileSidebar());
+
+      // Sidebar quick 4-digit extract box
+      const qInput = document.getElementById('quickExtractInput');
+      qInput.addEventListener('input', () => {
+        qInput.value = ViApp.parsePinInput(qInput.value, 4);
+      });
+      document.getElementById('quickExtractForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = qInput.value;
+        qInput.value = '';
+        ViApp.quickLookupAndRoute(val);
+      });
+
+      // QR Modal close
+      const qrModal = document.getElementById('qrModal');
+      document.getElementById('qrModalClose').addEventListener('click', () => qrModal.classList.remove('open'));
+      qrModal.addEventListener('click', (e) => {
+        if (e.target === qrModal) qrModal.classList.remove('open');
+      });
+
+      // Lightbox controls
+      const lbModal = document.getElementById('lightboxModal');
+      document.getElementById('lbCloseBtn').addEventListener('click', () => lbModal.classList.remove('open'));
+      lbModal.addEventListener('click', (e) => {
+        if (e.target === lbModal) lbModal.classList.remove('open');
+      });
+      document.getElementById('lbPrevBtn').addEventListener('click', () => {
+        ViApp.lightboxIdx = (ViApp.lightboxIdx - 1 + ViApp.lightboxList.length) % ViApp.lightboxList.length;
+        ViApp.renderLightboxSlide();
+      });
+      document.getElementById('lbNextBtn').addEventListener('click', () => {
+        ViApp.lightboxIdx = (ViApp.lightboxIdx + 1) % ViApp.lightboxList.length;
+        ViApp.renderLightboxSlide();
+      });
+      window.addEventListener('keydown', (e) => {
+        if (!lbModal.classList.contains('open')) return;
+        if (e.key === 'Escape') lbModal.classList.remove('open');
+        if (e.key === 'ArrowLeft' && ViApp.lightboxList.length > 1) {
+          ViApp.lightboxIdx = (ViApp.lightboxIdx - 1 + ViApp.lightboxList.length) % ViApp.lightboxList.length;
+          ViApp.renderLightboxSlide();
+        }
+        if (e.key === 'ArrowRight' && ViApp.lightboxList.length > 1) {
+          ViApp.lightboxIdx = (ViApp.lightboxIdx + 1) % ViApp.lightboxList.length;
+          ViApp.renderLightboxSlide();
+        }
+      });
+
+      window.addEventListener('popstate', () => ViApp.mountRoute());
+      ViApp.mountRoute();
+      setInterval(() => ViApp.refreshStats(), 15000);
+    }
+  };
+
+  window.ViApp = ViApp;
+  document.addEventListener('DOMContentLoaded', () => ViApp.initShell());
+})();

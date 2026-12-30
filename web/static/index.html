@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ViToolbox 文件中转站 - 极简安全临时文件中转与局域网飞传</title>
+  <meta name="description" content="轻量极客级文件临时中转站。支持小文件多文件打包中转、图片剪贴板中转、纯文本阅后即焚中转与局域网 P2P 跨屏极速飞传，4位提取码与二维码直达，到期自动物理擦除。">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <!-- 全屏拖拽上传遮罩 -->
+  <div class="global-drag-overlay" id="globalDragOverlay">
+    <div id="dragOverlayIcon"></div>
+    <span id="dragOverlayText">松开鼠标即可添加中转文件</span>
+  </div>
+
+  <!-- 移动端顶部栏 -->
+  <header class="mobile-topbar">
+    <a href="/pan" class="site-brand" data-nav="/pan">
+      <div class="brand-icon-box" id="mobileBrandIcon"></div>
+      <span class="domain-primary">ViToolbox<span class="domain-tld">.relay</span></span>
+    </a>
+    <button type="button" class="hamburger-btn" id="hamburgerBtn" aria-label="打开导航菜单">
+      <span></span><span></span><span></span>
+    </button>
+  </header>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- 左侧导航栏 -->
+  <aside class="sidebar" id="mainSidebar">
+    <div class="sidebar-header">
+      <a href="/pan" class="site-brand" data-nav="/pan">
+        <div class="brand-icon-box" id="desktopBrandIcon"></div>
+        <div>
+          <span class="domain-primary">ViToolbox<span class="domain-tld">.relay</span></span>
+          <span class="domain-desc">极客轻量级文件中转中心</span>
+        </div>
+      </a>
+      <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="关闭菜单">✕</button>
+    </div>
+
+    <!-- 全局 4 位提取码直达框 -->
+    <div class="sidebar-quick-extract">
+      <form class="quick-extract-form" id="quickExtractForm">
+        <input
+          type="text"
+          id="quickExtractInput"
+          class="quick-extract-input"
+          inputmode="numeric"
+          maxlength="64"
+          placeholder="输入 4 位提取码直达..."
+          autocomplete="off"
+          aria-label="全局 4 位提取码"
+        >
+        <button type="submit" class="quick-extract-btn">提取</button>
+      </form>
+    </div>
+
+    <nav class="sidebar-menu" aria-label="中转模块导航">
+      <div class="menu-group-title" id="menuGroupTitle">临时中转与跨屏传输</div>
+
+      <a href="/pan" class="nav-item active" data-nav="/pan" data-route="pan">
+        <span class="nav-icon-badge" data-icon="cloudUpload"></span>
+        <span class="nav-item-meta">
+          <span>小文件中转站</span>
+          <span class="nav-item-sub">多文件 · ZIP打包 · 4位提取码</span>
+        </span>
+      </a>
+
+      <a href="/img" class="nav-item" data-nav="/img" data-route="img">
+        <span class="nav-icon-badge" data-icon="images"></span>
+        <span class="nav-item-meta">
+          <span>图片临时中转</span>
+          <span class="nav-item-sub">Ctrl+V贴图 · 在线画廊 · 阅后自毁</span>
+        </span>
+      </a>
+
+      <a href="/txt" class="nav-item" data-nav="/txt" data-route="txt">
+        <span class="nav-icon-badge" data-icon="terminal"></span>
+        <span class="nav-item-meta">
+          <span>文本临时中转</span>
+          <span class="nav-item-sub">密码凭据 · 字节保真 · 阅后即焚</span>
+        </span>
+      </a>
+
+      <a href="/p2p" class="nav-item" data-nav="/p2p" data-route="p2p">
+        <span class="nav-icon-badge" data-icon="bolt"></span>
+        <span class="nav-item-meta">
+          <span>局域网飞传</span>
+          <span class="nav-item-sub">P2P直连 · 同网发现 · 跨屏互传</span>
+        </span>
+      </a>
+
+      <div class="menu-group-title">AI 智能体与开发者生态</div>
+
+      <a href="/mcp-hub" class="nav-item" data-nav="/mcp-hub" data-route="mcp-hub">
+        <span class="nav-icon-badge" data-icon="plug"></span>
+        <span class="nav-item-meta">
+          <span>MCP 智能接入</span>
+          <span class="nav-item-sub">Kettu · Claude · Cursor · 一键配置</span>
+        </span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="telemetry-card" aria-live="polite">
+        <div class="telemetry-row">
+          <span>文件中转池</span>
+          <span class="telemetry-val" id="telPan">- / -</span>
+        </div>
+        <div class="telemetry-row">
+          <span>图片 / 文本暂存</span>
+          <span class="telemetry-val" id="telImgTxt">- 张 / - 条</span>
+        </div>
+        <div class="telemetry-row">
+          <span>飞传在线设备</span>
+          <span class="telemetry-val" id="telP2P">0 台</span>
+        </div>
+        <div class="telemetry-row">
+          <span>累计完成中转</span>
+          <span class="telemetry-val" id="telTotal">0 次</span>
+        </div>
+      </div>
+      <div class="sidebar-footer-bottom">
+        <span class="site-footer-note">© ViToolbox · 到期物理擦除</span>
+        <a href="/admin" class="admin-entry-link" title="打开系统管理后台">
+          <span class="admin-entry-icon" data-icon="shield" data-icon-size="13"></span>
+          <span>管理后台</span>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 主内容舞台 -->
+  <div class="app-shell">
+    <main class="main-stage" id="mainStage"></main>
+  </div>
+
+  <!-- 扫码与分享链接弹窗 -->
+  <div class="modal-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
+    <div class="modal-dialog" style="text-align: center;">
+      <button type="button" class="modal-close" id="qrModalClose" aria-label="关闭弹窗">✕</button>
+      <h3 id="qrModalTitle" style="margin: 0 0 6px; color: #f8fafc; font-size: 1.15rem;">手机扫码提取</h3>
+      <p id="qrModalSub" style="margin: 0 0 14px; font-size: 0.84rem; color: #94a3b8;"></p>
+      <div style="background: #fff; padding: 14px; border-radius: 14px; width: 228px; height: 228px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center;">
+        <img id="qrModalImg" alt="提取二维码" style="width: 100%; height: 100%; display: block;">
+      </div>
+      <div id="qrModalCodeBadge" style="font-family: var(--font-mono); font-size: 1.5rem; font-weight: 800; color: var(--primary); letter-spacing: 5px; margin-bottom: 12px;"></div>
+      <div class="action-row" style="margin-top: 0;">
+        <button type="button" class="btn-outline" id="qrModalCopyLinkBtn">复制专属直连链接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 确认操作弹窗 -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-dialog">
+      <h3 id="confirmTitle" style="margin: 0 0 8px; font-size: 1.1rem; color: #f8fafc;">确认操作</h3>
+      <p id="confirmMessage" style="margin: 0 0 18px; font-size: 0.9rem; color: #cbd5e1; line-height: 1.6;"></p>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button type="button" class="btn-outline" id="confirmCancelBtn">取消</button>
+        <button type="button" class="btn-outline danger" id="confirmOkBtn">确认销毁</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 输入框弹窗 (修改昵称等) -->
+  <div class="modal-backdrop" id="promptModal" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
+    <div class="modal-dialog">
+      <h3 id="promptTitle" style="margin: 0 0 10px; font-size: 1.08rem; color: #f8fafc;">修改设置</h3>
+      <input type="text" id="promptInput" class="vi-input" maxlength="20" autocomplete="off">
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+        <button type="button" class="btn-outline" id="promptCancelBtn">取消</button>
+        <button type="button" class="btn-outline" id="promptOkBtn" style="background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan)); color: #fff; border: none;">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图片灯箱预览弹窗 -->
+  <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-label="原图预览">
+    <div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 94vw;">
+      <img id="lightboxImg" class="lightbox-img" alt="原图预览">
+      <div style="display: flex; align-items: center; gap: 10px; background: rgba(10, 15, 28, 0.92); border: 1px solid var(--border-glass); padding: 7px 14px; border-radius: 99px;">
+        <button type="button" class="chip-btn" id="lbPrevBtn" aria-label="上一张">上一张</button>
+        <span id="lbCaption" style="font-size: 0.82rem; color: #cbd5e1; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
+        <button type="button" class="chip-btn" id="lbNextBtn" aria-label="下一张">下一张</button>
+        <a id="lbDownloadBtn" class="chip-btn" download style="text-decoration: none; color: #34d399; border-color: rgba(16,185,129,0.4);">下载原图</a>
+        <button type="button" class="chip-btn" id="lbCloseBtn" style="color: #f87171; border-color: rgba(239,68,68,0.35);">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局轻提示 -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/relay.js"></script>
+  <script src="/js/p2p.js"></script>
+  <script src="/js/mcp.js"></script>
+</body>
+</html>
