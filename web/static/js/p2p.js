@@ -20,7 +20,10 @@
     const adj = ['极速', '量子', '闪电', '星空', '隐秘', '光年', '赛博', '极客'];
     const noun = ['飞鸟', '海豚', '工匠', '旅人', '节点', '引擎', '猎鹰', '方舟'];
     const num = Math.floor(10 + Math.random() * 89);
-    return `${adj[Math.floor(Math.random() * adj.length)]}${noun[Math.floor(Math.random() * noun.length)]}${num}`;
+    const pickAdj = adj[Math.floor(Math.random() * adj.length)];
+    const pickNoun = noun[Math.floor(Math.random() * noun.length)];
+    const tr = window.ViI18n ? window.ViI18n.t : (x) => x;
+    return `${tr(pickAdj)}${tr(pickNoun)}${num}`;
   }
 
   function loadOrInitIdentity() {

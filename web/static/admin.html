@@ -28,6 +28,7 @@
           <span class="domain-primary">DropRelay<span class="domain-tld">.admin</span></span>
           <span class="domain-desc">多云存储引擎与安全策略控制台</span>
         </div>
+        <div id="loginLangMount" class="login-lang-mount"></div>
       </div>
 
       <div class="admin-inline-banner ok" id="loginInfoBanner" style="display: none;"></div>
@@ -79,6 +80,7 @@
       </a>
       <div class="mobile-topbar-right">
         <span class="storage-mini-pill" id="mobileStoragePill">LOCAL</span>
+        <div id="adminMobileLangMount"></div>
         <button type="button" class="hamburger-btn" id="adminHamburgerBtn" aria-label="打开管理菜单">
           <span></span><span></span><span></span>
         </button>
@@ -98,6 +100,12 @@
           </div>
         </a>
         <button type="button" class="sidebar-close-btn" id="adminSidebarCloseBtn" aria-label="关闭导航">✕</button>
+      </div>
+
+      <!-- 多语言无刷新切换栏 -->
+      <div class="sidebar-lang-bar admin-sidebar-lang-bar">
+        <span class="sidebar-lang-label">界面语言</span>
+        <div id="adminDesktopLangMount"></div>
       </div>
 
       <!-- 当前生效存储引擎状态胶囊 -->
@@ -989,6 +997,9 @@
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
   <script src="/js/icons.js"></script>
+  <script src="/js/i18n-dict-ui.js"></script>
+  <script src="/js/i18n-dict-admin.js"></script>
+  <script src="/js/i18n.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 </html>

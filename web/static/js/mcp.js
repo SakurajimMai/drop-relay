@@ -134,7 +134,10 @@
     const streamUrl = `${origin}/mcp`;
     const sseUrl = `${origin}/mcp/sse`;
     const tok = String(rawToken || '').trim();
-    const effectiveToken = tok || (requireToken ? 'vtk_在此替换为你的访问令牌' : '');
+    const placeholderTok = window.ViI18n
+      ? window.ViI18n.t('vtk_在此替换为你的访问令牌')
+      : 'vtk_在此替换为你的访问令牌';
+    const effectiveToken = tok || (requireToken ? placeholderTok : '');
 
     if (clientId === 'kettu') {
       const serverCfg = {
@@ -577,7 +580,8 @@
           const idx = Number(card.getAttribute('data-prompt-idx'));
           const item = PROMPT_EXAMPLES[idx];
           if (item) {
-            ViApp.copyText(item.prompt, '对话示例已复制，可直接粘贴发送给 AI 助手');
+            const localizedPrompt = window.ViI18n ? window.ViI18n.t(item.prompt) : item.prompt;
+            ViApp.copyText(localizedPrompt, '对话示例已复制，可直接粘贴发送给 AI 助手');
           }
         });
       });
@@ -586,13 +590,18 @@
         renderStatus();
         renderGenerator();
       };
+      const onLangChanged = () => {
+        renderGenerator();
+      };
       window.addEventListener('vi-stats-updated', onStatsUpdated);
+      window.addEventListener('vi-lang-changed', onLangChanged);
 
       renderStatus();
       renderGenerator();
 
       return () => {
         window.removeEventListener('vi-stats-updated', onStatsUpdated);
+        window.removeEventListener('vi-lang-changed', onLangChanged);
       };
     }
   };

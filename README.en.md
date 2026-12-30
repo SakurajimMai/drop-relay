@@ -35,7 +35,7 @@
 
 DropRelay is a self-hosted **temporary file / image / text relay station and LAN cross-device P2P transfer hub**: it unifies streaming temporary file drops, clipboard screenshot galleries, byte-exact burn-after-read notes, zero-disk LAN WebRTC direct transfers, 6-in-1 pluggable cloud object storage, runtime hot-switchable SQLite / MySQL persistence, and redacted audit logging into a single static Go executable — while natively exposing Streamable HTTP, SSE, and CLI Stdio **MCP (Model Context Protocol)** endpoints so browsers, phones, and AI agents share the same **4-digit extraction PIN** workflow.
 
-- **Unified 6-View Workspace**: Five zero-login frontend views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), and MCP Onboarding (`/mcp-hub`) — paired with an authenticated Admin Console (`/admin`) for live quota governance, storage/DB hot-switching, MCP token issuance, and audit exports.
+- **Unified 6-View Multilingual Workspace**: Five zero-login frontend views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), and MCP Onboarding (`/mcp-hub`) — paired with an authenticated Admin Console (`/admin`) for live quota governance, storage/DB hot-switching, MCP token issuance, and audit exports, with **built-in 8-language zero-reload UI switching** (**English**, **简体中文**, **日本語**, **한국어**, **繁體中文**, **Español**, **Français**, **Deutsch**).
 - **Zero-Dependency Single Binary**: Built with `CGO_ENABLED=0`, pure-Go SQLite (`modernc.org/sqlite`), and `go:embed` static assets — zero external CDNs, zero Node.js/glibc runtime dependencies, ready for air-gapped intranets.
 - **Local & Multi-Cloud Data Sovereignty**: Protect `<DATA_DIR>/drop-relay.db`, `db_config.json`, and local relay directories, and change the initial admin password immediately after first login.
 
@@ -107,6 +107,7 @@ flowchart LR
 | **MCP Onboarding (`/mcp-hub`)** | Visual frontend hub displaying live MCP service & token-enforcement status; paste an optional `vtk_` token to **generate and copy ready-to-use JSON configs** for Kettu, Cursor, Claude Desktop (both HTTP & Stdio), Cherry Studio, and Cline. |
 | **Redacted Audit Trail** | End-to-end logging across admin logins, failures, rate limits, password rotations, policy/storage/DB updates, forced destructions, maintenance sweeps, and public/MCP creations, extractions, downloads, burns, and password failures; **automatically masks passwords, DSNs, and cloud SecretKeys**, with category/status/keyword filtering, CSV/JSON export, and automatic retention pruning by days and row limits. |
 | **Live Policy & Hardening** | Hot-update **maintenance mode** (pause/resume new uploads without restarting), site title, global announcement banner, per-file / batch / image / text size caps, and pool quotas; built-in IP login brute-force rate limiting, automatic session revocation on password change, and SHA-256 hashed `vtk_` MCP API keys. |
+| **8-Language Live i18n** | Native offline localization across all 5 public views and `/admin` in **English (`en`)**, **Simplified Chinese (`zh-CN`)**, **Japanese (`ja`)**, **Korean (`ko`)**, **Traditional Chinese (`zh-TW`)**, **Spanish (`es`)**, **French (`fr`)**, and **German (`de`)**; supports browser locale auto-detection, `?lang=` deep links, and `localStorage` persistence with **instant zero-reload switching** (preserving upload queues and active WebRTC P2P sessions) while strictly protecting user filenames, notes, and tokens from translation. |
 
 ## Relay Lifecycle & Physical Destruction
 
@@ -360,7 +361,7 @@ server {
 
 ## Console & Configuration
 
-All frontend assets are embedded under `web/static/`, split into the zero-login public workspace (`/`) and the authenticated Admin Console (`/admin`):
+All frontend assets are embedded under `web/static/`, split into the zero-login public workspace (`/`) and the authenticated Admin Console (`/admin`), both featuring a live 8-language switcher (and `?lang=en|ja|ko|zh-CN|zh-TW|es|fr|de` URL parameter support):
 
 | View / Tab | Route | Key Capabilities |
 | --- | --- | --- |
@@ -420,7 +421,7 @@ drop-relay/
 │   └── server/                   # HTTP router, streaming file/ZIP handlers, admin APIs & integration test suites
 ├── web/
 │   ├── embed.go                  # go:embed static filesystem export
-│   └── static/                   # Embedded dark geek-themed workspace (index.html), console (admin.html) & JS/CSS
+│   └── static/                   # Embedded dark geek-themed workspace (index.html), console (admin.html), 8-locale i18n & JS/CSS
 ├── docs/
 │   └── assets/                   # Vector diagrams (icon.svg, architecture*.svg, lifecycle-flow*.svg, release-pipeline.svg)
 ├── .github/

@@ -35,7 +35,7 @@
 
 DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / 文本即焚中转站与局域网跨屏飞传中心**：它把流式临时网盘、剪贴板截图画廊、字节级保真阅后即焚便签、同网段 WebRTC 点对点直传、六合一多云对象存储、SQLite / MySQL 在线热切换数据库以及全链路脱敏审计统一封装进单个纯静态 Go 程序，并原生提供 Streamable HTTP、SSE 与 CLI Stdio 三种 **MCP（Model Context Protocol）** 接入端点，让浏览器、跨屏手机与 AI 智能体共用同一套 **4 位提取码** 工作流。
 
-- **六页前后台一体**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）五页工作台，独立管理控制台（`/admin`）集中纳管在存数据、配额策略、存储驱动、数据库、MCP 令牌与操作审计。
+- **六页前后台一体（内置 8 语种无刷新切换）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）五页工作台，独立管理控制台（`/admin`）集中纳管在存数据、配额策略、存储驱动、数据库、MCP 令牌与操作审计；前后台全界面原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
 - **零依赖单二进制**：基于 `CGO_ENABLED=0` 纯 Go SQLite 驱动（`modernc.org/sqlite`）与 `go:embed` 静态打包，无外部 CDN 与动态库依赖，内网离线环境解压即跑。
 - **本机与多云存储**：请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db`、`db_config.json` 与本地存储目录，并在首次登录后及时修改管理后台默认密码。
 
@@ -107,6 +107,7 @@ flowchart LR
 | **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Kettu、Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
 | **脱敏操作审计** | 全链路记录管理员登录 / 失败 / 限流、密码修改、策略 / 存储 / 数据库变更、强制销毁、清理任务，以及前台和 MCP 的创建、提取、下载、阅后即焚、密码校验失败等事件；所有密码、DSN 与云存储 SecretKey **自动掩码脱敏**，支持分类 / 状态 / 关键词检索、CSV / JSON 导出及按保留天数与最大条数自动裁剪。 |
 | **热策略与安全防护** | 无需重启即可在 `/admin` 热更新**维护模式**（一键暂停新上传）、站点标题、全局顶部公告、单文件 / 批次 / 图片 / 文本体积上限与各池容量配额；内置 IP 登录防爆破限流、修改管理员密码自动吊销历史会话以及 `vtk_` 令牌 SHA-256 哈希落库机制。 |
+| **八语种无刷新国际化** | 前台五页工作台与 `/admin` 管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
 
 ## 中转生命周期与安全销毁
 
@@ -360,7 +361,7 @@ server {
 
 ## 面板与设置
 
-DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台工作台（`/`）与独立鉴权管理控制台（`/admin`）：
+DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台工作台（`/`）与独立鉴权管理控制台（`/admin`），均支持右上角 / 侧栏一键无刷新切换 8 种界面语言（或通过 `?lang=en`、`?lang=ja`、`?lang=ko`、`?lang=zh-CN` 等参数直达）：
 
 | 页面 / 页签 | 路径 | 主要能力 |
 | --- | --- | --- |
@@ -420,7 +421,7 @@ drop-relay/
 │   └── server/                   # HTTP 路由网关、流式单文件/ZIP 传输处理器、管理 API 与集成测试套件
 ├── web/
 │   ├── embed.go                  # go:embed 静态文件系统导出
-│   └── static/                   # 内嵌暗黑极客风前台工作台（index.html）、管理控制台（admin.html）与原生 JS/CSS
+│   └── static/                   # 内嵌暗黑极客风前台（index.html）、管理后台（admin.html）、8 语种 i18n 引擎与原生 JS/CSS
 ├── docs/
 │   └── assets/                   # 文档矢量图示（icon.svg、architecture.svg、lifecycle-flow.svg、release-pipeline.svg）
 ├── .github/
