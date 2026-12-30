@@ -1,0 +1,789 @@
+package server
+
+import (
+	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"vitoolbox/internal/audit"
+	"vitoolbox/internal/qr"
+	"vitoolbox/internal/store"
+)
+
+const errMaintenanceUploadDisabled = "系统当前处于维护模式，暂停新文件上传"
+
+type apiError struct {
+	OK        bool   `json:"ok"`
+	Error     string `json:"error"`
+	ErrorCode string `json:"error_code,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeStoreErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, apiError{OK: false, Error: err.Error(), ErrorCode: "NOT_FOUND"})
+	case errors.Is(err, store.ErrBurned):
+		writeJSON(w, http.StatusGone, apiError{OK: false, Error: err.Error(), ErrorCode: "BURNED"})
+	case errors.Is(err, store.ErrPasswordRequired):
+		writeJSON(w, http.StatusUnauthorized, apiError{OK: false, Error: err.Error(), ErrorCode: "PASSWORD_REQUIRED"})
+	case errors.Is(err, store.ErrInvalidPassword):
+		writeJSON(w, http.StatusForbidden, apiError{OK: false, Error: err.Error(), ErrorCode: "INVALID_PASSWORD"})
+	case errors.Is(err, store.ErrQuotaExceeded):
+		writeJSON(w, http.StatusInsufficientStorage, apiError{OK: false, Error: err.Error(), ErrorCode: "QUOTA_EXCEEDED"})
+	default:
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error(), ErrorCode: "BAD_REQUEST"})
+	}
+}
+
+func extractToken(r *http.Request) string {
+	if tok := strings.TrimSpace(r.Header.Get("X-Relay-Token")); tok != "" {
+		return tok
+	}
+	return strings.TrimSpace(r.URL.Query().Get("token"))
+}
+
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	p2pOnline := 0
+	if s.p2pHub != nil {
+		p2pOnline = s.p2pHub.OnlineCount()
+	}
+	pol := s.store.Policy()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"stats":             s.store.Stats(),
+		"p2p_online":        p2pOnline,
+		"site_title":        pol.SiteTitle,
+		"announcement":      pol.Announcement,
+		"allow_upload":      pol.AllowUpload,
+		"active_storage":    s.store.ActiveStorage(),
+		"mcp_enabled":       pol.MCPEnabled,
+		"mcp_require_token": pol.MCPRequireToken,
+	})
+}
+
+func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
+	text := strings.TrimSpace(r.URL.Query().Get("text"))
+	if text == "" || len(text) > 1024 {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "二维码内容为空或过长"})
+		return
+	}
+	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+	svg, err := qr.EncodeSVG(text, size)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "生成二维码失败"})
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, svg)
+}
+
+// handleUpload streams multipart file/image uploads to temporary staging files for MIME/size/SHA256
+// verification, then commits them to the active storage backend without buffering large files in RAM.
+func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	pol := s.store.Policy()
+	if !pol.AllowUpload {
+		writeJSON(w, http.StatusServiceUnavailable, apiError{
+			OK:        false,
+			Error:     errMaintenanceUploadDisabled,
+			ErrorCode: "MAINTENANCE_MODE",
+		})
+		return
+	}
+
+	maxFileSize := pol.MaxFileMB * 1024 * 1024
+	maxBatchSize := pol.MaxBatchMB * 1024 * 1024
+	maxImageSize := pol.MaxImageMB * 1024 * 1024
+	maxFilesPerBatch := pol.MaxFilesPerBatch
+	maxImagesPerBatch := pol.MaxImagesPerBatch
+
+	// Cap total body size to MaxBatchSize + 2MB multipart framing overhead.
+	r.Body = http.MaxBytesReader(w, r.Body, maxBatchSize+2*1024*1024)
+
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请使用 multipart/form-data 上传文件"})
+		return
+	}
+
+	opts := store.CreateOptions{
+		Kind:       store.KindPan,
+		TTLSeconds: pol.DefaultTTLSeconds,
+	}
+	if qk := r.URL.Query().Get("kind"); qk == "img" {
+		opts.Kind = store.KindImg
+	}
+
+	var staged []store.IncomingFile
+	defer func() {
+		for _, f := range staged {
+			if f.TempPath != "" {
+				_ = os.Remove(f.TempPath)
+			}
+		}
+	}()
+
+	var totalBytes int64
+	buf := make([]byte, 64*1024)
+
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
+					OK:    false,
+					Error: fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
+				})
+				return
+			}
+			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "解析上传数据流失败"})
+			return
+		}
+
+		formName := part.FormName()
+		fileName := part.FileName()
+
+		// Regular form field
+		if fileName == "" && formName != "file" && formName != "files" && formName != "images" && formName != "images[]" {
+			valBytes, _ := io.ReadAll(io.LimitReader(part, 4096))
+			_ = part.Close()
+			val := strings.TrimSpace(string(valBytes))
+			switch formName {
+			case "kind":
+				if val == "img" {
+					opts.Kind = store.KindImg
+				} else if val == "pan" {
+					opts.Kind = store.KindPan
+				}
+			case "title":
+				if len(val) > 120 {
+					val = val[:120]
+				}
+				opts.Title = val
+			case "ttl":
+				if v, err := strconv.Atoi(val); err == nil {
+					opts.TTLSeconds = v
+				}
+			case "max_downloads":
+				if v, err := strconv.Atoi(val); err == nil {
+					opts.MaxDownloads = v
+				}
+			case "burn":
+				opts.BurnAfterRead = val == "1" || strings.EqualFold(val, "true") || val == "on"
+			case "password":
+				if len(val) > 64 {
+					writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "访问密码长度不能超过 64 位"})
+					return
+				}
+				opts.Password = val
+			}
+			continue
+		}
+
+		// File part
+		maxCount := maxFilesPerBatch
+		maxSingle := maxFileSize
+		maxSingleMB := pol.MaxFileMB
+		if opts.Kind == store.KindImg {
+			maxCount = maxImagesPerBatch
+			maxSingle = maxImageSize
+			maxSingleMB = pol.MaxImageMB
+		}
+		if len(staged) >= maxCount {
+			_ = part.Close()
+			writeJSON(w, http.StatusBadRequest, apiError{
+				OK:    false,
+				Error: fmt.Sprintf("单次最多支持上传 %d 个文件", maxCount),
+			})
+			return
+		}
+
+		tmpFile, err := s.store.NewTempFile()
+		if err != nil {
+			_ = part.Close()
+			writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "创建服务端暂存区失败"})
+			return
+		}
+		tmpPath := tmpFile.Name()
+
+		hasher := sha256.New()
+		var fileSize int64
+		var sniffBuf [512]byte
+		sniffN := 0
+
+		for {
+			n, rErr := part.Read(buf)
+			if n > 0 {
+				if sniffN < len(sniffBuf) {
+					copied := copy(sniffBuf[sniffN:], buf[:n])
+					sniffN += copied
+				}
+				fileSize += int64(n)
+				totalBytes += int64(n)
+
+				if fileSize > maxSingle {
+					_ = tmpFile.Close()
+					_ = os.Remove(tmpPath)
+					_ = part.Close()
+					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
+						OK:    false,
+						Error: fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, fileName),
+					})
+					return
+				}
+				if totalBytes > maxBatchSize {
+					_ = tmpFile.Close()
+					_ = os.Remove(tmpPath)
+					_ = part.Close()
+					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
+						OK:    false,
+						Error: fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB),
+					})
+					return
+				}
+
+				if _, wErr := tmpFile.Write(buf[:n]); wErr != nil {
+					_ = tmpFile.Close()
+					_ = os.Remove(tmpPath)
+					_ = part.Close()
+					writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "写入暂存区失败"})
+					return
+				}
+				hasher.Write(buf[:n])
+			}
+			if errors.Is(rErr, io.EOF) {
+				break
+			}
+			if rErr != nil {
+				_ = tmpFile.Close()
+				_ = os.Remove(tmpPath)
+				_ = part.Close()
+				var maxErr *http.MaxBytesError
+				if errors.As(rErr, &maxErr) {
+					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
+						OK:    false,
+						Error: fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
+					})
+					return
+				}
+				writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "文件传输中断"})
+				return
+			}
+		}
+		_ = tmpFile.Close()
+		_ = part.Close()
+
+		if fileSize == 0 {
+			_ = os.Remove(tmpPath)
+			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "不支持上传 0 字节的空文件"})
+			return
+		}
+
+		detectedMime := detectMime(fileName, part.Header.Get("Content-Type"), sniffBuf[:sniffN])
+		if opts.Kind == store.KindImg && !strings.HasPrefix(detectedMime, "image/") {
+			_ = os.Remove(tmpPath)
+			writeJSON(w, http.StatusBadRequest, apiError{
+				OK:    false,
+				Error: fmt.Sprintf("图片中转站仅允许上传图片格式 (%s 为 %s)", fileName, detectedMime),
+			})
+			return
+		}
+
+		staged = append(staged, store.IncomingFile{
+			Name:     fileName,
+			MimeType: detectedMime,
+			TempPath: tmpPath,
+			Size:     fileSize,
+			SHA256:   hex.EncodeToString(hasher.Sum(nil)),
+		})
+	}
+
+	// Re-validate image MIME types & limits if kind="img" field arrived AFTER file parts in multipart stream.
+	if opts.Kind == store.KindImg {
+		if len(staged) > maxImagesPerBatch {
+			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: fmt.Sprintf("单次最多上传 %d 张图片", maxImagesPerBatch)})
+			return
+		}
+		for _, f := range staged {
+			if f.Size > maxImageSize {
+				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{OK: false, Error: fmt.Sprintf("单张图片不能超过 %d MB", pol.MaxImageMB)})
+				return
+			}
+			if !strings.HasPrefix(f.MimeType, "image/") {
+				writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "图片中转站仅支持上传图片格式文件"})
+				return
+			}
+		}
+	}
+
+	if len(staged) == 0 {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请至少选择一个需要中转的文件"})
+		return
+	}
+
+	view, manageTok, err := s.store.CreateFilesItemWithContext(r.Context(), opts, staged)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayCreate, "", err)
+		writeStoreErr(w, err)
+		return
+	}
+
+	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayCreate, audit.ActorPublic, view.Code, audit.StatusSuccess,
+		fmt.Sprintf("kind=%s, files=%d, size=%d, ttl=%d, burn=%t, has_password=%t",
+			string(view.Kind), view.FileCount, view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword))
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"ok":           true,
+		"item":         view,
+		"manage_token": manageTok,
+	})
+}
+
+type textCreateReq struct {
+	Content      string `json:"content"`
+	Title        string `json:"title"`
+	TTL          int    `json:"ttl"`
+	MaxDownloads int    `json:"max_downloads"`
+	Burn         bool   `json:"burn"`
+	Password     string `json:"password"`
+}
+
+func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
+	pol := s.store.Policy()
+	if !pol.AllowUpload {
+		writeJSON(w, http.StatusServiceUnavailable, apiError{
+			OK:        false,
+			Error:     errMaintenanceUploadDisabled,
+			ErrorCode: "MAINTENANCE_MODE",
+		})
+		return
+	}
+
+	maxTextBytes := pol.MaxTextKB * 1024
+	r.Body = http.MaxBytesReader(w, r.Body, maxTextBytes+64*1024)
+
+	var req textCreateReq
+	ct := r.Header.Get("Content-Type")
+	if strings.Contains(ct, "application/json") {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{OK: false, Error: fmt.Sprintf("文本大小超过上限 (%d KB)", pol.MaxTextKB)})
+				return
+			}
+			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "JSON 格式解析失败"})
+			return
+		}
+	} else {
+		if err := r.ParseForm(); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "表单解析失败"})
+			return
+		}
+		req.Content = r.FormValue("content")
+		req.Title = r.FormValue("title")
+		req.TTL, _ = strconv.Atoi(r.FormValue("ttl"))
+		req.MaxDownloads, _ = strconv.Atoi(r.FormValue("max_downloads"))
+		burnVal := r.FormValue("burn")
+		req.Burn = burnVal == "1" || strings.EqualFold(burnVal, "true") || burnVal == "on"
+		req.Password = r.FormValue("password")
+	}
+
+	if len(req.Content) == 0 {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "文本内容不能为空"})
+		return
+	}
+	if int64(len(req.Content)) > maxTextBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
+			OK:    false,
+			Error: fmt.Sprintf("文本长度不能超过 %d KB", pol.MaxTextKB),
+		})
+		return
+	}
+	if len(req.Password) > 64 {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "访问密码长度不能超过 64 位"})
+		return
+	}
+
+	view, manageTok, err := s.store.CreateTextItemWithContext(r.Context(), store.CreateOptions{
+		Kind:          store.KindTxt,
+		Title:         req.Title,
+		TTLSeconds:    req.TTL,
+		MaxDownloads:  req.MaxDownloads,
+		BurnAfterRead: req.Burn,
+		Password:      req.Password,
+	}, []byte(req.Content))
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayCreate, "", err)
+		writeStoreErr(w, err)
+		return
+	}
+
+	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayCreate, audit.ActorPublic, view.Code, audit.StatusSuccess,
+		fmt.Sprintf("kind=txt, size=%d, ttl=%d, burn=%t, has_password=%t",
+			view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword))
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"ok":           true,
+		"item":         view,
+		"manage_token": manageTok,
+	})
+}
+
+func validateCode(code string) bool {
+	if len(code) != 4 {
+		return false
+	}
+	for i := 0; i < 4; i++ {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) handlePeek(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if !validateCode(code) {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		return
+	}
+	view, err := s.store.Peek(code, extractToken(r))
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"item": view,
+	})
+}
+
+type authBody struct {
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
+func readAuthBody(r *http.Request) authBody {
+	var b authBody
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&b)
+	}
+	if b.Token == "" {
+		b.Token = extractToken(r)
+	}
+	return b
+}
+
+func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if !validateCode(code) {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		return
+	}
+	auth := readAuthBody(r)
+	kind, err := s.store.KindOf(code, auth.Token)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayExtract, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+
+	switch kind {
+	case store.KindTxt:
+		view, raw, err := s.store.ExtractTextWithContext(r.Context(), code, auth.Password, auth.Token)
+		if err != nil {
+			s.logRelayError(r, audit.ActionRelayExtract, code, err)
+			writeStoreErr(w, err)
+			return
+		}
+		s.logAudit(r, audit.CategoryRelay, audit.ActionRelayExtract, audit.ActorPublic, code, audit.StatusSuccess,
+			fmt.Sprintf("kind=txt, download_count=%d, burned_now=%t", view.DownloadCount, view.BurnedNow))
+		if view.BurnedNow {
+			s.logAudit(r, audit.CategoryRelay, audit.ActionRelayBurn, audit.ActorPublic, code, audit.StatusSuccess, "kind=txt, reason=burn_after_read_or_max_downloads")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"item":    view,
+			"content": string(raw),
+		})
+	case store.KindImg:
+		view, tok, err := s.store.ExtractImages(code, auth.Password, auth.Token)
+		if err != nil {
+			s.logRelayError(r, audit.ActionRelayExtract, code, err)
+			writeStoreErr(w, err)
+			return
+		}
+		s.logAudit(r, audit.CategoryRelay, audit.ActionRelayExtract, audit.ActorPublic, code, audit.StatusSuccess,
+			fmt.Sprintf("kind=img, download_count=%d, burned_now=%t", view.DownloadCount, view.BurnedNow))
+		if view.BurnedNow {
+			s.logAudit(r, audit.CategoryRelay, audit.ActionRelayBurn, audit.ActorPublic, code, audit.StatusSuccess, "kind=img, reason=burn_after_read_or_max_downloads")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":    true,
+			"item":  view,
+			"token": tok,
+		})
+	case store.KindPan:
+		view, tok, err := s.store.InspectFiles(code, auth.Password, auth.Token)
+		if err != nil {
+			s.logRelayError(r, audit.ActionRelayExtract, code, err)
+			writeStoreErr(w, err)
+			return
+		}
+		s.logAudit(r, audit.CategoryRelay, audit.ActionRelayExtract, audit.ActorPublic, code, audit.StatusSuccess,
+			fmt.Sprintf("kind=pan, files=%d, download_count=%d", view.FileCount, view.DownloadCount))
+		if view.BurnedNow {
+			s.logAudit(r, audit.CategoryRelay, audit.ActionRelayBurn, audit.ActorPublic, code, audit.StatusSuccess, "kind=pan, reason=burn_after_read_or_max_downloads")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":    true,
+			"item":  view,
+			"token": tok,
+		})
+	default:
+		writeStoreErr(w, store.ErrNotFound)
+	}
+}
+
+func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	fileID := r.PathValue("fileID")
+	if !validateCode(code) || fileID == "" {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "参数错误"})
+		return
+	}
+	token := extractToken(r)
+	password := r.URL.Query().Get("password")
+	inline := r.URL.Query().Get("inline") == "1"
+
+	kind, err := s.store.KindOf(code, token)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayDownload, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+
+	// For pan, downloading a file consumes 1 download count; for img, ExtractImages already counted gallery opening.
+	countDL := kind == store.KindPan && !inline
+
+	view, entry, rc, release, err := s.store.OpenFileStream(r.Context(), code, fileID, password, token, countDL)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayDownload, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+	defer release()
+	defer rc.Close()
+
+	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayDownload, audit.ActorPublic, code, audit.StatusSuccess,
+		fmt.Sprintf("kind=%s, file_id=%s, size=%d, counted=%t", string(kind), fileID, entry.Size, countDL))
+	if view.BurnedNow {
+		s.logAudit(r, audit.CategoryRelay, audit.ActionRelayBurn, audit.ActorPublic, code, audit.StatusSuccess,
+			fmt.Sprintf("kind=%s, file_id=%s, reason=burn_after_read_or_max_downloads", string(kind), fileID))
+	}
+
+	contentType := entry.MimeType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	dispType := "attachment"
+	if inline && strings.HasPrefix(contentType, "image/") {
+		dispType = "inline"
+		if strings.Contains(contentType, "svg") {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+		}
+	}
+	w.Header().Set("Content-Disposition", formatContentDisposition(dispType, entry.Name))
+
+	if rs, ok := rc.(io.ReadSeeker); ok {
+		http.ServeContent(w, r, entry.Name, time.Now(), rs)
+		return
+	}
+
+	if entry.Size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(entry.Size, 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, rc)
+	}
+}
+
+func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if !validateCode(code) {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "提取码格式无效"})
+		return
+	}
+	token := extractToken(r)
+	password := r.URL.Query().Get("password")
+
+	kind, err := s.store.KindOf(code, token)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayDownload, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+	countDL := kind == store.KindPan
+
+	view, files, release, err := s.store.AcquireFiles(code, "", password, token, countDL)
+	if err != nil {
+		s.logRelayError(r, audit.ActionRelayDownload, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+	defer release()
+
+	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayDownload, audit.ActorPublic, code, audit.StatusSuccess,
+		fmt.Sprintf("kind=%s, files=%d, zip=true, counted=%t", string(kind), len(files), countDL))
+	if view.BurnedNow {
+		s.logAudit(r, audit.CategoryRelay, audit.ActionRelayBurn, audit.ActorPublic, code, audit.StatusSuccess,
+			fmt.Sprintf("kind=%s, zip=true, reason=burn_after_read_or_max_downloads", string(kind)))
+	}
+
+	zipName := fmt.Sprintf("ViToolbox_%s.zip", code)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", formatContentDisposition("attachment", zipName))
+
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	usedNames := make(map[string]int)
+	for _, rf := range files {
+		entryName := uniqueZipName(rf.Entry.Name, usedNames)
+		method := zip.Deflate
+		if isAlreadyCompressed(entryName, rf.Entry.MimeType) {
+			method = zip.Store
+		}
+		fh := &zip.FileHeader{
+			Name:     entryName,
+			Method:   method,
+			Modified: time.Now(),
+		}
+		fw, err := zw.CreateHeader(fh)
+		if err != nil {
+			return
+		}
+		src, err := rf.Open(r.Context())
+		if err != nil {
+			continue
+		}
+		_, _ = io.Copy(fw, src)
+		_ = src.Close()
+	}
+}
+
+func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if !validateCode(code) {
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		return
+	}
+	auth := readAuthBody(r)
+	if err := s.store.Destroy(code, auth.Password, auth.Token); err != nil {
+		s.logRelayError(r, audit.ActionRelayDestroy, code, err)
+		writeStoreErr(w, err)
+		return
+	}
+	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayDestroy, audit.ActorPublic, code, audit.StatusSuccess, "manual_destroy=true")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": "云端数据已完成零覆写并彻底物理销毁",
+	})
+}
+
+func detectMime(fileName, headerCT string, sniff []byte) string {
+	sn := http.DetectContentType(sniff)
+	// Trust extension for formats DetectContentType identifies generically as text/plain or application/octet-stream
+	ext := strings.ToLower(filepath.Ext(fileName))
+	if ext != "" {
+		if byExt := mime.TypeByExtension(ext); byExt != "" {
+			if sn == "application/octet-stream" || strings.HasPrefix(sn, "text/plain") {
+				return strings.Split(byExt, ";")[0]
+			}
+			// Keep image/svg+xml when uploaded file is .svg
+			if ext == ".svg" {
+				return "image/svg+xml"
+			}
+		}
+	}
+	if strings.HasPrefix(sn, "image/") {
+		return sn
+	}
+	cleanHeader := strings.TrimSpace(strings.Split(headerCT, ";")[0])
+	if cleanHeader != "" && cleanHeader != "application/octet-stream" && !strings.HasPrefix(cleanHeader, "image/") {
+		return cleanHeader
+	}
+	return strings.Split(sn, ";")[0]
+}
+
+func formatContentDisposition(dispType, filename string) string {
+	escaped := url.PathEscape(filename)
+	asciiFallback := strings.Map(func(r rune) rune {
+		if r >= 32 && r <= 126 && r != '"' && r != '\\' {
+			return r
+		}
+		return '_'
+	}, filename)
+	if asciiFallback == "" {
+		asciiFallback = "download"
+	}
+	return fmt.Sprintf(`%s; filename="%s"; filename*=UTF-8''%s`, dispType, asciiFallback, escaped)
+}
+
+func uniqueZipName(name string, seen map[string]int) string {
+	key := strings.ToLower(name)
+	count := seen[key]
+	seen[key] = count + 1
+	if count == 0 {
+		return name
+	}
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	return fmt.Sprintf("%s (%d)%s", base, count+1, ext)
+}
+
+func isAlreadyCompressed(name, mimeType string) bool {
+	if strings.HasPrefix(mimeType, "image/") && !strings.Contains(mimeType, "bmp") && !strings.Contains(mimeType, "svg") {
+		return true
+	}
+	if strings.HasPrefix(mimeType, "video/") || strings.HasPrefix(mimeType, "audio/") {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	switch ext {
+	case ".zip", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".apk", ".jar",
+		".docx", ".xlsx", ".pptx", ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mp3":
+		return true
+	}
+	return false
+}
