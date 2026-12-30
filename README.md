@@ -1,92 +1,147 @@
-# DropRelay 临时中转站 (Temporary File Relay & LAN P2P Hub)
+<div align="center">
 
-[![CI](https://github.com/SakurajimMai/drop-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/SakurajimMai/drop-relay/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/SakurajimMai/drop-relay?display_name=tag&sort=semver)](https://github.com/SakurajimMai/drop-relay/releases/latest)
-[![GHCR Multi-Arch](https://img.shields.io/badge/GHCR-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay)
-[![Go Version](https://img.shields.io/badge/Go-1.23%2B%20(CGO__ENABLED%3D0)-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+<p><img src="./docs/assets/icon.svg" width="128" alt="DropRelay"></p>
 
-> **一句话定位**：单二进制、免登录的文件/图片/文本临时中转与局域网 WebRTC P2P 飞传中心，内置六合一多云存储、SQLite/MySQL 双数据库、全链路操作审计与三模式 MCP 智能接入服务。  
-> *Single-binary, zero-login temporary file/image/text relay & LAN WebRTC P2P transfer hub in Go — with 6-in-1 cloud storage, SQLite/MySQL, audit logs, and tri-mode MCP server.*
->
-> 📌 **仓库标识说明**：官方仓库为 **[`SakurajimMai/drop-relay`](https://github.com/SakurajimMai/drop-relay)**，GHCR 多架构镜像地址为 `ghcr.io/sakurajimmai/drop-relay`（完整发版与双源镜像推送指南详见 [RELEASE.md](RELEASE.md)）。
+# DropRelay（drop-relay）
 
-**DropRelay** 是一款聚焦**「临时中转、即焚快传与跨屏互传」**的**单二进制、免登录、极客暗黑风文件临时中转与局域网飞传中心**，内置 **MCP (Model Context Protocol) 双协议 AI 智能接入服务**、**可视化管理后台 (`/admin`)**、**可插拔多云存储引擎**、**SQLite / MySQL 可切换持久化数据库**与**操作审计日志系统**。所有静态前端资源通过 `go:embed` 内嵌于单个 Go 可执行文件中，零外部 CDN 依赖，内网离线环境同样开箱即用。
+<p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
-## 核心功能模块
+<p>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.0.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.0.0"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
+  <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.23%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.23+ CGO_ENABLED=0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
+  <a href="#安装与快速开始"><img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-52525b?style=flat-square&labelColor=27272a" alt="Linux · macOS · Windows"></a>
+</p>
 
-1. **小文件临时中转站 (`/pan` / `/`)**
-   - 支持点击选择与**全屏拖拽多文件批量上传**（流式直写存储引擎，低内存占用）
-   - 自动生成 **4 位数字提取码 + 一键提取链接 + 矢量扫码提取二维码**
-   - 支持**单文件下载**与多文件**在线流式 ZIP 打包下载**，自动计算 SHA-256 校验值
-   - 支持自定义自动销毁时间（5 分钟 ~ 24 小时）、**下载次数限制 / 阅后即焚**、**可选访问密码保护**与**提前手动物理销毁**
+<p>
+  <a href="#架构总览"><b>架构</b></a> &nbsp;·&nbsp;
+  <a href="#功能一览"><b>功能</b></a> &nbsp;·&nbsp;
+  <a href="#中转生命周期与安全销毁"><b>安全</b></a> &nbsp;·&nbsp;
+  <a href="#安装与快速开始"><b>安装</b></a> &nbsp;·&nbsp;
+  <a href="#客户端接入"><b>接入</b></a> &nbsp;·&nbsp;
+  <a href="#面板与设置"><b>面板</b></a> &nbsp;·&nbsp;
+  <a href="#开发与测试"><b>开发</b></a> &nbsp;·&nbsp;
+  <a href="./RELEASE.md"><b>发版</b></a>
+</p>
 
-2. **临时图片中转站 (`/img`)**
-   - 支持多图拖拽选择与 **`Ctrl + V` 直接粘贴剪贴板截图**，实时缩略图网格预览
-   - 支持**阅后自毁保护**（采用一次性浏览租约令牌，确保当前提取者正常加载全部缩略图与灯箱大图，同时立即阻断二次提取）
-   - 在线高清画廊 + 全屏灯箱缩放切换 + 一键打包下载原图（ZIP）
+</div>
 
-3. **文本临时中转站 (`/txt`)**
-   - 专为纯文本、长密码、API Token、代码与配置文件设计的临时暂存区
-   - 底层原始字节级存储，特殊转义符、换行与多语言字符 100% 原样还原
-   - 支持**阅后即焚**（首次提取返回后立即销毁）与访问密码保护
+---
 
-4. **局域网飞传 (`/p2p` / `/qq`)**
-   - 内置轻量 WebSocket 信令与**同网段在线设备自动发现**（无需依赖第三方外网 PeerJS 服务，内网离线环境同样可用）
-   - 支持 **6 位数字设备 ID 配对**、**专属直连链接**、**手机扫码配对**与**同网设备一键连接**
-   - 基于 **WebRTC `RTCDataChannel` 点对点直连 + 内存配对流通道自动回退**，支持群发广播与单设备私聊、拖拽发送大文件及 `Ctrl + V` 粘贴截图实时预览，文件全程不落盘服务器
+DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / 文本即焚中转站与局域网跨屏飞传中心**：它把流式临时网盘、剪贴板截图画廊、字节级保真阅后即焚便签、同网段 WebRTC 点对点直传、六合一多云对象存储、SQLite / MySQL 在线热切换数据库以及全链路脱敏审计统一封装进单个纯静态 Go 程序，并原生提供 Streamable HTTP、SSE 与 CLI Stdio 三种 **MCP（Model Context Protocol）** 接入端点，让浏览器、跨屏手机与 AI 智能体共用同一套 **4 位提取码** 工作流。
 
-5. **可视化管理后台 (`/admin`)、6 大可插拔存储后端与数据库引擎**
-   - **总览与实时运维**：实时监控各模块容量池、P2P 在线设备数、各存储后端在存分布，支持一键巡检清理过期项或全量清空在存数据。
-   - **6 大多云存储引擎在线热切换**（自带连接与读写探针测试，切换生效存储后，历史旧存储引擎上的未过期文件仍可正常提取与到期自动清理）：
-     - `local` — **本地磁盘存储**（默认 `<DataDir>/items`，支持零覆写物理安全擦除）
-     - `s3` — **S3 兼容对象存储**（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）
-     - `r2` — **Cloudflare R2**（填写 Account ID 自动推导 R2 Endpoint，默认 `auto` 区域）
-     - `oss` — **阿里云对象存储 OSS**（支持 `oss-cn-hangzhou` 等 Region 自动推导 Virtual-Hosted 域名）
-     - `cos` — **腾讯云对象存储 COS**（支持 `BucketName-AppID` 与 `ap-guangzhou` 等 Region 自动推导域名）
-     - `sftp` — **SFTP 远程服务器**（支持密码认证与 SSH PEM 私钥认证、连接复用与自动建目录）
-   - **SQLite / MySQL 可切换数据库引擎**（`internal/db`，保持 `CGO_ENABLED=0` 纯 Go 单二进制编译）：
-     - 默认 `sqlite`：纯 Go 驱动 `modernc.org/sqlite`，数据库文件 `<DataDir>/drop-relay.db`，启用 WAL、`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖。
-     - 可选 `mysql`：`github.com/go-sql-driver/mysql`，强制补齐 `parseTime=true&charset=utf8mb4&loc=Local`，内置连接池（`MaxOpenConns=25` / `MaxIdleConns=10` / `ConnMaxLifetime=30m`）。
-     - 自动建表迁移：`relay_items`、`relay_files`、`admin_kv_settings`、`audit_logs`、`schema_migrations` 及高频查询复合索引；旧版 `metadata.json` 与 `admin_settings.json` 在新库为空时自动无损导入（不删除旧文件）。
-     - 管理后台「数据库引擎配置」页签可查看当前引擎类型、连接延迟、版本与各表行数，支持测试连接、保存引导配置（`<DataDir>/db_config.json`）并在目标库可直连时运行时热切换。
-   - **操作审计日志**：记录管理员登录/失败/限流、退出、修改密码、策略/存储/数据库配置调整、强制销毁、手动清理、清空全部数据，以及前台创建/提取/下载/阅后即焚/销毁/密码校验失败等事件；支持分类/状态/关键词筛选、分页、CSV/JSON 导出、按天保留或清空历史（清理动作本身也会写入新审计记录），并内置保留天数与最大条数自动裁剪策略。所有详情自动脱敏，不记录明文密码与云存储 SecretKey。
-   - **在存中转项管理**：按模块与关键词检索全部在存文件/图片/文本，支持管理员一键强制销毁。
-   - **系统策略热更新与安全防护**：无需重启即可动态调整维护模式（暂停/恢复新上传）、站点标题、全局顶部公告、单文件/批次/图片/文本体积上限、池容量配额、TTL 上限与审计日志容量策略；内置 IP 登录防爆破限流与密码修改自动吊销旧会话机制。
+- **六页前后台一体**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）五页工作台，独立管理控制台（`/admin`）集中纳管在存数据、配额策略、存储驱动、数据库、MCP 令牌与操作审计。
+- **零依赖单二进制**：基于 `CGO_ENABLED=0` 纯 Go SQLite 驱动（`modernc.org/sqlite`）与 `go:embed` 静态打包，无外部 CDN 与动态库依赖，内网离线环境解压即跑。
+- **本机与多云存储**：请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db`、`db_config.json` 与本地存储目录，并在首次登录后及时修改管理后台默认密码。
 
-6. **原生 MCP (Model Context Protocol) 服务与前台智能接入向导 (`/mcp-hub`)**
-   - **纯 Go 零 CGO 三模式传输支持**：
-     - **Streamable HTTP 主端点 (`/mcp`)**：完整支持 `POST / GET / DELETE /mcp`、`Mcp-Session-Id` 会话管理与协议版本 `2025-03-26` / `2024-11-05` 自动协商，推荐在 Kettu、Cursor、Windsurf、Cline 等现代客户端中直接粘贴 URL 使用。
-     - **HTTP + SSE 兼容端点 (`/mcp/sse` + `/mcp/messages`)**：兼容传统 SSE 模式的 MCP 客户端。
-     - **本地 CLI Stdio 代理模式 (`./drop-relay -mcp-stdio`)**：供 Claude Desktop 等桌面客户端以本地子进程方式启动，底层自动转发至运行中的 DropRelay HTTP 实例以获取在线可访问的 **4 位提取码、直链与二维码**，并**独家支持读取客户端本地文件路径 (`local_path`) 直传中转站**（远程 HTTP `/mcp` 严格禁止读取服务端本地路径以防任意文件读取风险；`stdout` 严格仅输出 JSON-RPC 帧）。
-   - **7 大实用 MCP 工具 + Resources + Prompts**：
-     - `relay_create_text` / `relay_extract_text`：创建与提取临时文本、代码、密钥便签（支持密码保护与阅后即焚）。
-     - `relay_upload_file`：批量上传文件 (`pan`) 或图片画廊 (`img`)，返回 4 位提取码、分享链接、ZIP 打包直链、二维码与各文件 SHA-256。
-     - `relay_inspect`：不消耗阅后即焚配额查看提取码元数据与文件清单。
-     - `relay_download_file`：智能读取文件内容（文本类 ≤5MB 返回 UTF-8 文本块，图片 ≤5MB 返回 MCP `image` 视觉内容块，超大或二进制文件不误焚并返回直链与 ZIP 下载地址）。
-     - `relay_destroy` / `relay_server_status`：按提取码提前物理销毁中转数据、查询节点实时配额与上传状态。
-     - 内置资源 `drop-relay://status`、`drop-relay://relay/{code}` 与快捷提示词 `share-code-or-text`、`extract-by-code`。
-   - **前台 `/mcp-hub` 可视化配置生成器与 `/admin` 令牌管理**：
-     - 前台左侧导航进入 **「MCP 智能接入」(`/mcp-hub`)** 即可实时查看站点 MCP 状态、一键复制 Kettu / Cursor / Claude Desktop (HTTP & Stdio) / Cherry Studio & Cline 的 JSON 配置。
-     - 管理后台 `/admin` **「MCP 服务管理」** 支持热切换 `启用 MCP 服务`、`强制 Token 鉴权`，以及签发/吊销一次性 `vtk_...` 访问令牌（数据库仅存 SHA-256 哈希与脱敏前缀，支持调用次数统计与全链路审计日志追踪 `actor: "mcp:<令牌名>"`）。
+## 目录
 
-## 安全与物理销毁机制
+- [架构总览](#架构总览)
+- [功能一览](#功能一览)
+- [中转生命周期与安全销毁](#中转生命周期与安全销毁)
+- [安装与快速开始](#安装与快速开始)
+- [客户端接入](#客户端接入)
+- [面板与设置](#面板与设置)
+- [目录结构](#目录结构)
+- [开发与测试](#开发与测试)
+- [安全与隐私](#安全与隐私)
+- [开源协议](#开源协议)
 
-- **字节级零覆写擦除 (`local` 存储驱动)**：本地存储文件到期、达到提取次数上限或手动销毁时，先对磁盘文件执行零字节覆写（4MB 以内全量覆写，大文件覆写首尾各 512KB 文件头与中央目录区）并 `fsync`，随后解除文件系统链接；对象存储与 SFTP 后端自动同步删除远端对象。
-- **防聊天预览误焚保护**：通过提取链接打开开启了「阅后即焚」的内容时，采用先 `Peek` 元数据、需真人点击确认后再执行销毁提取的两阶段设计，防止即时通讯软件的 URL 预览爬虫误消耗唯一提取次数。
-- **流式传输引用计数**：正在下载中的文件流由引用计数器保护，确保最后一次下载完整传输完毕后立即触发清理；元数据持久化到数据库后重启仍可恢复未过期中转项与引用保护状态。
+---
 
-## 预编译多架构二进制与 GHCR 镜像快速安装
+## 架构总览
 
-无需安装 Go 或 Node.js 编译环境，可直接拉取 GitHub Container Registry (GHCR) 官方多架构容器镜像，或从 GitHub Releases 下载对应平台的单文件纯静态二进制包即刻运行（完整产物矩阵与发版校验手册见 [RELEASE.md](RELEASE.md)）。
+<p align="center">
+  <img src="./docs/assets/architecture.svg" alt="DropRelay 架构总览：前台中转站、局域网 P2P 设备、AI MCP 客户端与管理后台 → 单二进制 Go 核心引擎（路由网关、鉴权配额、中转生命周期调度、WebSocket P2P 信令、脱敏操作审计）→ 六合一可插拔存储与 SQLite/MySQL 双数据库" width="100%">
+</p>
 
-### 1. 拉取 GHCR 多架构镜像一键运行（`linux/amd64` & `linux/arm64`）
+```mermaid
+flowchart LR
+    subgraph Clients["入口与客户端"]
+        A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub"]
+        B["AI 智能体（三模式 MCP）<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
+        C["管理控制台 /admin<br/>配额 · 存储 · 数据库 · 令牌 · 审计"]
+    end
+
+    subgraph Core["Go 服务内核（单二进制 · CGO_ENABLED=0 · 默认 :8090）"]
+        Router["HTTP 路由与内嵌静态资源<br/>go:embed web/static · -healthcheck"]
+        Auth["鉴权与安全边界<br/>HMAC 会话 · 登录限流 · vtk_ 令牌<br/>远程阻断 local_path"]
+        Engine["临时中转引擎 internal/store<br/>4 位提取码 · 流式直写与在线 ZIP<br/>Peek 防误焚 · 画廊租约 · 引用计数"]
+        P2P["局域网飞传中心 internal/p2p<br/>同网自动发现 · 6 位配对码<br/>WebRTC 直连 + 内存流回退"]
+        Audit["脱敏操作审计 internal/audit<br/>四类事件 · 密钥掩码 · CSV/JSON 导出"]
+    end
+
+    subgraph Backends["存储与持久化后端"]
+        S1["六合一可插拔存储驱动<br/>local · s3 · r2 · oss · cos · sftp"]
+        S2["双数据库引擎（支持热切换）<br/>SQLite WAL (drop-relay.db) · MySQL 8.0+"]
+    end
+
+    A -->|"HTTP 流式上传 / WebSocket"| Router
+    B -->|"JSON-RPC 2.0 · Bearer vtk_*"| Router
+    C -->|"HMAC Cookie / Bearer"| Router
+    Router --> Auth --> Engine --> S1
+    Engine --> S2
+    Router --> P2P
+    Engine --> Audit --> S2
+    Auth --> Audit
+```
+
+> 分层与传输：前台中转数据面（`/api/relay/*`）、局域网飞传信令面（`/api/p2p/ws`）、AI 接入协议面（`/mcp`、`/mcp/sse`）与后台运维控制面（`/api/admin/*`）共享同一个 Go 进程内的存储与配额调度器（`internal/store`），但各自拥有独立的鉴权与安全边界。远程 HTTP `/mcp` 端点严禁访问服务器本地文件系统路径（`local_path`）；需要直接上传客户端本机文件时，由客户端以本地子进程方式运行 `drop-relay -mcp-stdio`，在客户端侧完成文件读取后再流式转发至中转服务端。多平台发版与双源镜像构建细则见 [`RELEASE.md`](./RELEASE.md)。
+
+## 功能一览
+
+| 模块 | 能力 |
+| --- | --- |
+| **文件中转站 (`/pan`)** | 点击选择或**全屏拖拽多文件批量流式直传**（低内存占用）；自动签发 **4 位数字提取码 + 一键分享链接 + 矢量 SVG 二维码**；支持单文件直链下载与多文件**在线流式合成 ZIP 打包下载**，自动计算每个文件的 SHA-256 摘要；支持自定义存活时长（1 分钟 ~ 7 天）、下载次数限制、阅后即焚、访问密码保护与提前手动物理销毁。 |
+| **贴图画廊 (`/img`)** | 支持多图拖拽上传与 **`Ctrl + V` 直接粘贴剪贴板截图**，实时网格缩略图预览；内置高清在线画廊、全屏灯箱缩放切换与原图 ZIP 一键打包；开启**阅后自毁**后自动签发**一次性浏览租约令牌**，保证当前提取者完整加载全部缩略图与灯箱大图，同时立即阻断后续任何二次提取。 |
+| **即焚文本 (`/txt`)** | 面向临时代码片段、长密码、API Key 与配置文件的纯文本暂存区；底层按**原始字节流原样存取**，多语言字符、缩进、特殊转义符与换行符 100% 零损还原；支持阅后即焚与独立访问密码保护。 |
+| **局域网飞传 (`/p2p`)** | 内置轻量 WebSocket 信令与**同网段在线设备自动发现**，不依赖外网第三方 PeerJS 服务，纯内网离线环境开箱可用；支持 **6 位数字配对码**、直连链接、手机扫码配对与同网设备一键互连；优先建立 **WebRTC `RTCDataChannel` 点对点直连**，受限网段自动无缝回退内存配对流通道，支持接收前确认开关、群发广播 / 单聊私发、大文件拖拽与剪贴板贴图，**文件全程零落盘服务器**。 |
+| **六合一多云存储** | 内置 `local`（本地磁盘零字节覆写物理擦除）、`s3`（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）、`r2`（Cloudflare R2，填 Account ID 自动推导端点）、`oss`（阿里云 OSS 地域自动拼装）、`cos`（腾讯云 COS `BucketName-AppID` 推导）与 `sftp`（SSH 密码 / PEM 私钥双认证、连接复用与递归建目录）；后台支持**一键真实读写探针测试与在线热切换**。 |
+| **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在 `/admin` 测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
+| **三模式原生 MCP** | 同时支持现代 **Streamable HTTP**（`POST/GET/DELETE /mcp`，自动协商 `2025-03-26` / `2024-11-05` 协议与 `Mcp-Session-Id`）、传统 **HTTP + SSE**（`/mcp/sse` + `/mcp/messages`）以及 **本地 CLI Stdio 代理**（`./drop-relay -mcp-stdio`，`stdout` 严格隔离为纯 JSON-RPC 行帧）；内置 7 大工具、2 项资源与 2 套提示词模板。 |
+| **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Kettu、Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
+| **脱敏操作审计** | 全链路记录管理员登录 / 失败 / 限流、密码修改、策略 / 存储 / 数据库变更、强制销毁、清理任务，以及前台和 MCP 的创建、提取、下载、阅后即焚、密码校验失败等事件；所有密码、DSN 与云存储 SecretKey **自动掩码脱敏**，支持分类 / 状态 / 关键词检索、CSV / JSON 导出及按保留天数与最大条数自动裁剪。 |
+| **热策略与安全防护** | 无需重启即可在 `/admin` 热更新**维护模式**（一键暂停新上传）、站点标题、全局顶部公告、单文件 / 批次 / 图片 / 文本体积上限与各池容量配额；内置 IP 登录防爆破限流、修改管理员密码自动吊销历史会话以及 `vtk_` 令牌 SHA-256 哈希落库机制。 |
+
+## 中转生命周期与安全销毁
+
+<p align="center">
+  <img src="./docs/assets/lifecycle-flow.svg" alt="中转生命周期与防误焚物理销毁流程：流式接收校验 → 写入活跃存储驱动 → 签发 4 位提取码 → Peek 防爬虫误焚预检 → 真人确认提取/流式打包 → 引用计数归零后物理零覆写擦除" width="100%">
+</p>
+
+**六合一存储驱动速查**
+
+| 驱动标识 | 存储后端 | 典型配置项与特性 | 销毁方式 |
+| --- | --- | --- | --- |
+| `local` | 本地磁盘存储（默认） | 默认目录 `<DataDir>/items`，原子临时文件写入后重命名 | 零字节物理覆写 + `fsync` + `unlink` |
+| `s3` | AWS S3 / MinIO / 兼容存储 | 支持自定义 `endpoint`、`region` 与 `force_path_style` 开关 | 远端 `DeleteObject` 同步擦除 |
+| `r2` | Cloudflare R2 | 填写 `account_id` 自动拼装 `<id>.r2.cloudflarestorage.com`，默认 `auto` 区域 | 远端 `DeleteObject` 同步擦除 |
+| `oss` | 阿里云对象存储 OSS | 填写 `oss-cn-hangzhou` 等地域自动拼装 Virtual-Hosted 域名，支持内网 Endpoint | 远端 `DeleteObject` 同步擦除 |
+| `cos` | 腾讯云对象存储 COS | 支持 `BucketName-AppID`（如 `drop-relay-1250000000`）与 `ap-guangzhou` 等地域推导 | 远端 `DeleteObject` 同步擦除 |
+| `sftp` | SFTP 远程服务器 | 支持 SSH 密码与 RSA / Ed25519 / ECDSA PEM 私钥认证，自动建目录与连接保活 | 远程 SFTP `Remove` 同步删除 |
+
+**防误焚与物理清理策略速查**
+
+| 机制 | 工作方式 | 解决的核心痛点 |
+| --- | --- | --- |
+| **两阶段 `Peek → Extract`** | 打开提取链接时先调 `GET /api/relay/{code}` 只读公开摘要，真人点击提取后再调 `POST /extract` 扣减次数 | 彻底杜绝微信、Telegram、Slack、飞书等聊天软件的 URL 预览爬虫误消耗唯一一次「阅后即焚」配额 |
+| **画廊一次性浏览租约** | `/img` 开启阅后自毁并提取成功后签发短时绑定租约 Token，凭租约加载该批次缩略图与原图 | 避免多图画廊刚提取第一张缩略图即触发销毁导致其余图片 404，同时严防他人二次提取提取码 |
+| **下载流引用计数保护** | 标记过期或达次数上限时先置 `PendingDelete` 阻断新请求，待所有在途下载流 `RefCount → 0` 后再删底层文件 | 防止大文件或流式多文件 ZIP 下载到一半时因恰好到达 TTL 或下载次数上限而被中途切断 |
+| **字节级零覆写擦除** | `local` 驱动删除前：≤ 4 MB 文件全量写零；> 4 MB 大文件对首尾各 512 KB 头部与中央目录区写零并 `fsync` | 降低本地磁盘块残留敏感文件头、ZIP 目录索引与短文本凭证的可恢复风险 |
+| **存储引擎历史绑定** | 每个中转项在 `relay_items` 中持久化写入时的驱动类型；后台热切换存储后按项路由读取与销毁 | 在 `/admin` 从 `local` 热切换到 `r2` / `s3` 后，旧引擎上尚未过期的存量提取码依然可正常下载和到期清理 |
+
+## 安装与快速开始
+
+### 1. 拉取 GHCR 多架构镜像一键运行（推荐）
+
+官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新稳定版镜像（OCI 镜像路径中用户名固定全小写 sakurajimmai，也可固定版本如 :v1.0.0）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.0.0）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
-# 单容器一键启动（默认启用内嵌纯 Go SQLite，数据持久化至宿主机 ./data）
+# 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
 docker run -d --name drop-relay \
   -p 8090:8090 \
   -e TZ=Asia/Shanghai \
@@ -97,188 +152,127 @@ docker run -d --name drop-relay \
   ghcr.io/sakurajimmai/drop-relay:latest
 ```
 
-### 2. 下载预编译纯静态二进制与 SHA-256 校验（Linux / macOS / Windows）
+启动后即可访问：
+- **前台中转站与局域网飞传**：`http://localhost:8090`
+- **MCP 可视化接入向导**：`http://localhost:8090/mcp-hub`
+- **管理控制台**：`http://localhost:8090/admin`（未设置 `ADMIN_PASSWORD` 时初始默认密码为 `admin123456`）
 
-GitHub Releases 自动提供 6 大平台 `CGO_ENABLED=0` 纯静态包（`drop-relay_<version>_<os>_<arch>.tar.gz` / `.zip`）及 `checksums.txt` 校验清单：
+### 2. 下载预编译纯静态二进制（含 SHA-256 校验）
 
-#### Linux (`amd64` / `arm64`)
+[GitHub Releases](https://github.com/SakurajimMai/drop-relay/releases/latest) 提供 Linux、macOS、Windows 六大架构的 `CGO_ENABLED=0` 单文件归档包与 `checksums.txt`，无需安装 Go、Node.js 或 SQLite 运行时。
+
+**Linux（`amd64` / `arm64`）**
 
 ```bash
-OWNER="SakurajimMai"
 VERSION="v1.0.0"
-ARCH="amd64"   # ARM64 服务器 / 树莓派请改为 arm64
+ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
-curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
-curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/checksums.txt"
-
-# SHA-256 完整性校验（已下载全量资产可直接运行 sha256sum -c checksums.txt；仅下载单平台包可加 --ignore-missing）
+curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
+curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
 
-# 解压并启动
 tar -xzf "drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
 chmod +x ./drop-relay
 ./drop-relay -addr :8090 -data ./data -admin-password yourStrongPassword
 ```
 
-#### macOS (Apple Silicon `arm64` / Intel `amd64`)
+**macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-OWNER="SakurajimMai"
 VERSION="v1.0.0"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
-curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
-curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/checksums.txt"
-
-# SHA-256 完整性校验
+curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
+curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/checksums.txt"
 grep "drop-relay_${VERSION}_darwin_${ARCH}.tar.gz" checksums.txt | shasum -a 256 -c -
 
-# 解压、清除首次下载隔离标记并启动
 tar -xzf "drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
 xattr -d com.apple.quarantine ./drop-relay 2>/dev/null || true
 chmod +x ./drop-relay
 ./drop-relay -addr :8090 -data ./data -admin-password yourStrongPassword
 ```
 
-#### Windows (`amd64` / `arm64` PowerShell)
+**Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Owner = "SakurajimMai"
 $Version = "v1.0.0"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
-Invoke-WebRequest "https://github.com/$Owner/drop-relay/releases/download/$Version/$ZipFile" -OutFile $ZipFile
-Invoke-WebRequest "https://github.com/$Owner/drop-relay/releases/download/$Version/checksums.txt" -OutFile "checksums.txt"
+Invoke-WebRequest "https://github.com/SakurajimMai/drop-relay/releases/download/$Version/$ZipFile" -OutFile $ZipFile
+Invoke-WebRequest "https://github.com/SakurajimMai/drop-relay/releases/download/$Version/checksums.txt" -OutFile "checksums.txt"
 
-# SHA-256 完整性校验
 $ActualHash = (Get-FileHash -Path $ZipFile -Algorithm SHA256).Hash.ToLower()
-Select-String -Path "checksums.txt" -Pattern "$ActualHash\s+\*?$ZipFile"
+if (-not (Select-String -Path "checksums.txt" -Pattern "^$ActualHash\s+\*?$ZipFile$")) {
+    throw "SHA-256 校验失败: $ZipFile"
+}
 
-# 解压并启动
 Expand-Archive -Path $ZipFile -DestinationPath . -Force
 .\drop-relay.exe -addr :8090 -data .\data -admin-password yourStrongPassword
 ```
 
-## Docker & Docker Compose 一键部署（源码构建与编排）
+### 3. 使用 Docker Compose 编排（支持联动 MySQL 8.0+）
 
-项目内置多阶段构建 [Dockerfile](Dockerfile) 与 [docker-compose.yml](docker-compose.yml)，编译后镜像轻量精简，支持挂载宿主机目录自动修正权限并以非 root 用户（`droprelay:10001`）安全运行，自带原生 `-healthcheck` 健康探针。
+仓库内置多阶段构建 [`Dockerfile`](./Dockerfile) 与 [`docker-compose.yml`](./docker-compose.yml)，挂载宿主机目录时由 [`docker-entrypoint.sh`](./docker-entrypoint.sh) 自动修正 `/data` 权限并降权运行：
 
 ```bash
-# 1. （可选）复制环境变量模板按需调整端口、单文件上限、管理后台初始密码与数据库引擎
+git clone https://github.com/SakurajimMai/drop-relay.git
+cd drop-relay
+
+# 按需复制环境变量模板（可配置端口、单文件上限、管理员初始密码或 MySQL 连接参数）
 cp .env.example .env
 
-# 2. 一键构建并后台启动（默认使用内嵌 SQLite，数据持久化在 ./data/drop-relay.db）
+# 构建并后台启动（默认持久化在 ./data/drop-relay.db）
 docker compose up -d --build
-
-# 3. 查看容器状态与健康检查结果
 docker compose ps
-docker compose logs -f
 ```
 
-也可以直接使用 `docker run` 单命令启动：
+> 切换 MySQL 8.0+：在 `.env` 中填入 `DB_DRIVER=mysql` 与 `DB_DSN=droprelay:changeMe@tcp(mysql:3306)/drop_relay?parseTime=true&charset=utf8mb4&loc=Local`（或取消 `docker-compose.yml` 中 `mysql` 服务注释），也可在容器启动后直接进入 `/admin`「数据库引擎配置」页签在线测试并热切换。
+
+### 4. 从源码本地编译
 
 ```bash
-docker build -t drop-relay:latest .
-docker run -d --name drop-relay \
-  -p 8090:8090 \
-  -e MAX_FILE_MB=100 \
-  -e ADMIN_PASSWORD=yourStrongPassword \
-  -e DB_DRIVER=sqlite \
-  -v "$(pwd)/data:/data" \
-  --restart unless-stopped \
-  drop-relay:latest
-```
-
-使用 MySQL 8.0+ 时示例：
-
-```bash
-docker run -d --name drop-relay \
-  -p 8090:8090 \
-  -e DB_DRIVER=mysql \
-  -e DB_DSN='droprelay:changeMe@tcp(127.0.0.1:3306)/drop_relay?parseTime=true&charset=utf8mb4&loc=Local' \
-  -v "$(pwd)/data:/data" \
-  drop-relay:latest
-```
-
-启动后访问：
-- 前台中转站与局域网飞传：`http://localhost:8090`
-- 管理控制台：`http://localhost:8090/admin`（未配置 `ADMIN_PASSWORD` 时初始默认密码为 `admin123456`，登录后请立即在「配额策略与安全」中修改）
-
-### Nginx 反向代理参考配置（支持大文件流式上传与 P2P WebSocket 信令）
-
-```nginx
-server {
-    listen 80;
-    server_name relay.example.com;
-
-    # 允许大文件与多文件批次流式直传，避免网关缓冲落盘
-    client_max_body_size 320m;
-    proxy_request_buffering off;
-    proxy_buffering off;
-
-    location / {
-        proxy_pass http://127.0.0.1:8090;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        # 支持局域网飞传 /api/p2p/ws WebSocket 升级
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
-    }
-}
-```
-
-## 本地源码编译与直接启动
-
-```bash
-# 运行全部单元测试（纯 Go 零 CGO）与并发竞态检测
-CGO_ENABLED=0 go test -count=1 ./...
-go test -race -count=1 ./...
-
-# 前端脚本语法检查
-for f in web/static/js/*.js; do node --check "$f"; done
-
-# 直接运行（默认监听 :8090，数据目录 ./data，默认 SQLite）
-go run .
-
-# 编译为独立单文件二进制（已内嵌全部前端与管理后台资源）
-CGO_ENABLED=0 go build -o drop-relay .
+# 需要 Go 1.23+（全程 CGO_ENABLED=0 纯静态编译）
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
 ./drop-relay -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
 ```
 
-### 常用命令行参数与环境变量
+### 5. 用 curl 与内置探针验证
 
-| 参数 | 环境变量 | 默认值 | 说明 |
-|---|---|---|---|
-| `-addr` | `ADDR` / `PORT` | `:8090` | HTTP 监听地址 |
-| `-data` | `DATA_DIR` | `./data` | 临时文件、数据库文件、引导配置与本地存储根目录 |
-| `-max-file-mb` | `MAX_FILE_MB` | `100` | 初始单文件最大体积 (MB)，支持在 `/admin` 热修改 |
-| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | 初始单批次多文件总体积上限 (MB)，支持在 `/admin` 热修改 |
-| `-admin-password` | `ADMIN_PASSWORD` | `admin123456` | 管理后台初始密码（若已在后台修改密码，则以持久化密码为准） |
-| - | `SECRET` | 随机生成 | 访问令牌与后台会话 HMAC 签名密钥 |
-| `-db-driver` | `DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（纯 Go 内嵌）或 `mysql` |
-| `-db-dsn` | `DB_DSN` | `<DataDir>/drop-relay.db` | SQLite 文件路径或标准 MySQL DSN |
-| `-db-sqlite-path` | `DB_SQLITE_PATH` | `<DataDir>/drop-relay.db` | SQLite 自定义数据库文件路径（可选） |
-| `-db-host` | `DB_HOST` | `127.0.0.1` | MySQL 主机（DSN 为空时使用） |
-| `-db-port` | `DB_PORT` | `3306` | MySQL 端口 |
-| `-db-user` | `DB_USER` | - | MySQL 用户名 |
-| `-db-password` | `DB_PASSWORD` | - | MySQL 密码 |
-| `-db-name` | `DB_NAME` | - | MySQL 数据库名（例如 `drop_relay`） |
-| `-mcp-stdio` | - | `false` | 以本地 MCP Stdio 代理子进程模式运行（日志仅写 `stderr`） |
-| `-mcp-url` | `MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 连接的在线 DropRelay 服务地址 |
-| `-mcp-token` | `MCP_TOKEN` | - | `-mcp-stdio` 访问令牌（当后台开启强制 Token 鉴权时传入 `vtk_...`） |
+```bash
+# 1. 原生二进制健康探针（返回码 0 表示实例就绪，亦用于容器 HEALTHCHECK）
+./drop-relay -healthcheck -addr 127.0.0.1:8090
 
-## MCP 客户端快速接入示例
+# 2. 查看站点公开状态与配额池水位
+curl -s http://127.0.0.1:8090/api/stats
 
-你也可以直接打开在线站点的 **`http://localhost:8090/mcp-hub`** 页面，填入访问令牌后可视化一键复制各客户端 JSON 配置。
+# 3. 创建一个 30 分钟有效、阅后即焚的临时文本便签，返回 4 位提取码
+curl -s http://127.0.0.1:8090/api/relay/text \
+  -H "Content-Type: application/json" \
+  -d '{"title":"临时密钥交接","content":"API_KEY=sk-demo-123456","ttl_seconds":1800,"burn_after_read":true}'
 
-### 1. Kettu / Cursor / Cline (Streamable HTTP 推荐)
+# 4. 验证 Streamable HTTP MCP 协议握手（返回 Mcp-Session-Id 响应头与服务端能力声明）
+curl -i -s -X POST http://127.0.0.1:8090/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.0.0"}}}'
+```
+
+## 客户端接入
+
+DropRelay 同时暴露标准 HTTP 中转接口、WebSocket 局域网信令接口与三模式 MCP 服务端点（你也可以直接打开在线站点的 `/mcp-hub` 页面一键复制客户端配置）：
+
+| 协议 / 通道 | 方法与路径 / 命令 | 鉴权与说明 |
+| --- | --- | --- |
+| **MCP Streamable HTTP** | `POST / GET / DELETE /mcp` | 推荐现代客户端使用；开启强制鉴权时带 `Authorization: Bearer vtk_...`，自动管理 `Mcp-Session-Id` |
+| **MCP HTTP + SSE** | `GET /mcp/sse`、`POST /mcp/messages` | 兼容旧版 SSE 客户端；支持 `Authorization: Bearer vtk_...` |
+| **MCP 本地 CLI Stdio** | `drop-relay -mcp-stdio -mcp-url <url>` | 本地子进程模式（读取环境变量 `MCP_URL` / `MCP_TOKEN`），**独家支持 `local_path` 上传客户端本机文件** |
+| **中转 REST 数据面** | `POST /api/relay/upload`、`POST /api/relay/text`、`GET /api/relay/{code}`、`POST /api/relay/{code}/extract` | 前台与自动化脚本共用；提取受密码保护项时传入密码或租约令牌 |
+| **文件下载 / 流式打包** | `GET /api/relay/{code}/file/{fileID}`、`GET /api/relay/{code}/zip` | 单文件流式直下或多文件在线合成 ZIP 流 |
+| **局域网 P2P 信令** | `GET /api/p2p/ws` | WebSocket 升级端点，负责同网设备发现、6 位码配对、WebRTC SDP/ICE 交换与内存流回退 |
+| **状态与健康检查** | `GET /api/stats`、`drop-relay -healthcheck` | 无需鉴权，返回站点上传开关、P2P 在线数与配额池实时水位 |
+
+**1. Kettu / Cursor / Cline（Streamable HTTP 推荐）**
 
 ```json
 {
@@ -293,15 +287,16 @@ CGO_ENABLED=0 go build -o drop-relay .
   }
 }
 ```
-> 若管理后台保持默认「免密开放 (`mcp_require_token=false`)」，可省略 `headers` 字段直接连接。
 
-### 2. Claude Desktop / 本地 CLI Stdio 模式（支持上传客户端本地文件 `local_path`）
+> 若管理后台保持默认「免密开放（`mcp_require_token = false`）」，可省略 `headers` 字段直接连接；公网部署建议在 `/admin → MCP 服务管理` 开启「强制 Token 鉴权」并签发专用 `vtk_...` 令牌。
+
+**2. Claude Desktop / 本地 CLI Stdio 代理模式（支持直传客户端本地文件 `local_path`）**
 
 ```json
 {
   "mcpServers": {
     "drop-relay": {
-      "command": "/path/to/drop-relay",
+      "command": "/usr/local/bin/drop-relay",
       "args": [
         "-mcp-stdio",
         "-mcp-url",
@@ -315,5 +310,160 @@ CGO_ENABLED=0 go build -o drop-relay .
 }
 ```
 
-> 数据库配置优先级：显式环境变量 / CLI 参数 > 管理后台保存的 `<DataDir>/db_config.json` 引导配置 > 默认 SQLite `<DataDir>/drop-relay.db`。
-> 在 `/admin`「数据库引擎配置」中可实时查看连接健康度与表行数、测试连接、保存配置，并在目标库可直连时立即热切换（否则提示重启生效）。
+**内置 MCP 工具、资源与提示词一览**
+
+| 类型 | 名称 / URI | 功能说明 |
+| --- | --- | --- |
+| Tool | `relay_create_text` | 创建临时文本、代码或密钥便签（支持自定义 TTL、密码与阅后即焚），返回 4 位提取码与分享直链 |
+| Tool | `relay_extract_text` | 按 4 位提取码（及可选密码）原样提取文本内容，精准反馈剩余次数或是否已触发阅后即焚 |
+| Tool | `relay_upload_file` | 批量上传文件（`pan`）或图片画廊（`img`），返回提取码、直链、ZIP 打包链接、二维码与各文件 SHA-256 |
+| Tool | `relay_inspect` | **零消耗预检**：查看提取码文件清单、大小、加密状态与剩余存活秒数，不扣减阅后即焚次数 |
+| Tool | `relay_download_file` | 智能读取中转文件：文本 ≤ 5 MB 返回 UTF-8 文本块，图片 ≤ 5 MB 返回 MCP `image` 视觉内容块，超大或二进制文件不误焚并返回直链 |
+| Tool | `relay_destroy` | 按 4 位提取码提前物理擦除中转数据并释放配额 |
+| Tool | `relay_server_status` | 查询节点上传开关、当前活跃存储驱动、单文件限制与各池实时容量水位 |
+| Resource | `drop-relay://status` | 只读节点实时配额、存储引擎与上传状态 JSON |
+| Resource | `drop-relay://relay/{code}` | 按 4 位提取码无损读取公开中转项元数据（例如 `drop-relay://relay/1234`） |
+| Prompt | `share-code-or-text` / `extract-by-code` | 一键归档分享代码配置生成提取码、按 4 位提取码自动先检视类型再安全提取 |
+
+**Nginx 反向代理参考配置（支持大文件无缓冲流式直传与 P2P WebSocket）**
+
+```nginx
+server {
+    listen 80;
+    server_name relay.example.com;
+
+    # 允许大文件与多文件批次流式直传，关闭网关请求/响应落盘缓冲
+    client_max_body_size 320m;
+    proxy_request_buffering off;
+    proxy_buffering off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 支持局域网飞传 /api/p2p/ws WebSocket 升级与 MCP SSE 长连接
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}
+```
+
+## 面板与设置
+
+DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台工作台（`/`）与独立鉴权管理控制台（`/admin`）：
+
+| 页面 / 页签 | 路径 | 主要能力 |
+| --- | --- | --- |
+| 文件中转 Pan | `/`、`/pan` | 多文件全屏拖拽流式上传、自定义 TTL / 次数 / 密码 / 阅后即焚、4 位提取码与二维码分享、单文件与流式 ZIP 提取 |
+| 图片画廊 Img | `/img` | 拖拽选图与 `Ctrl + V` 剪贴板截图直贴、高清缩略图网格、全屏灯箱预览、一次性租约阅后自毁 |
+| 文本暂存 Txt | `/txt` | 代码 / 密钥 / 配置原始字节保真暂存、一键复制、阅后即焚与密码保护 |
+| 局域网飞传 P2P | `/p2p`、`/qq` | 同网在线设备自动发现、6 位设备码 / 扫码配对、接收前确认开关、实时传输速率、WebRTC 直连与内存流自动回退 |
+| MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Kettu / Cursor / Claude / Cherry Studio / Cline 接入配置、工具字典速查 |
+| 后台 · 运行总览 | `/admin` | 实时监控文件 / 图片 / 文本三池水位、总存储占用、P2P 在线设备数、各存储驱动分布，一键巡检过期项或清空全部在存数据 |
+| 后台 · 在存项管理 | `/admin` | 按模块与关键词检索全部在存提取码，查看下载进度、所属存储后端与到期时间，支持管理员一键强制物理销毁 |
+| 后台 · 存储后端 | `/admin` | 在线配置 `local` / `s3` / `r2` / `oss` / `cos` / `sftp` 六套存储参数，支持一键真实写入-读取-删除探针测试与热切换 |
+| 后台 · 数据库引擎 | `/admin` | 查看当前 SQLite / MySQL 连接延迟、版本、连接池与各表行数，支持连接测试、保存 `db_config.json` 引导配置与运行时热切换 |
+| 后台 · MCP 服务管理 | `/admin` | 热切换「启用 MCP 服务」与「强制 Token 鉴权」，签发 / 吊销 `vtk_...` 访问令牌并追踪每个令牌的调用次数与最近使用时间 |
+| 后台 · 操作审计日志 | `/admin` | 按分类（管理 / 中转 / 安全 / MCP）、状态与关键词分页检索脱敏日志，支持导出 CSV / JSON、按天清理或清空历史 |
+| 后台 · 配额策略与安全 | `/admin` | 热切换维护模式、自定义站点标题与全局顶部公告、调整单文件 / 批次 / 图片 / 文本上限、TTL 范围、审计保留策略与修改管理员密码 |
+
+**命令行参数与环境变量速查**
+
+环境变量统一采用**无前缀简洁命名**。配置优先级为：**显式 CLI 参数 > 显式环境变量 > `/admin` 保存的持久化配置（`db_config.json` 与 `admin_kv_settings`） > 内置默认值**。
+
+| CLI 参数 | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `-addr` | `ADDR` / `PORT` | `:8090` | HTTP 服务监听地址（仅设 `PORT=8090` 时自动拼接为 `:8090`） |
+| `-data` | `DATA_DIR` | `./data` | 本地文件存储、默认 SQLite 数据库与引导配置的持久化根目录 |
+| `-max-file-mb` | `MAX_FILE_MB` | `100` | 初始单文件最大体积（MB），启动后可在 `/admin` 热调整 |
+| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | 初始单批次多文件总体积上限（MB），启动后可在 `/admin` 热调整 |
+| `-admin-password` | `ADMIN_PASSWORD` | `admin123456` | 管理控制台初始密码；若已在后台修改过密码，则以数据库持久化哈希为准 |
+| — | `SECRET` | 自动随机生成 | 提取租约与后台管理会话的 HMAC 签名密钥（生产多实例或固定会话建议显式配置） |
+| `-db-driver` | `DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（纯 Go 内嵌 WAL 模式）或 `mysql`（MySQL 8.0+） |
+| `-db-dsn` | `DB_DSN` | `<DataDir>/drop-relay.db` | SQLite 数据库文件路径，或标准 MySQL DSN 连接串 |
+| `-db-sqlite-path` | `DB_SQLITE_PATH` | `<DataDir>/drop-relay.db` | 自定义 SQLite 数据库文件路径（可选） |
+| `-db-host` | `DB_HOST` | `127.0.0.1` | MySQL 主机地址（当 `DB_DRIVER=mysql` 且 `DB_DSN` 为空时生效） |
+| `-db-port` | `DB_PORT` | `3306` | MySQL 端口（当 `DB_DSN` 为空时生效） |
+| `-db-user` | `DB_USER` | — | MySQL 用户名（当 `DB_DSN` 为空时生效） |
+| `-db-password` | `DB_PASSWORD` | — | MySQL 密码（当 `DB_DSN` 为空时生效） |
+| `-db-name` | `DB_NAME` | — | MySQL 数据库名，例如 `drop_relay`（当 `DB_DSN` 为空时生效） |
+| `-mcp-stdio` | — | `false` | 以本地 MCP Stdio 代理子进程模式运行（日志严格输出至 `stderr`） |
+| `-mcp-url` | `MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 模式转发连接的目标在线 DropRelay 服务地址 |
+| `-mcp-token` | `MCP_TOKEN` | — | `-mcp-stdio` 访问令牌（当后台开启强制 Token 鉴权时填入 `vtk_...`） |
+| `-healthcheck` | — | `false` | 探测本机 `/api/stats` 健康状态并以退出码 `0` / `1` 立即返回 |
+
+## 目录结构
+
+```text
+drop-relay/
+├── main.go                       # 程序入口：HTTP 服务生命周期、优雅停机、-healthcheck 与 -mcp-stdio 分发
+├── internal/
+│   ├── config/                   # CLI 参数与无前缀环境变量解析（ADDR、DATA_DIR、DB_*、MCP_* 等）
+│   ├── db/                       # 纯 Go SQLite WAL 与 MySQL 8.0+ 双引擎管理器、自动迁移建表与运行时热切换
+│   ├── storage/                  # 六合一可插拔存储驱动（local 零覆写、s3、r2、oss、cos、sftp）与读写探针
+│   ├── store/                    # 临时中转核心调度：4 位提取码、Peek/Extract、画廊租约、引用计数与定时清理
+│   ├── admin/                    # 管理员密码哈希、HMAC 会话、IP 登录限流、配额策略与 vtk_ 令牌管理
+│   ├── audit/                    # 全链路自动脱敏操作审计、分页筛选、CSV/JSON 导出与保留期裁剪
+│   ├── mcp/                      # 三模式 MCP 服务端（Streamable HTTP / SSE / CLI Stdio）、7 工具与资源模板
+│   ├── p2p/                      # 局域网飞传 WebSocket 信令中心、同网自动发现与内存配对流回退通道
+│   ├── qr/                       # 纯 Go 零外部依赖矢量 SVG 二维码生成器
+│   └── server/                   # HTTP 路由网关、流式单文件/ZIP 传输处理器、管理 API 与集成测试套件
+├── web/
+│   ├── embed.go                  # go:embed 静态文件系统导出
+│   └── static/                   # 内嵌暗黑极客风前台工作台（index.html）、管理控制台（admin.html）与原生 JS/CSS
+├── docs/
+│   └── assets/                   # 文档矢量图示（icon.svg、architecture.svg、lifecycle-flow.svg、release-pipeline.svg）
+├── .github/
+│   ├── dependabot.yml            # Go Modules 与 GitHub Actions 自动更新配置
+│   └── workflows/                # CI 质量门禁（ci.yml）与 6 平台二进制 + 双架构镜像自动发版流水线（release.yml）
+├── Dockerfile                    # 多阶段纯静态交叉编译与 Alpine 非特权用户（droprelay:10001）加固镜像
+├── docker-compose.yml            # 单容器开箱编排与可选 MySQL 8.0 联动模板
+├── docker-entrypoint.sh          # 容器挂载目录权限自动修正与 su-exec 降权启动脚本
+├── .env.example                  # 无前缀环境变量配置模板
+└── RELEASE.md                    # SemVer 发版 SOP、6 平台产物矩阵、SHA-256 校验与 GHCR / Docker Hub 分发手册
+```
+
+## 开发与测试
+
+项目所有测试套件（含内嵌 SQLite 持久化、SFTP 内存 SSH 服务模拟、对象存储协议桩、MCP 三模式子进程联调与并发竞态测试）均不依赖外部数据库或公网连接，可在离线环境完整运行：
+
+```bash
+# 1. 纯静态编译模式静态检查（确认零 CGO 依赖）
+CGO_ENABLED=0 go vet ./...
+
+# 2. 纯 Go（CGO_ENABLED=0）全量单元与集成测试
+CGO_ENABLED=0 go test -count=1 ./...
+
+# 3. 开启并发竞态检测器（-race）复跑全量测试套件
+go test -race -count=1 ./...
+
+# 4. 校验全部内嵌前端原生 JS 脚本语法（需 Node.js >= 20）
+for f in web/static/js/*.js; do node --check "$f"; done
+
+# 5. 构建生产级裁剪版单文件静态二进制并核验 CLI 参数说明
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
+./drop-relay -h
+```
+
+完整的语义化版本标签规范、6 平台交叉编译产物说明与容器镜像双源推送流程见 [`RELEASE.md`](./RELEASE.md)。
+
+## 安全与隐私
+
+- **数据目录隔离**：`<DataDir>/drop-relay.db`、`<DataDir>/db_config.json` 与 `<DataDir>/items/` 包含中转文件、配置哈希与审计记录，请勿将 `DATA_DIR` 暴露在公开静态文件目录或提交至版本库。
+- **初始凭据修改**：未显式传入 `ADMIN_PASSWORD` 时默认初始密码为 `admin123456`（后台顶部会持续显示安全告警横幅），首次部署后请立即通过环境变量或 `/admin → 配额策略与安全` 修改强密码；修改密码会自动吊销所有旧登录会话。
+- **令牌单向存储**：`/admin` 签发的 `vtk_...` MCP 访问令牌仅在创建时展示一次明文，数据库仅保存 SHA-256 摘要与脱敏前缀，泄露后可在后台随时一键吊销。
+- **远程路径隔离**：远程 HTTP `/mcp` 与 `/mcp/sse` 端点在代码层硬性阻断 `local_path` / `file_path` 参数并记录安全审计事件，彻底防止通过 MCP 探测或读取服务器本机敏感文件。
+- **最小权限容器**：官方容器镜像基于 `alpine:3.21`，固定以非 root 用户 `droprelay`（UID/GID `10001`）运行服务进程，默认启用 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy: no-referrer` 响应头。
+
+## 开源协议
+
+- **本项目**：采用 **[MIT License](./LICENSE)** 开源发布（`Copyright (c) 2026 Sakurajima Mai and DropRelay contributors`）。
+- **第三方依赖**：Go 运行时依赖声明见 [`go.mod`](./go.mod)（主要包括 `modernc.org/sqlite`、`github.com/go-sql-driver/mysql`、`github.com/pkg/sftp`、`golang.org/x/crypto` 与 `gorilla/websocket`，均采用 BSD / MIT / MPL 等宽松开源许可）。
+
+<p align="center"><sub>如果这个项目对你有帮助，欢迎点亮 Star 或前往 <a href="https://github.com/SakurajimMai/drop-relay/issues">GitHub Issues</a> 反馈问题与想法。</sub></p>

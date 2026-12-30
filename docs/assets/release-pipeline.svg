@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="390" viewBox="0 0 1280 390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">
+  <defs>
+    <radialGradient id="bg3" cx="50%" cy="-10%" r="120%">
+      <stop offset="0" stop-color="#1c1e28"/>
+      <stop offset="0.6" stop-color="#111218"/>
+      <stop offset="1" stop-color="#0b0c10"/>
+    </radialGradient>
+    <marker id="arrow3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6a7080"/>
+    </marker>
+    <marker id="arrowAccent3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#ff7b29"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="390" fill="url(#bg3)"/>
+
+  <text x="32" y="44" font-size="20" font-weight="700" fill="#f3f4f6">自动化发版与多架构产物分发流水线</text>
+  <text x="32" y="66" font-size="12" fill="#8c92a1">推送 SemVer 标签（v*）触发质量门禁、6 平台纯静态二进制构建与 GHCR / Docker Hub 双架构 OCI 镜像推送</text>
+  <text x="1248" y="44" text-anchor="end" font-size="12" fill="#ffb37a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">.github/workflows/release.yml</text>
+
+  <!-- Stage 1 -->
+  <rect x="32" y="102" width="210" height="196" rx="14" fill="#171922" stroke="#2c2f3b"/>
+  <text x="50" y="132" font-size="13.5" font-weight="700" fill="#f3f4f6">1 · 标签触发</text>
+  <rect x="50" y="148" width="174" height="26" rx="7" fill="#35270f" stroke="#5c4217"/>
+  <text x="62" y="165" font-size="10.8" fill="#f2b34b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">git tag -a v1.0.0</text>
+  <rect x="50" y="182" width="174" height="26" rx="7" fill="#1c1e27" stroke="#2e3140"/>
+  <text x="62" y="199" font-size="10.8" fill="#c8ccd6" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">git push origin v1.0.0</text>
+  <text x="50" y="234" font-size="10.8" fill="#8c92a1">亦支持 workflow_dispatch</text>
+  <text x="50" y="252" font-size="10.8" fill="#8c92a1">留空标签可执行构建干跑</text>
+  <text x="50" y="270" font-size="10.8" fill="#8c92a1">不污染正式 Release</text>
+
+  <!-- Stage 2 -->
+  <rect x="278" y="102" width="236" height="196" rx="14" fill="#171922" stroke="#2c2f3b"/>
+  <text x="296" y="132" font-size="13.5" font-weight="700" fill="#f3f4f6">2 · 质量门禁（test）</text>
+  <text x="296" y="158" font-size="11.2" fill="#c8ccd6">• CGO_ENABLED=0 go vet ./...</text>
+  <text x="296" y="180" font-size="11.2" fill="#c8ccd6">• go test -race -count=1 ./...</text>
+  <text x="296" y="202" font-size="11.2" fill="#c8ccd6">• node --check web/static/js/*.js</text>
+  <rect x="296" y="224" width="200" height="26" rx="7" fill="#12271c" stroke="#1f4a30"/>
+  <text x="308" y="241" font-size="10.8" fill="#5fd68a">任一检查失败即阻断下游发版</text>
+  <text x="296" y="272" font-size="10.5" fill="#8c92a1">零 CGO 纯静态编译兼容性校验</text>
+
+  <!-- Stage 3A: Binaries -->
+  <rect x="554" y="96" width="350" height="98" rx="14" fill="#171922" stroke="#2c2f3b"/>
+  <text x="572" y="124" font-size="13" font-weight="700" fill="#f3f4f6">3A · 6 平台纯静态交叉编译</text>
+  <text x="572" y="146" font-size="10.8" fill="#c8ccd6">linux / darwin / windows × (amd64 + arm64)</text>
+  <text x="572" y="166" font-size="10.5" fill="#8c92a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">-trimpath -ldflags="-s -w" + checksums.txt</text>
+
+  <!-- Stage 3B: Docker Buildx -->
+  <rect x="554" y="206" width="350" height="98" rx="14" fill="#171922" stroke="#2c2f3b"/>
+  <text x="572" y="234" font-size="13" font-weight="700" fill="#f3f4f6">3B · QEMU + Buildx 多架构镜像</text>
+  <text x="572" y="256" font-size="10.8" fill="#c8ccd6">alpine:3.21 加固 · linux/amd64 + linux/arm64</text>
+  <text x="572" y="276" font-size="10.5" fill="#8c92a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">USER droprelay:10001 · HEALTHCHECK -healthcheck</text>
+
+  <!-- Stage 4A: GitHub Release -->
+  <rect x="944" y="96" width="304" height="98" rx="14" fill="#14161e" stroke="#2c2f3b"/>
+  <text x="962" y="124" font-size="13" font-weight="700" fill="#5fd68a">GitHub Releases 正式资产</text>
+  <text x="962" y="146" font-size="10.8" fill="#c8ccd6">自动生成 Release Notes 并上传 7 项资产</text>
+  <text x="962" y="166" font-size="10.5" fill="#8c92a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">4 × .tar.gz + 2 × .zip + checksums.txt</text>
+
+  <!-- Stage 4B: GHCR & Docker Hub -->
+  <rect x="944" y="206" width="304" height="98" rx="14" fill="#14161e" stroke="#2c2f3b"/>
+  <text x="962" y="234" font-size="13" font-weight="700" fill="#7fb9f2">GHCR 默认推送 + Docker Hub 可选双推</text>
+  <text x="962" y="256" font-size="10.8" fill="#c8ccd6" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ghcr.io/sakurajimmai/drop-relay</text>
+  <text x="962" y="276" font-size="10.5" fill="#8c92a1">标签：:vX.Y.Z · :X.Y.Z · :X.Y · :latest</text>
+
+  <!-- Connectors -->
+  <line x1="242" y1="200" x2="276" y2="200" stroke="#ff7b29" stroke-width="1.6" marker-end="url(#arrowAccent3)"/>
+  <path d="M514 185 L534 185 L534 145 L552 145" fill="none" stroke="#6a7080" stroke-width="1.6" marker-end="url(#arrow3)"/>
+  <path d="M514 215 L534 215 L534 255 L552 255" fill="none" stroke="#6a7080" stroke-width="1.6" marker-end="url(#arrow3)"/>
+  <line x1="904" y1="145" x2="942" y2="145" stroke="#ff7b29" stroke-width="1.6" marker-end="url(#arrowAccent3)"/>
+  <line x1="904" y1="255" x2="942" y2="255" stroke="#ff7b29" stroke-width="1.6" marker-end="url(#arrowAccent3)"/>
+
+  <!-- Footer -->
+  <rect x="32" y="324" width="1216" height="42" rx="10" fill="#171922" stroke="#2c2f3b"/>
+  <circle cx="52" cy="345" r="3" fill="#ff7b29"/>
+  <text x="66" y="349" font-size="11.2" fill="#a9aebb">零密钥默认可用：GHCR 直接使用内置 GITHUB_TOKEN 推送；配置 DOCKERHUB_USERNAME 与 DOCKERHUB_TOKEN 后自动开启双源同步。</text>
+</svg>

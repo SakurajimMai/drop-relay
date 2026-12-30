@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="470" viewBox="0 0 1280 470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">
+  <defs>
+    <radialGradient id="bg2" cx="50%" cy="-10%" r="120%">
+      <stop offset="0" stop-color="#1c1e28"/>
+      <stop offset="0.6" stop-color="#111218"/>
+      <stop offset="1" stop-color="#0b0c10"/>
+    </radialGradient>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6a7080"/>
+    </marker>
+    <marker id="arrowWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#f2b34b"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="470" fill="url(#bg2)"/>
+
+  <!-- Title -->
+  <text x="32" y="44" font-size="20" font-weight="700" fill="#f3f4f6">中转生命周期与防误焚物理销毁流程</text>
+  <text x="32" y="66" font-size="12" fill="#8c92a1">一份文件 / 图片 / 文本如何流式写入存储引擎、避开聊天软件预览爬虫误焚，并在传输完毕后安全擦除</text>
+  <text x="1248" y="44" text-anchor="end" font-size="12" fill="#ffb37a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Peek → Lease / Extract → RefCount = 0 → Zero-Overwrite</text>
+
+  <!-- Top 5 pipeline boxes -->
+  <g>
+    <rect x="32" y="96" width="186" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="48" y="122" font-size="12.5" font-weight="700" fill="#f3f4f6">1 · 流式接收与配额校验</text>
+    <text x="48" y="142" font-size="10.8" fill="#9aa0ad">校验维护开关与单文件/池上限</text>
+    <text x="48" y="159" font-size="10.8" fill="#9aa0ad">边传边算 SHA-256，低内存占用</text>
+
+    <rect x="252" y="96" width="202" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="268" y="122" font-size="12.5" font-weight="700" fill="#f3f4f6">2 · 写入活跃存储驱动</text>
+    <text x="268" y="142" font-size="10.8" fill="#9aa0ad">local / s3 / r2 / oss / cos / sftp</text>
+    <text x="268" y="159" font-size="10.8" fill="#9aa0ad">在元数据记录所属驱动快照</text>
+
+    <rect x="488" y="96" width="202" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="504" y="122" font-size="12.5" font-weight="700" fill="#f3f4f6">3 · 签发 4 位提取码</text>
+    <text x="504" y="142" font-size="10.8" fill="#9aa0ad">落库 drop-relay.db / MySQL</text>
+    <text x="504" y="159" font-size="10.8" fill="#9aa0ad">生成分享直链与矢量 SVG 二维码</text>
+
+    <rect x="724" y="96" width="224" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="740" y="122" font-size="12.5" font-weight="700" fill="#f3f4f6">4 · Peek 预检（防爬虫误焚）</text>
+    <text x="740" y="142" font-size="10.8" fill="#9aa0ad">GET /api/relay/{code} 仅读摘要</text>
+    <text x="740" y="159" font-size="10.8" fill="#9aa0ad">IM 链接预览不消耗阅后即焚次数</text>
+
+    <rect x="982" y="96" width="266" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="998" y="122" font-size="12.5" font-weight="700" fill="#f3f4f6">5 · 真人确认提取 / 流式打包</text>
+    <text x="998" y="142" font-size="10.8" fill="#9aa0ad">校验密码 · 扣减次数或签发画廊租约</text>
+    <text x="998" y="159" font-size="10.8" fill="#9aa0ad">单文件直传或在线流式合成 ZIP</text>
+  </g>
+
+  <g stroke="#6a7080" stroke-width="1.6" fill="none">
+    <line x1="218" y1="135" x2="250" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="454" y1="135" x2="486" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="690" y1="135" x2="722" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="948" y1="135" x2="980" y2="135" marker-end="url(#arrow2)"/>
+  </g>
+
+  <!-- Bottom-left: Reference-counted physical erasure loop -->
+  <rect x="32" y="222" width="760" height="214" rx="16" fill="#14161e" stroke="#252834"/>
+  <text x="52" y="250" font-size="14" font-weight="700" fill="#f3f4f6">引用计数保护与物理安全擦除（防止大文件下载中途被截断）</text>
+
+  <rect x="52" y="268" width="166" height="92" rx="12" fill="#35270f" stroke="#5c4217"/>
+  <text x="68" y="294" font-size="12.5" font-weight="700" fill="#f2b34b">触发销毁条件</text>
+  <text x="68" y="314" font-size="10.8" fill="#9aa0ad">阅后即焚 / 次数耗尽</text>
+  <text x="68" y="331" font-size="10.8" fill="#9aa0ad">TTL 到期（15s 巡检）</text>
+  <text x="68" y="348" font-size="10.8" fill="#9aa0ad">提取者或管理员手动销毁</text>
+
+  <rect x="252" y="268" width="166" height="92" rx="12" fill="#171922" stroke="#2c2f3b"/>
+  <text x="268" y="294" font-size="12.5" font-weight="700" fill="#f3f4f6">活跃流引用计数检查</text>
+  <text x="268" y="314" font-size="10.8" fill="#9aa0ad">阻断一切新提取请求</text>
+  <text x="268" y="331" font-size="10.8" fill="#9aa0ad">标记 PendingDelete</text>
+  <text x="268" y="348" font-size="10.8" fill="#9aa0ad">等待在途下载流归零</text>
+
+  <rect x="452" y="268" width="166" height="92" rx="12" fill="#171922" stroke="#2c2f3b"/>
+  <text x="468" y="294" font-size="12.5" font-weight="700" fill="#f3f4f6">底层存储物理擦除</text>
+  <text x="468" y="314" font-size="10.8" fill="#9aa0ad">本地：零字节覆写 + fsync</text>
+  <text x="468" y="331" font-size="10.8" fill="#9aa0ad">对象存储：DeleteObject</text>
+  <text x="468" y="348" font-size="10.8" fill="#9aa0ad">SFTP：远程 Remove 清理</text>
+
+  <rect x="652" y="268" width="122" height="92" rx="12" fill="#12271c" stroke="#1f4a30"/>
+  <text x="668" y="294" font-size="12.5" font-weight="700" fill="#5fd68a">闭环清理完成</text>
+  <text x="668" y="314" font-size="10.8" fill="#9aa0ad">移除数据库记录</text>
+  <text x="668" y="331" font-size="10.8" fill="#9aa0ad">释放配额池水位</text>
+  <text x="668" y="348" font-size="10.8" fill="#9aa0ad">写入脱敏审计日志</text>
+
+  <g stroke="#6a7080" stroke-width="1.6" fill="none">
+    <line x1="218" y1="314" x2="250" y2="314" stroke="#f2b34b" marker-end="url(#arrowWarn)"/>
+    <line x1="418" y1="314" x2="450" y2="314" marker-end="url(#arrow2)"/>
+    <line x1="618" y1="314" x2="650" y2="314" marker-end="url(#arrow2)"/>
+  </g>
+
+  <path d="M335 360 C335 404 535 404 535 364" fill="none" stroke="#f2b34b" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrowWarn)"/>
+  <text x="412" y="416" text-anchor="middle" font-size="11" fill="#f2b34b">最后一个活跃下载流传输结束（RefCount → 0）即刻唤醒底层擦除；进程重启亦能从数据库恢复清理状态</text>
+
+  <!-- Bottom-right: Multi-backend & lease guarantees -->
+  <rect x="816" y="222" width="432" height="214" rx="16" fill="#14161e" stroke="#252834"/>
+  <text x="836" y="250" font-size="14" font-weight="700" fill="#f3f4f6">关键安全与多云一致性保障</text>
+  <g font-size="11.6" fill="#c8ccd6">
+    <circle cx="846" cy="278" r="2.6" fill="#ff7b29"/><text x="858" y="282">本地零覆写：≤ 4 MB 全量覆写零字节；大文件覆写首尾各 512 KB</text>
+    <circle cx="846" cy="304" r="2.6" fill="#ff7b29"/><text x="858" y="308">画廊自毁租约：当前提取者可完整浏览缩略图与灯箱，二次提取立拒</text>
+    <circle cx="846" cy="330" r="2.6" fill="#ff7b29"/><text x="858" y="334">存储热切换无损：切换新云存储后，历史旧驱动在存文件仍按原驱动读写</text>
+    <circle cx="846" cy="356" r="2.6" fill="#ff7b29"/><text x="858" y="360">MCP 智能防误焚：超大或二进制文件在 relay_download_file 不误扣次数</text>
+    <circle cx="846" cy="382" r="2.6" fill="#ff7b29"/><text x="858" y="386">局域网 P2P 飞传：走 WebRTC / 内存配对流，不写磁盘也不占中转配额池</text>
+    <circle cx="846" cy="408" r="2.6" fill="#ff7b29"/><text x="858" y="412">审计全留痕：创建、提取、密码错误、焚毁与后台变更均脱敏记入 audit_logs</text>
+  </g>
+</svg>
