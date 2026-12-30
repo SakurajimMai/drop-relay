@@ -15,6 +15,10 @@
 </p>
 
 <p>
+  <b>简体中文</b> &nbsp;·&nbsp; <a href="./README.en.md">English</a>
+</p>
+
+<p>
   <a href="#架构总览"><b>架构</b></a> &nbsp;·&nbsp;
   <a href="#功能一览"><b>功能</b></a> &nbsp;·&nbsp;
   <a href="#中转生命周期与安全销毁"><b>安全</b></a> &nbsp;·&nbsp;

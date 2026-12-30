@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="470" viewBox="0 0 1280 470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <radialGradient id="bg2" cx="50%" cy="-10%" r="120%">
+      <stop offset="0" stop-color="#1c1e28"/>
+      <stop offset="0.6" stop-color="#111218"/>
+      <stop offset="1" stop-color="#0b0c10"/>
+    </radialGradient>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6a7080"/>
+    </marker>
+    <marker id="arrowWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#f2b34b"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="470" fill="url(#bg2)"/>
+
+  <!-- Title -->
+  <text x="32" y="44" font-size="20" font-weight="700" fill="#f3f4f6">Relay Lifecycle &amp; Anti-Crawler Physical Destruction Flow</text>
+  <text x="32" y="66" font-size="12" fill="#8c92a1">How files, image galleries, and notes stream into storage, survive IM link-preview bots, and securely erase when transfers finish</text>
+  <text x="1248" y="44" text-anchor="end" font-size="12" fill="#ffb37a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Peek → Lease / Extract → RefCount = 0 → Zero-Overwrite</text>
+
+  <!-- Top 5 pipeline boxes -->
+  <g>
+    <rect x="32" y="96" width="186" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="48" y="122" font-size="12.3" font-weight="700" fill="#f3f4f6">1 · Stream &amp; Quota Check</text>
+    <text x="48" y="142" font-size="10.6" fill="#9aa0ad">Enforce maintenance &amp; pool caps</text>
+    <text x="48" y="159" font-size="10.6" fill="#9aa0ad">Streaming SHA-256, low RAM</text>
+
+    <rect x="252" y="96" width="202" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="268" y="122" font-size="12.3" font-weight="700" fill="#f3f4f6">2 · Write Active Backend</text>
+    <text x="268" y="142" font-size="10.6" fill="#9aa0ad">local / s3 / r2 / oss / cos / sftp</text>
+    <text x="268" y="159" font-size="10.6" fill="#9aa0ad">Bind item to its storage driver</text>
+
+    <rect x="488" y="96" width="202" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="504" y="122" font-size="12.3" font-weight="700" fill="#f3f4f6">3 · Issue 4-Digit PIN</text>
+    <text x="504" y="142" font-size="10.6" fill="#9aa0ad">Persist in drop-relay.db / MySQL</text>
+    <text x="504" y="159" font-size="10.6" fill="#9aa0ad">Return share URL &amp; vector QR</text>
+
+    <rect x="724" y="96" width="224" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="740" y="122" font-size="12.3" font-weight="700" fill="#f3f4f6">4 · Two-Phase Peek</text>
+    <text x="740" y="142" font-size="10.6" fill="#9aa0ad">GET /api/relay/{code} metadata</text>
+    <text x="740" y="159" font-size="10.6" fill="#9aa0ad">IM preview crawlers burn 0 quota</text>
+
+    <rect x="982" y="96" width="266" height="78" rx="12" fill="#171922" stroke="#2c2f3b"/>
+    <text x="998" y="122" font-size="12.3" font-weight="700" fill="#f3f4f6">5 · Extract / Stream ZIP</text>
+    <text x="998" y="142" font-size="10.6" fill="#9aa0ad">Verify password · Issue gallery lease</text>
+    <text x="998" y="159" font-size="10.6" fill="#9aa0ad">Direct file stream or on-the-fly ZIP</text>
+  </g>
+
+  <g stroke="#6a7080" stroke-width="1.6" fill="none">
+    <line x1="218" y1="135" x2="250" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="454" y1="135" x2="486" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="690" y1="135" x2="722" y2="135" marker-end="url(#arrow2)"/>
+    <line x1="948" y1="135" x2="980" y2="135" marker-end="url(#arrow2)"/>
+  </g>
+
+  <!-- Bottom-left: Reference-counted physical erasure loop -->
+  <rect x="32" y="222" width="760" height="214" rx="16" fill="#14161e" stroke="#252834"/>
+  <text x="52" y="250" font-size="14" font-weight="700" fill="#f3f4f6">Reference-Counted Stream Protection &amp; Physical Erasure</text>
+
+  <rect x="52" y="268" width="166" height="92" rx="12" fill="#35270f" stroke="#5c4217"/>
+  <text x="68" y="294" font-size="12.2" font-weight="700" fill="#f2b34b">Destruction Trigger</text>
+  <text x="68" y="314" font-size="10.6" fill="#9aa0ad">Burn-after-read / Max hits</text>
+  <text x="68" y="331" font-size="10.6" fill="#9aa0ad">TTL expired (15s sweeper)</text>
+  <text x="68" y="348" font-size="10.6" fill="#9aa0ad">User or admin force destroy</text>
+
+  <rect x="252" y="268" width="166" height="92" rx="12" fill="#171922" stroke="#2c2f3b"/>
+  <text x="268" y="294" font-size="12.2" font-weight="700" fill="#f3f4f6">Active Stream Guard</text>
+  <text x="268" y="314" font-size="10.6" fill="#9aa0ad">Block all new extractions</text>
+  <text x="268" y="331" font-size="10.6" fill="#9aa0ad">Mark PendingDelete in DB</text>
+  <text x="268" y="348" font-size="10.6" fill="#9aa0ad">Wait for in-flight downloads</text>
+
+  <rect x="452" y="268" width="166" height="92" rx="12" fill="#171922" stroke="#2c2f3b"/>
+  <text x="468" y="294" font-size="12.2" font-weight="700" fill="#f3f4f6">Physical Wipe</text>
+  <text x="468" y="314" font-size="10.6" fill="#9aa0ad">Local: zero-overwrite + fsync</text>
+  <text x="468" y="331" font-size="10.6" fill="#9aa0ad">Object storage: DeleteObject</text>
+  <text x="468" y="348" font-size="10.6" fill="#9aa0ad">SFTP: remote file Remove</text>
+
+  <rect x="652" y="268" width="122" height="92" rx="12" fill="#12271c" stroke="#1f4a30"/>
+  <text x="668" y="294" font-size="12.2" font-weight="700" fill="#5fd68a">Clean Closure</text>
+  <text x="668" y="314" font-size="10.6" fill="#9aa0ad">Purge SQL rows</text>
+  <text x="668" y="331" font-size="10.6" fill="#9aa0ad">Free pool quota</text>
+  <text x="668" y="348" font-size="10.6" fill="#9aa0ad">Write audit log</text>
+
+  <g stroke="#6a7080" stroke-width="1.6" fill="none">
+    <line x1="218" y1="314" x2="250" y2="314" stroke="#f2b34b" marker-end="url(#arrowWarn)"/>
+    <line x1="418" y1="314" x2="450" y2="314" marker-end="url(#arrow2)"/>
+    <line x1="618" y1="314" x2="650" y2="314" marker-end="url(#arrow2)"/>
+  </g>
+
+  <path d="M335 360 C335 404 535 404 535 364" fill="none" stroke="#f2b34b" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrowWarn)"/>
+  <text x="412" y="416" text-anchor="middle" font-size="10.8" fill="#f2b34b">As soon as the last in-flight download finishes (RefCount → 0), physical erasure runs immediately</text>
+
+  <!-- Bottom-right: Multi-backend & lease guarantees -->
+  <rect x="816" y="222" width="432" height="214" rx="16" fill="#14161e" stroke="#252834"/>
+  <text x="836" y="250" font-size="14" font-weight="700" fill="#f3f4f6">Security &amp; Multi-Cloud Guarantees</text>
+  <g font-size="11.2" fill="#c8ccd6">
+    <circle cx="846" cy="278" r="2.6" fill="#ff7b29"/><text x="858" y="282">Zero-overwrite: full wipe ≤ 4 MB; head/tail 512 KB wipe on large files</text>
+    <circle cx="846" cy="304" r="2.6" fill="#ff7b29"/><text x="858" y="308">Gallery burn lease: viewer loads all thumbnails/lightbox; 2nd user blocked</text>
+    <circle cx="846" cy="330" r="2.6" fill="#ff7b29"/><text x="858" y="334">Lossless hot-switch: legacy backend items remain readable &amp; cleanable</text>
+    <circle cx="846" cy="356" r="2.6" fill="#ff7b29"/><text x="858" y="360">Smart MCP guard: oversized/binary files return links without burning</text>
+    <circle cx="846" cy="382" r="2.6" fill="#ff7b29"/><text x="858" y="386">Zero-disk LAN P2P: WebRTC / RAM streams never hit disk or relay pools</text>
+    <circle cx="846" cy="408" r="2.6" fill="#ff7b29"/><text x="858" y="412">Redacted audit logs: every create, extract, fail &amp; admin op is recorded</text>
+  </g>
+</svg>
