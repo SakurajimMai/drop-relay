@@ -7,9 +7,9 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.0.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.0.0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.0.1-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.0.1"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
-  <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.23%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.23+ CGO_ENABLED=0"></a>
+  <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
   <a href="#安装与快速开始"><img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-52525b?style=flat-square&labelColor=27272a" alt="Linux · macOS · Windows"></a>
 </p>
@@ -138,7 +138,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.0.0）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.0.1）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -164,7 +164,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.0.0"
+VERSION="v1.0.1"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -179,7 +179,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.0.0"
+VERSION="v1.0.1"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -195,7 +195,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.0.0"
+$Version = "v1.0.1"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -232,7 +232,7 @@ docker compose ps
 ### 4. 从源码本地编译
 
 ```bash
-# 需要 Go 1.23+（全程 CGO_ENABLED=0 纯静态编译）
+# 需要 Go 1.26+（全程 CGO_ENABLED=0 纯静态编译）
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
 ./drop-relay -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
 ```
@@ -255,7 +255,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.0.0"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.0.1"}}}'
 ```
 
 ## 客户端接入
