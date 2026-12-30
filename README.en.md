@@ -26,7 +26,7 @@
   <a href="#client-integration"><b>Integration</b></a> &nbsp;·&nbsp;
   <a href="#console--configuration"><b>Console</b></a> &nbsp;·&nbsp;
   <a href="#development--testing"><b>Development</b></a> &nbsp;·&nbsp;
-  <a href="./RELEASE.md"><b>Release Guide</b></a>
+  <a href="./RELEASE.en.md"><b>Release Guide</b></a>
 </p>
 
 </div>
@@ -91,7 +91,7 @@ flowchart LR
     Auth --> Audit
 ```
 
-> Planes & Security Boundary: The public relay data plane (`/api/relay/*`), LAN P2P signaling plane (`/api/p2p/ws`), AI MCP protocol plane (`/mcp`, `/mcp/sse`), and admin control plane (`/api/admin/*`) share the in-process quota and lifecycle coordinator (`internal/store`) while enforcing strict per-plane isolation. Remote HTTP `/mcp` endpoints strictly reject server filesystem paths (`local_path`); to upload files directly from a client machine's disk, run `drop-relay -mcp-stdio` locally as a client subprocess, which reads the client file locally and streams it over HTTP to the DropRelay instance. Multi-arch build and release details are documented in [`RELEASE.md`](./RELEASE.md).
+> Planes & Security Boundary: The public relay data plane (`/api/relay/*`), LAN P2P signaling plane (`/api/p2p/ws`), AI MCP protocol plane (`/mcp`, `/mcp/sse`), and admin control plane (`/api/admin/*`) share the in-process quota and lifecycle coordinator (`internal/store`) while enforcing strict per-plane isolation. Remote HTTP `/mcp` endpoints strictly reject server filesystem paths (`local_path`); to upload files directly from a client machine's disk, run `drop-relay -mcp-stdio` locally as a client subprocess, which reads the client file locally and streams it over HTTP to the DropRelay instance. Multi-arch build and release details are documented in [`RELEASE.en.md`](./RELEASE.en.md).
 
 ## Feature Matrix
 
@@ -432,7 +432,8 @@ drop-relay/
 ├── .env.example                  # Unprefixed environment variable template
 ├── README.md                     # Simplified Chinese documentation
 ├── README.en.md                  # English documentation
-└── RELEASE.md                    # SemVer SOP, 6-platform artifact matrix, SHA-256 verification & GHCR/Docker Hub guide
+├── RELEASE.md                    # Simplified Chinese release & distribution guide
+└── RELEASE.en.md                 # English SemVer SOP, 6-platform artifact matrix & GHCR/Docker Hub guide
 ```
 
 ## Development & Testing
@@ -457,7 +458,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
 ./drop-relay -h
 ```
 
-See [`RELEASE.md`](./RELEASE.md) for SemVer tagging conventions, 6-platform cross-compilation packaging, and GHCR / Docker Hub multi-arch publishing workflows.
+See [`RELEASE.en.md`](./RELEASE.en.md) for SemVer tagging conventions, 6-platform cross-compilation packaging, and GHCR / Docker Hub multi-arch publishing workflows.
 
 ## Security & Privacy
 

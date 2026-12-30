@@ -429,8 +429,11 @@ drop-relay/
 ├── Dockerfile                    # 多阶段纯静态交叉编译与 Alpine 非特权用户（droprelay:10001）加固镜像
 ├── docker-compose.yml            # 单容器开箱编排与可选 MySQL 8.0 联动模板
 ├── docker-entrypoint.sh          # 容器挂载目录权限自动修正与 su-exec 降权启动脚本
-├── .env.example                  # 无前缀环境变量配置模板
-└── RELEASE.md                    # SemVer 发版 SOP、6 平台产物矩阵、SHA-256 校验与 GHCR / Docker Hub 分发手册
+├── .env.example                  # 无前缀环境变量配置模板（中英双语注释）
+├── README.md                     # 简体中文主页文档
+├── README.en.md                  # 英文主页文档（English README）
+├── RELEASE.md                    # 简体中文 SemVer 发版与多架构镜像分发手册
+└── RELEASE.en.md                 # 英文发版与多架构镜像分发手册（English Release Guide）
 ```
 
 ## 开发与测试

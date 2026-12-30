@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '发版版本标签（如 v1.0.0；留空则按当前分支仅执行构建干跑核验，不发布 Release 与远端镜像）'
+        description: 'Release tag (e.g. v1.0.1; leave empty for dry-run build check) / 发版标签（留空则仅执行构建干跑核验）'
         required: false
         type: string
 
@@ -156,20 +156,20 @@ jobs:
             CGO_ENABLED=0 GOOS="${GOOS}" GOARCH="${GOARCH}" \
               go build -trimpath -ldflags="-s -w" -o "${STAGE_DIR}/${BIN_NAME}" .
 
-            cp README.md .env.example "${STAGE_DIR}/"
+            cp README.md README.en.md LICENSE .env.example "${STAGE_DIR}/"
 
             if [ "${GOOS}" = "windows" ]; then
               ARCHIVE_NAME="drop-relay_${VERSION}_${GOOS}_${GOARCH}.zip"
               (
                 cd "${STAGE_DIR}"
-                zip -q "${DIST_DIR}/${ARCHIVE_NAME}" "${BIN_NAME}" README.md .env.example
+                zip -q "${DIST_DIR}/${ARCHIVE_NAME}" "${BIN_NAME}" README.md README.en.md LICENSE .env.example
               )
             else
               chmod 0755 "${STAGE_DIR}/${BIN_NAME}"
               cp docker-compose.yml "${STAGE_DIR}/"
               ARCHIVE_NAME="drop-relay_${VERSION}_${GOOS}_${GOARCH}.tar.gz"
               tar --owner=0 --group=0 -C "${STAGE_DIR}" -czf "${DIST_DIR}/${ARCHIVE_NAME}" \
-                "${BIN_NAME}" README.md .env.example docker-compose.yml
+                "${BIN_NAME}" README.md README.en.md LICENSE .env.example docker-compose.yml
             fi
 
             echo "  -> Packaged ${ARCHIVE_NAME} ($(du -h "${DIST_DIR}/${ARCHIVE_NAME}" | awk '{print $1}'))"

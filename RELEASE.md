@@ -14,6 +14,10 @@
 </p>
 
 <p>
+  <b>简体中文</b> &nbsp;·&nbsp; <a href="./RELEASE.en.md">English</a>
+</p>
+
+<p>
   <a href="#发版流水线总览"><b>流水线</b></a> &nbsp;·&nbsp;
   <a href="#标准化发版流程"><b>发版步骤</b></a> &nbsp;·&nbsp;
   <a href="#多平台产物矩阵与校验"><b>产物校验</b></a> &nbsp;·&nbsp;
@@ -124,7 +128,7 @@ git push origin v1.0.1
 
 ### 1. 6 大平台纯静态二进制构建矩阵
 
-所有预编译归档包均采用 `CGO_ENABLED=0` 纯静态编译（内嵌全部前端静态资源与纯 Go SQLite 驱动），并附带 [`README.md`](./README.md)、[`.env.example`](./.env.example)（Unix 归档另含 [`docker-compose.yml`](./docker-compose.yml)）：
+所有预编译归档包均采用 `CGO_ENABLED=0` 纯静态编译（内嵌全部前端静态资源与纯 Go SQLite 驱动），并附带 [`README.md`](./README.md)、[`README.en.md`](./README.en.md)、[`LICENSE`](./LICENSE)、[`.env.example`](./.env.example)（Unix 归档另含 [`docker-compose.yml`](./docker-compose.yml)）：
 
 | 目标系统 | CPU 架构 | `GOOS` / `GOARCH` | GitHub Release 资产文件名 | 包内程序 | 典型运行环境 |
 | --- | --- | --- | --- | --- | --- |
@@ -252,4 +256,4 @@ docker ps --filter "name=drop-relay-verify"
 | **Topics 标签** | `file-transfer` `temporary-storage` `webrtc` `p2p` `mcp-server` `golang` `self-hosted` `s3` `sqlite` `file-sharing` `burn-after-reading` `cloudflare-r2` `mysql` `single-binary` `docker` `model-context-protocol` |
 | **Actions 权限** | `Settings → Actions → General → Workflow permissions` 允许工作流申请写权限（`release.yml` 已按最小权限原则声明 `contents: write` 与 `packages: write`） |
 
-<p align="center"><sub>返回 <a href="./README.md">README.md 项目主页</a> &nbsp;·&nbsp; 查看 <a href="https://github.com/SakurajimMai/drop-relay/releases">GitHub Releases 历史版本</a></sub></p>
+<p align="center"><sub>返回 <a href="./README.md">README.md 项目主页</a> &nbsp;·&nbsp; <a href="./RELEASE.en.md">English Release Guide (RELEASE.en.md)</a> &nbsp;·&nbsp; 查看 <a href="https://github.com/SakurajimMai/drop-relay/releases">GitHub Releases 历史版本</a></sub></p>
