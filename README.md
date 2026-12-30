@@ -1,15 +1,15 @@
 # DropRelay 临时中转站 (Temporary File Relay & LAN P2P Hub)
 
-[![CI](https://github.com/<owner>/drop-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/drop-relay/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/<owner>/drop-relay?display_name=tag&sort=semver)](https://github.com/<owner>/drop-relay/releases/latest)
-[![GHCR Multi-Arch](https://img.shields.io/badge/GHCR-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/<owner>/drop-relay/pkgs/container/drop-relay)
+[![CI](https://github.com/SakurajimMai/drop-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/SakurajimMai/drop-relay/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SakurajimMai/drop-relay?display_name=tag&sort=semver)](https://github.com/SakurajimMai/drop-relay/releases/latest)
+[![GHCR Multi-Arch](https://img.shields.io/badge/GHCR-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay)
 [![Go Version](https://img.shields.io/badge/Go-1.23%2B%20(CGO__ENABLED%3D0)-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
 > **一句话定位**：单二进制、免登录的文件/图片/文本临时中转与局域网 WebRTC P2P 飞传中心，内置六合一多云存储、SQLite/MySQL 双数据库、全链路操作审计与三模式 MCP 智能接入服务。  
 > *Single-binary, zero-login temporary file/image/text relay & LAN WebRTC P2P transfer hub in Go — with 6-in-1 cloud storage, SQLite/MySQL, audit logs, and tri-mode MCP server.*
 >
-> 📌 **仓库标识说明**：GitHub 仓库名为 **`drop-relay`**（推送至你的 GitHub 后，将本文档中的 `<owner>` 替换为你的全小写 GitHub 用户名或组织名即可生效；完整发版与双源镜像推送指南详见 [RELEASE.md](RELEASE.md)）。
+> 📌 **仓库标识说明**：官方仓库为 **[`SakurajimMai/drop-relay`](https://github.com/SakurajimMai/drop-relay)**，GHCR 多架构镜像地址为 `ghcr.io/sakurajimmai/drop-relay`（完整发版与双源镜像推送指南详见 [RELEASE.md](RELEASE.md)）。
 
 **DropRelay** 是一款聚焦**「临时中转、即焚快传与跨屏互传」**的**单二进制、免登录、极客暗黑风文件临时中转与局域网飞传中心**，内置 **MCP (Model Context Protocol) 双协议 AI 智能接入服务**、**可视化管理后台 (`/admin`)**、**可插拔多云存储引擎**、**SQLite / MySQL 可切换持久化数据库**与**操作审计日志系统**。所有静态前端资源通过 `go:embed` 内嵌于单个 Go 可执行文件中，零外部 CDN 依赖，内网离线环境同样开箱即用。
 
@@ -83,8 +83,8 @@
 ### 1. 拉取 GHCR 多架构镜像一键运行（`linux/amd64` & `linux/arm64`）
 
 ```bash
-# 拉取最新稳定版镜像（请将 <owner> 替换为全小写的 GitHub 用户名/组织名，也可固定版本如 :v1.0.0）
-docker pull ghcr.io/<owner>/drop-relay:latest
+# 拉取最新稳定版镜像（OCI 镜像路径中用户名固定全小写 sakurajimmai，也可固定版本如 :v1.0.0）
+docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器一键启动（默认启用内嵌纯 Go SQLite，数据持久化至宿主机 ./data）
 docker run -d --name drop-relay \
@@ -94,7 +94,7 @@ docker run -d --name drop-relay \
   -e VITOOLBOX_ADMIN_PASSWORD=yourStrongPassword \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
-  ghcr.io/<owner>/drop-relay:latest
+  ghcr.io/sakurajimmai/drop-relay:latest
 ```
 
 ### 2. 下载预编译纯静态二进制与 SHA-256 校验（Linux / macOS / Windows）
@@ -104,7 +104,7 @@ GitHub Releases 自动提供 6 大平台 `CGO_ENABLED=0` 纯静态包（`drop-re
 #### Linux (`amd64` / `arm64`)
 
 ```bash
-OWNER="<owner>"
+OWNER="SakurajimMai"
 VERSION="v1.0.0"
 ARCH="amd64"   # ARM64 服务器 / 树莓派请改为 arm64
 
@@ -123,7 +123,7 @@ chmod +x ./drop-relay
 #### macOS (Apple Silicon `arm64` / Intel `amd64`)
 
 ```bash
-OWNER="<owner>"
+OWNER="SakurajimMai"
 VERSION="v1.0.0"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
@@ -143,7 +143,7 @@ chmod +x ./drop-relay
 #### Windows (`amd64` / `arm64` PowerShell)
 
 ```powershell
-$Owner = "<owner>"
+$Owner = "SakurajimMai"
 $Version = "v1.0.0"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"

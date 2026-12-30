@@ -9,7 +9,7 @@ flowchart LR
     Gate --> Bin["CGO_ENABLED=0 交叉编译\n6 平台静态包 + checksums.txt"]
     Gate --> Img["Docker Buildx 多架构构建\nlinux/amd64 + linux/arm64"]
     Bin --> Rel["GitHub Releases\n自动创建发布页与上传资产"]
-    Img --> GHCR["GHCR 零配置默认推送\nghcr.io/<owner>/drop-relay"]
+    Img --> GHCR["GHCR 零配置默认推送\nghcr.io/sakurajimmai/drop-relay"]
     Img -. "配置 DOCKERHUB_* 时开启" .-> DHub["Docker Hub 可选双推\n<user>/drop-relay"]
 ```
 
@@ -23,12 +23,12 @@ flowchart LR
 
 | 方案级别 | 仓库名称 | 风格定位 | 命名解析与适用场景 | 对应 GHCR 镜像地址 |
 |---|---|---|---|---|
-| **当前启用** | **`drop-relay`** | **拖拽投递 + 空投飞传 + 临时中转** | `Drop`（全屏拖拽投递 / 局域网空投飞传）+ `Relay`（临时中转站），浓缩临时网盘与跨屏飞传两大核心能力，仓库 URL、二进制 `drop-relay` 与容器镜像名高度统一。 | `ghcr.io/<owner>/drop-relay` |
-| 备选方案 A | **`temp-relay`** | **直白精准风（搜索友好向）** | 精准直译「临时中转」（Temporary Relay），用途直观清晰。 | `ghcr.io/<owner>/temp-relay` |
-| 备选方案 B | **`snap-relay`** | **轻快现代风（极客效率向）** | `Snap`（秒传、剪贴板截图贴图、阅后即焚）+ `Relay`（中转），突出快速即焚体验。 | `ghcr.io/<owner>/snap-relay` |
-| 备选方案 C | **`flash-relay`** | **极速快传风（自托管社区向）** | 强化「闪电中转、到期擦除、零落盘飞传」的通用 Self-Hosted 开源工具属性。 | `ghcr.io/<owner>/flash-relay` |
+| **当前启用** | **`drop-relay`** | **拖拽投递 + 空投飞传 + 临时中转** | `Drop`（全屏拖拽投递 / 局域网空投飞传）+ `Relay`（临时中转站），浓缩临时网盘与跨屏飞传两大核心能力，仓库 URL、二进制 `drop-relay` 与容器镜像名高度统一。 | `ghcr.io/sakurajimmai/drop-relay` |
+| 备选方案 A | **`temp-relay`** | **直白精准风（搜索友好向）** | 精准直译「临时中转」（Temporary Relay），用途直观清晰。 | `ghcr.io/sakurajimmai/temp-relay` |
+| 备选方案 B | **`snap-relay`** | **轻快现代风（极客效率向）** | `Snap`（秒传、剪贴板截图贴图、阅后即焚）+ `Relay`（中转），突出快速即焚体验。 | `ghcr.io/sakurajimmai/snap-relay` |
+| 备选方案 C | **`flash-relay`** | **极速快传风（自托管社区向）** | 强化「闪电中转、到期擦除、零落盘飞传」的通用 Self-Hosted 开源工具属性。 | `ghcr.io/sakurajimmai/flash-relay` |
 
-> **占位替换说明**：本文档与 [README.md](README.md) 默认以 `<owner>/drop-relay` 作为示例仓库路径。创建仓库后，请将 `<owner>` 替换为你的 **GitHub 用户名或组织名（镜像路径中须全部小写）**；若最终挑选了备选仓库名，同步将 `drop-relay` 替换为所选名称即可。
+> **归属账号与镜像命名说明**：本文档与 [README.md](README.md) 已绑定至 GitHub 仓库 **[`SakurajimMai/drop-relay`](https://github.com/SakurajimMai/drop-relay)**（OCI 容器镜像路径按规范统一使用全小写 `ghcr.io/sakurajimmai/drop-relay`）；若 Fork 至其他账号或改用备选仓库名，同步替换对应账号与仓库名即可。
 
 ### 1.2 GitHub About 一句话简介（中英双语模板）
 
@@ -65,7 +65,7 @@ flowchart LR
    - 首次触发 Release 工作流推送镜像后，进入仓库主页右侧 **Packages** -> 点击 `drop-relay` -> 右下角 **`Package settings`** -> **`Danger Zone` -> `Change visibility`** -> 选择 **`Public`**，即可允许任何服务器免登录直接 `docker pull`。
 3. **关联远端仓库并推送主干代码**：
    ```bash
-   git remote add origin https://github.com/<owner>/drop-relay.git
+   git remote add origin https://github.com/SakurajimMai/drop-relay.git
    git branch -M main
    git push -u origin main
    ```
@@ -84,8 +84,9 @@ flowchart LR
 在打标签前，请在仓库根目录执行完整的单元测试、并发竞态检测与前端语法校验：
 
 ```bash
-# 1. 纯 Go 全量测试与并发竞态检测（确认零 CGO 依赖）
-CGO_ENABLED=0 go test -race -count=1 ./...
+# 1. 纯 Go 零 CGO 编译/单测验证 + 并发竞态检测
+CGO_ENABLED=0 go test -count=1 ./...
+go test -race -count=1 ./...
 
 # 2. 内嵌前端静态脚本语法检查
 node --check web/static/js/*.js
@@ -145,7 +146,7 @@ git push origin v1.0.0
 #### 1) Linux 校验与静态二进制验证
 
 ```bash
-OWNER="<owner>"
+OWNER="SakurajimMai"
 VERSION="v1.0.0"
 ARCH="amd64"   # ARM64 设备请改为 arm64
 
@@ -172,7 +173,7 @@ kill "${APP_PID}" && rm -rf ./tmp-verify-data
 #### 2) macOS 校验与 Gatekeeper 首次放行
 
 ```bash
-OWNER="<owner>"
+OWNER="SakurajimMai"
 VERSION="v1.0.0"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
@@ -193,7 +194,7 @@ chmod +x ./drop-relay
 #### 3) Windows PowerShell 校验与启动
 
 ```powershell
-$Owner = "<owner>"
+$Owner = "SakurajimMai"
 $Version = "v1.0.0"
 $Arch = "amd64"   # ARM64 设备请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
@@ -224,29 +225,29 @@ Expand-Archive -Path $ZipFile -DestinationPath . -Force
 
 无需配置任何外部密钥，`.github/workflows/release.yml` 直接利用 GitHub Actions 内置临时令牌 `secrets.GITHUB_TOKEN` 自动认证并推送至 GHCR：
 
-- **镜像仓库地址**：`ghcr.io/<owner>/drop-relay`（注意 `<owner>` 在 OCI Registry 中始终为全小写）
+- **镜像仓库地址**：`ghcr.io/sakurajimmai/drop-relay`（注意账号名在 OCI Registry 中始终为全小写 `sakurajimmai`）
 - **自动生成标签**：
-  - `ghcr.io/<owner>/drop-relay:v1.0.0`（精确版本标签，推荐生产环境固定版本）
-  - `ghcr.io/<owner>/drop-relay:latest`（最新正式版滚动标签）
+  - `ghcr.io/sakurajimmai/drop-relay:v1.0.0`（精确版本标签，推荐生产环境固定版本）
+  - `ghcr.io/sakurajimmai/drop-relay:latest`（最新正式版滚动标签）
 
 **发版后多架构 Manifest 与容器运行验证**：
 
 ```bash
 # 1. 检查远端镜像 Manifest 是否同时包含 linux/amd64 与 linux/arm64
-docker buildx imagetools inspect ghcr.io/<owner>/drop-relay:v1.0.0
+docker buildx imagetools inspect ghcr.io/sakurajimmai/drop-relay:v1.0.0
 
 # 2. 拉取并启动容器，验证内置 HEALTHCHECK 状态变为 (healthy)
 docker run -d --name drop-relay-verify \
   -p 8090:8090 \
   -v "$(pwd)/data:/data" \
-  ghcr.io/<owner>/drop-relay:v1.0.0
+  ghcr.io/sakurajimmai/drop-relay:v1.0.0
 
 docker ps --filter "name=drop-relay-verify"
 ```
 
 ### 4.2 可选开启 Docker Hub 自动双推（Repository Variable + Secret）
 
-工作流支持**按需开启 Docker Hub 双仓库同步分发**。未配置以下变量时，工作流会自动跳过 Docker Hub 登录与推送步骤，不影响 GHCR 与 GitHub Release 正常发布；一旦配置完成，下次推送 `v*` 标签即自动双推至 `ghcr.io/<owner>/drop-relay` 与 `docker.io/<dockerhub_username>/drop-relay`：
+工作流支持**按需开启 Docker Hub 双仓库同步分发**。未配置以下变量时，工作流会自动跳过 Docker Hub 登录与推送步骤，不影响 GHCR 与 GitHub Release 正常发布；一旦配置完成，下次推送 `v*` 标签即自动双推至 `ghcr.io/sakurajimmai/drop-relay` 与 `docker.io/<dockerhub_username>/drop-relay`：
 
 1. **在 Docker Hub 创建专用 Access Token**：
    - 登录 [Docker Hub](https://hub.docker.com/) -> 右上角头像 **`Account Settings`** -> **`Security`** -> **`Personal Access Tokens`** -> **`Generate new token`**。
@@ -263,7 +264,7 @@ docker ps --filter "name=drop-relay-verify"
    - 推送新版本标签（或在 Actions 页面对已有标签的 `Release` 工作流点击 **Re-run all jobs**）后，用户即可从任一镜像源就近拉取：
      ```bash
      # 从 GHCR 拉取
-     docker pull ghcr.io/<owner>/drop-relay:latest
+     docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
      # 或从 Docker Hub 拉取（开启双推后）
      docker pull <dockerhub-username>/drop-relay:latest
