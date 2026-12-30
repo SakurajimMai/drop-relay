@@ -56,13 +56,13 @@ func ToolsCatalog(allowLocalPath bool) []Tool {
 			"description": "可选 MIME 类型（如 image/png、application/pdf；留空自动嗅探）",
 		},
 	}
-	uploadDesc := "上传一个或多个文件/图片到 ViToolbox 中转站，自动生成 4 位数字提取码、分享链接、ZIP 打包下载直链、二维码与 SHA-256 校验值。每项支持 filename + text_content（纯文本直接生成文件）或 filename + content_base64（二进制/图片）。注意：远程 HTTP 端点严禁读取服务器本地路径。"
+	uploadDesc := "上传一个或多个文件/图片到 DropRelay 中转站，自动生成 4 位数字提取码、分享链接、ZIP 打包下载直链、二维码与 SHA-256 校验值。每项支持 filename + text_content（纯文本直接生成文件）或 filename + content_base64（二进制/图片）。注意：远程 HTTP 端点严禁读取服务器本地路径。"
 	if allowLocalPath {
 		fileItemProps["local_path"] = map[string]any{
 			"type":        "string",
 			"description": "客户端本地文件绝对或相对路径（仅在本地 -mcp-stdio 模式下支持，由本地进程读取后上传至中转站；可省略 filename）",
 		}
-		uploadDesc = "上传一个或多个文件/图片到 ViToolbox 中转站，自动生成 4 位数字提取码、分享链接、ZIP 打包下载直链、二维码与 SHA-256 校验值。支持 filename + text_content、filename + content_base64，或在当前本地 stdio 模式下直接传入客户端 local_path。"
+		uploadDesc = "上传一个或多个文件/图片到 DropRelay 中转站，自动生成 4 位数字提取码、分享链接、ZIP 打包下载直链、二维码与 SHA-256 校验值。支持 filename + text_content、filename + content_base64，或在当前本地 stdio 模式下直接传入客户端 local_path。"
 	}
 
 	return []Tool{
@@ -238,7 +238,7 @@ func ToolsCatalog(allowLocalPath bool) []Tool {
 		},
 		{
 			Name:        "relay_server_status",
-			Description: "查询 ViToolbox 中转站当前运行状态、上传开启状态、单文件/批次体积上限、总配额水位及当前生效存储后端。",
+			Description: "查询 DropRelay 中转站当前运行状态、上传开启状态、单文件/批次体积上限、总配额水位及当前生效存储后端。",
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
@@ -1172,7 +1172,7 @@ func (s *Server) listResources() []Resource {
 	return []Resource{
 		{
 			URI:         "vitoolbox://status",
-			Name:        "ViToolbox 节点实时状态",
+			Name:        "DropRelay 节点实时状态",
 			Description: "当前中转站上传开关、活跃存储后端、单文件体积限制与各池实时容量水位 JSON",
 			MimeType:    "application/json",
 		},
@@ -1267,7 +1267,7 @@ func (s *Server) listPrompts() []Prompt {
 	return []Prompt{
 		{
 			Name:        "share-code-or-text",
-			Description: "将代码片段、配置或文本存入 ViToolbox 中转站，生成 4 位提取码、分享链接与二维码",
+			Description: "将代码片段、配置或文本存入 DropRelay 中转站，生成 4 位提取码、分享链接与二维码",
 			Arguments: []PromptArgument{
 				{Name: "content", Description: "要分享的文本或代码内容", Required: true},
 				{Name: "title", Description: "可选标题备注", Required: false},
@@ -1277,7 +1277,7 @@ func (s *Server) listPrompts() []Prompt {
 		},
 		{
 			Name:        "extract-by-code",
-			Description: "按 4 位数字提取码检视并提取 ViToolbox 中转站中的文本、图片或文件",
+			Description: "按 4 位数字提取码检视并提取 DropRelay 中转站中的文本、图片或文件",
 			Arguments: []PromptArgument{
 				{Name: "code", Description: "4 位数字提取码", Required: true},
 				{Name: "password", Description: "可选访问保护密码", Required: false},
@@ -1295,7 +1295,7 @@ func (s *Server) getPrompt(name string, args map[string]string) (*GetPromptResul
 		pwd := strings.TrimSpace(args["password"])
 
 		var instruction strings.Builder
-		instruction.WriteString("请调用 ViToolbox MCP 工具 `relay_create_text` 将以下内容存入临时中转站，并向我展示生成的 4 位提取码、直达分享链接、二维码链接和到期时间。")
+		instruction.WriteString("请调用 DropRelay MCP 工具 `relay_create_text` 将以下内容存入临时中转站，并向我展示生成的 4 位提取码、直达分享链接、二维码链接和到期时间。")
 		if title != "" {
 			instruction.WriteString(fmt.Sprintf("\n- 标题 (title): %s", title))
 		}
@@ -1323,7 +1323,7 @@ func (s *Server) getPrompt(name string, args map[string]string) (*GetPromptResul
 		code := strings.TrimSpace(args["code"])
 		pwd := strings.TrimSpace(args["password"])
 		var instruction strings.Builder
-		instruction.WriteString(fmt.Sprintf("请帮我查看并提取 ViToolbox 4 位提取码 `%s` 的内容：\n", code))
+		instruction.WriteString(fmt.Sprintf("请帮我查看并提取 DropRelay 4 位提取码 `%s` 的内容：\n", code))
 		instruction.WriteString("1. 先调用 `relay_inspect` 查看中转项类型（txt / pan / img）、是否开启阅后即焚及文件清单；\n")
 		instruction.WriteString("2. 如果是 `txt` 文本便签，请调用 `relay_extract_text` 提取完整文本；如果是文件或图片，请调用 `relay_download_file` 读取内容或展示下载直链。")
 		if pwd != "" {

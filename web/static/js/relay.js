@@ -793,7 +793,7 @@
           const u = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = u;
-          a.download = `ViToolbox_${item.code}.txt`;
+          a.download = `DropRelay_${item.code}.txt`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(u), 2000);
         };

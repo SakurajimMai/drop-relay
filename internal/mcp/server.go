@@ -144,7 +144,7 @@ func (s *Server) checkEnabledAndAuth(w http.ResponseWriter, r *http.Request, exi
 			if err != nil || !valid {
 				s.logAudit(CallContext{ClientIP: ip, Actor: audit.ActorMCP},
 					audit.CategorySecurity, audit.ActionMCPAuthFailed, r.URL.Path, audit.StatusFailed, "reason=invalid_token")
-				w.Header().Set("WWW-Authenticate", `Bearer realm="ViToolbox MCP"`)
+				w.Header().Set("WWW-Authenticate", `Bearer realm="DropRelay MCP"`)
 				writeHTTPJSON(w, http.StatusUnauthorized, map[string]any{
 					"ok":         false,
 					"error":      "MCP 访问令牌无效或已被吊销",
@@ -166,7 +166,7 @@ func (s *Server) checkEnabledAndAuth(w http.ResponseWriter, r *http.Request, exi
 
 		s.logAudit(CallContext{ClientIP: ip, Actor: audit.ActorMCP},
 			audit.CategorySecurity, audit.ActionMCPAuthFailed, r.URL.Path, audit.StatusFailed, "reason=missing_token")
-		w.Header().Set("WWW-Authenticate", `Bearer realm="ViToolbox MCP"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="DropRelay MCP"`)
 		writeHTTPJSON(w, http.StatusUnauthorized, map[string]any{
 			"ok":         false,
 			"error":      "当前站点已开启 MCP 访问令牌鉴权，请携带 Authorization: Bearer <token> 或 ?token=<token>",
@@ -725,7 +725,7 @@ func (s *Server) dispatchRequest(ctx context.Context, callCtx CallContext, req R
 				Name:    ServerName,
 				Version: ServerVersion,
 			},
-			Instructions: "ViToolbox 文件中转站 MCP 服务：支持创建临时文本/代码便签、上传多文件与图片生成 4 位数字提取码与二维码分享链接、检视/提取/下载中转内容及提前物理销毁。",
+			Instructions: "DropRelay 临时中转站 MCP 服务：支持创建临时文本/代码便签、上传多文件与图片生成 4 位数字提取码与二维码分享链接、检视/提取/下载中转内容及提前物理销毁。",
 		}
 		return newResultResponse(req.ID, res), true
 

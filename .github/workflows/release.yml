@@ -1,0 +1,343 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发版版本标签（如 v1.0.0；留空则按当前分支仅执行构建干跑核验，不发布 Release 与远端镜像）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: auto
+
+jobs:
+  test:
+    name: Quality Gate (Vet, Race Tests & JS Check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run static analysis (CGO_ENABLED=0 go vet)
+        run: CGO_ENABLED=0 go vet ./...
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Check embedded frontend JS syntax
+        shell: bash
+        run: |
+          shopt -s nullglob
+          js_files=(web/static/js/*.js)
+          if [ "${#js_files[@]}" -eq 0 ]; then
+            echo "::error::No JS files matched web/static/js/*.js"
+            exit 1
+          fi
+          # Execute node --check per file because Node only checks the first positional script argument
+          for f in "${js_files[@]}"; do
+            echo "Checking syntax: ${f}"
+            node --check "${f}"
+          done
+
+  release-binaries:
+    name: Build 6-Platform Static Binaries & Publish Release
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve release version & mode
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          RAW_TAG="$(echo "${INPUT_TAG}" | xargs)"
+          if [ -n "${RAW_TAG}" ]; then
+            TAG="${RAW_TAG}"
+            VERSION="${RAW_TAG}"
+            IS_RELEASE="true"
+          elif [ "${REF_TYPE}" = "tag" ] || [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            TAG="${REF_NAME}"
+            VERSION="${REF_NAME}"
+            IS_RELEASE="true"
+          else
+            TAG=""
+            VERSION="dev-${SHORT_SHA:0:7}"
+            IS_RELEASE="false"
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_release=${IS_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved VERSION=${VERSION} (tag=${TAG:-<none>}, is_release=${IS_RELEASE})"
+
+      - name: Cross-compile 6 static binaries, package archives & generate checksums.txt
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          DIST_DIR="$(pwd)/dist"
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "${WORK_DIR}"' EXIT
+          mkdir -p "${DIST_DIR}"
+
+          TARGETS=(
+            "linux/amd64"
+            "linux/arm64"
+            "darwin/amd64"
+            "darwin/arm64"
+            "windows/amd64"
+            "windows/arm64"
+          )
+
+          idx=0
+          total="${#TARGETS[@]}"
+          for target in "${TARGETS[@]}"; do
+            idx=$((idx + 1))
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+
+            BIN_NAME="drop-relay"
+            if [ "${GOOS}" = "windows" ]; then
+              BIN_NAME="drop-relay.exe"
+            fi
+
+            STAGE_DIR="${WORK_DIR}/${GOOS}_${GOARCH}"
+            mkdir -p "${STAGE_DIR}"
+
+            echo "[${idx}/${total}] Cross-compiling ${GOOS}/${GOARCH} -> ${BIN_NAME} (CGO_ENABLED=0)..."
+            CGO_ENABLED=0 GOOS="${GOOS}" GOARCH="${GOARCH}" \
+              go build -trimpath -ldflags="-s -w" -o "${STAGE_DIR}/${BIN_NAME}" .
+
+            cp README.md .env.example "${STAGE_DIR}/"
+
+            if [ "${GOOS}" = "windows" ]; then
+              ARCHIVE_NAME="drop-relay_${VERSION}_${GOOS}_${GOARCH}.zip"
+              (
+                cd "${STAGE_DIR}"
+                zip -q "${DIST_DIR}/${ARCHIVE_NAME}" "${BIN_NAME}" README.md .env.example
+              )
+            else
+              chmod 0755 "${STAGE_DIR}/${BIN_NAME}"
+              cp docker-compose.yml "${STAGE_DIR}/"
+              ARCHIVE_NAME="drop-relay_${VERSION}_${GOOS}_${GOARCH}.tar.gz"
+              tar --owner=0 --group=0 -C "${STAGE_DIR}" -czf "${DIST_DIR}/${ARCHIVE_NAME}" \
+                "${BIN_NAME}" README.md .env.example docker-compose.yml
+            fi
+
+            echo "  -> Packaged ${ARCHIVE_NAME} ($(du -h "${DIST_DIR}/${ARCHIVE_NAME}" | awk '{print $1}'))"
+          done
+
+          (
+            cd "${DIST_DIR}"
+            sha256sum drop-relay_"${VERSION}"_* | sort -k2 > checksums.txt
+            echo "Verifying checksums.txt integrity..."
+            sha256sum -c checksums.txt
+          )
+
+          {
+            echo "### 📦 DropRelay \`${VERSION}\` Release Artifacts"
+            echo ""
+            echo "| File | Size | SHA-256 |"
+            echo "|---|---|---|"
+            while read -r sha file; do
+              size="$(du -h "${DIST_DIR}/${file}" | awk '{print $1}')"
+              echo "| \`${file}\` | ${size} | \`${sha}\` |"
+            done < "${DIST_DIR}/checksums.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload dry-run release packages artifact
+        if: steps.version.outputs.is_release != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drop-relay-${{ steps.version.outputs.version }}-dist
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create or update GitHub Release
+        if: steps.version.outputs.is_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DropRelay ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ contains(steps.version.outputs.tag, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+
+  release-docker:
+    name: Build & Push Multi-Arch Docker Images (amd64 + arm64)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve OCI registries & version metadata
+        id: registries
+        shell: bash
+        env:
+          REPO_FULL: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REPO_LOWER="$(echo "${REPO_FULL}" | tr '[:upper:]' '[:lower:]')"
+          REPO_NAME="${REPO_LOWER#*/}"
+          GHCR_IMAGE="ghcr.io/${REPO_LOWER}"
+
+          RAW_TAG="$(echo "${INPUT_TAG}" | xargs)"
+          if [ -n "${RAW_TAG}" ]; then
+            SEMVER_TAG="${RAW_TAG}"
+            VERSION="${RAW_TAG}"
+            SHOULD_PUSH="true"
+          elif [ "${REF_TYPE}" = "tag" ] || [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            SEMVER_TAG="${REF_NAME}"
+            VERSION="${REF_NAME}"
+            SHOULD_PUSH="true"
+          else
+            SEMVER_TAG=""
+            VERSION="dev-${SHORT_SHA:0:7}"
+            SHOULD_PUSH="false"
+          fi
+
+          IS_STABLE_SEMVER="false"
+          if [[ "${SEMVER_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            IS_STABLE_SEMVER="true"
+          fi
+
+          echo "ghcr_image=${GHCR_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "semver_tag=${SEMVER_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "should_push=${SHOULD_PUSH}" >> "$GITHUB_OUTPUT"
+          echo "is_stable_semver=${IS_STABLE_SEMVER}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${DOCKERHUB_USER}" ] && [ -n "${DOCKERHUB_TOKEN}" ]; then
+            DH_USER_LOWER="$(echo "${DOCKERHUB_USER}" | tr '[:upper:]' '[:lower:]')"
+            DH_IMAGE="docker.io/${DH_USER_LOWER}/${REPO_NAME}"
+            echo "dockerhub_enabled=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "images<<EOF"
+              echo "${GHCR_IMAGE}"
+              echo "${DH_IMAGE}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            echo "Target registries: ${GHCR_IMAGE} + ${DH_IMAGE} (dual-push enabled)"
+          else
+            echo "dockerhub_enabled=false" >> "$GITHUB_OUTPUT"
+            echo "images=${GHCR_IMAGE}" >> "$GITHUB_OUTPUT"
+            echo "Target registry: ${GHCR_IMAGE} (Docker Hub credentials not configured; skipping Docker Hub push)"
+          fi
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        if: steps.registries.outputs.should_push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub (optional dual-push)
+        if: steps.registries.outputs.should_push == 'true' && steps.registries.outputs.dockerhub_enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags & OCI labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.registries.outputs.images }}
+          tags: |
+            type=semver,pattern=v{{version}},value=${{ steps.registries.outputs.semver_tag }},enable=${{ steps.registries.outputs.semver_tag != '' }}
+            type=semver,pattern={{version}},value=${{ steps.registries.outputs.semver_tag }},enable=${{ steps.registries.outputs.semver_tag != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.registries.outputs.semver_tag }},enable=${{ steps.registries.outputs.semver_tag != '' }}
+            type=raw,value=latest,enable=${{ steps.registries.outputs.is_stable_semver == 'true' }}
+            type=sha,prefix=sha-
+          flavor: |
+            latest=false
+
+      - name: Build and push multi-arch Docker image (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ steps.registries.outputs.should_push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.registries.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

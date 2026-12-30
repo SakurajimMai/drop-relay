@@ -1,6 +1,17 @@
-# ViToolbox 文件中转站 (Relay & P2P Transfer Center)
+# DropRelay 临时中转站 (Temporary File Relay & LAN P2P Hub)
 
-参考 [ViToolbox.com](https://www.vitoolbox.com/)「临时中转与跨屏传输」体系构建的**单二进制、免登录、极客暗黑风文件临时中转与局域网飞传中心**，内置 **MCP (Model Context Protocol) 双协议 AI 智能接入服务**、**可视化管理后台 (`/admin`)**、**可插拔多云存储引擎**、**SQLite / MySQL 可切换持久化数据库**与**操作审计日志系统**。所有静态前端资源通过 `go:embed` 内嵌于单个 Go 可执行文件中，零外部 CDN 依赖，内网离线环境同样开箱即用。
+[![CI](https://github.com/<owner>/drop-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/drop-relay/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/<owner>/drop-relay?display_name=tag&sort=semver)](https://github.com/<owner>/drop-relay/releases/latest)
+[![GHCR Multi-Arch](https://img.shields.io/badge/GHCR-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/<owner>/drop-relay/pkgs/container/drop-relay)
+[![Go Version](https://img.shields.io/badge/Go-1.23%2B%20(CGO__ENABLED%3D0)-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
+> **一句话定位**：单二进制、免登录的文件/图片/文本临时中转与局域网 WebRTC P2P 飞传中心，内置六合一多云存储、SQLite/MySQL 双数据库、全链路操作审计与三模式 MCP 智能接入服务。  
+> *Single-binary, zero-login temporary file/image/text relay & LAN WebRTC P2P transfer hub in Go — with 6-in-1 cloud storage, SQLite/MySQL, audit logs, and tri-mode MCP server.*
+>
+> 📌 **仓库标识说明**：GitHub 仓库名为 **`drop-relay`**（推送至你的 GitHub 后，将本文档中的 `<owner>` 替换为你的全小写 GitHub 用户名或组织名即可生效；完整发版与双源镜像推送指南详见 [RELEASE.md](RELEASE.md)）。
+
+**DropRelay** 是一款聚焦**「临时中转、即焚快传与跨屏互传」**的**单二进制、免登录、极客暗黑风文件临时中转与局域网飞传中心**，内置 **MCP (Model Context Protocol) 双协议 AI 智能接入服务**、**可视化管理后台 (`/admin`)**、**可插拔多云存储引擎**、**SQLite / MySQL 可切换持久化数据库**与**操作审计日志系统**。所有静态前端资源通过 `go:embed` 内嵌于单个 Go 可执行文件中，零外部 CDN 依赖，内网离线环境同样开箱即用。
 
 ## 核心功能模块
 
@@ -47,7 +58,7 @@
    - **纯 Go 零 CGO 三模式传输支持**：
      - **Streamable HTTP 主端点 (`/mcp`)**：完整支持 `POST / GET / DELETE /mcp`、`Mcp-Session-Id` 会话管理与协议版本 `2025-03-26` / `2024-11-05` 自动协商，推荐在 Kettu、Cursor、Windsurf、Cline 等现代客户端中直接粘贴 URL 使用。
      - **HTTP + SSE 兼容端点 (`/mcp/sse` + `/mcp/messages`)**：兼容传统 SSE 模式的 MCP 客户端。
-     - **本地 CLI Stdio 代理模式 (`./vitoolbox -mcp-stdio`)**：供 Claude Desktop 等桌面客户端以本地子进程方式启动，底层自动转发至运行中的 ViToolbox HTTP 实例以获取在线可访问的 **4 位提取码、直链与二维码**，并**独家支持读取客户端本地文件路径 (`local_path`) 直传中转站**（远程 HTTP `/mcp` 严格禁止读取服务端本地路径以防任意文件读取风险；`stdout` 严格仅输出 JSON-RPC 帧）。
+     - **本地 CLI Stdio 代理模式 (`./drop-relay -mcp-stdio`)**：供 Claude Desktop 等桌面客户端以本地子进程方式启动，底层自动转发至运行中的 DropRelay HTTP 实例以获取在线可访问的 **4 位提取码、直链与二维码**，并**独家支持读取客户端本地文件路径 (`local_path`) 直传中转站**（远程 HTTP `/mcp` 严格禁止读取服务端本地路径以防任意文件读取风险；`stdout` 严格仅输出 JSON-RPC 帧）。
    - **7 大实用 MCP 工具 + Resources + Prompts**：
      - `relay_create_text` / `relay_extract_text`：创建与提取临时文本、代码、密钥便签（支持密码保护与阅后即焚）。
      - `relay_upload_file`：批量上传文件 (`pan`) 或图片画廊 (`img`)，返回 4 位提取码、分享链接、ZIP 打包直链、二维码与各文件 SHA-256。
@@ -65,9 +76,93 @@
 - **防聊天预览误焚保护**：通过提取链接打开开启了「阅后即焚」的内容时，采用先 `Peek` 元数据、需真人点击确认后再执行销毁提取的两阶段设计，防止即时通讯软件的 URL 预览爬虫误消耗唯一提取次数。
 - **流式传输引用计数**：正在下载中的文件流由引用计数器保护，确保最后一次下载完整传输完毕后立即触发清理；元数据持久化到数据库后重启仍可恢复未过期中转项与引用保护状态。
 
-## Docker & Docker Compose 一键部署（推荐）
+## 预编译多架构二进制与 GHCR 镜像快速安装
 
-项目内置多阶段构建 [Dockerfile](file:///root/code/vitoolbox/Dockerfile) 与 [docker-compose.yml](file:///root/code/vitoolbox/docker-compose.yml)，编译后镜像轻量精简，支持挂载宿主机目录自动修正权限并以非 root 用户（`vitoolbox:10001`）安全运行，自带原生 `-healthcheck` 健康探针。
+无需安装 Go 或 Node.js 编译环境，可直接拉取 GitHub Container Registry (GHCR) 官方多架构容器镜像，或从 GitHub Releases 下载对应平台的单文件纯静态二进制包即刻运行（完整产物矩阵与发版校验手册见 [RELEASE.md](RELEASE.md)）。
+
+### 1. 拉取 GHCR 多架构镜像一键运行（`linux/amd64` & `linux/arm64`）
+
+```bash
+# 拉取最新稳定版镜像（请将 <owner> 替换为全小写的 GitHub 用户名/组织名，也可固定版本如 :v1.0.0）
+docker pull ghcr.io/<owner>/drop-relay:latest
+
+# 单容器一键启动（默认启用内嵌纯 Go SQLite，数据持久化至宿主机 ./data）
+docker run -d --name drop-relay \
+  -p 8090:8090 \
+  -e TZ=Asia/Shanghai \
+  -e VITOOLBOX_MAX_FILE_MB=100 \
+  -e VITOOLBOX_ADMIN_PASSWORD=yourStrongPassword \
+  -v "$(pwd)/data:/data" \
+  --restart unless-stopped \
+  ghcr.io/<owner>/drop-relay:latest
+```
+
+### 2. 下载预编译纯静态二进制与 SHA-256 校验（Linux / macOS / Windows）
+
+GitHub Releases 自动提供 6 大平台 `CGO_ENABLED=0` 纯静态包（`drop-relay_<version>_<os>_<arch>.tar.gz` / `.zip`）及 `checksums.txt` 校验清单：
+
+#### Linux (`amd64` / `arm64`)
+
+```bash
+OWNER="<owner>"
+VERSION="v1.0.0"
+ARCH="amd64"   # ARM64 服务器 / 树莓派请改为 arm64
+
+curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
+curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/checksums.txt"
+
+# SHA-256 完整性校验（已下载全量资产可直接运行 sha256sum -c checksums.txt；仅下载单平台包可加 --ignore-missing）
+sha256sum --ignore-missing -c checksums.txt
+
+# 解压并启动
+tar -xzf "drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
+chmod +x ./drop-relay
+./drop-relay -addr :8090 -data ./data -admin-password yourStrongPassword
+```
+
+#### macOS (Apple Silicon `arm64` / Intel `amd64`)
+
+```bash
+OWNER="<owner>"
+VERSION="v1.0.0"
+ARCH="arm64"   # Intel Mac 请改为 amd64
+
+curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
+curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/checksums.txt"
+
+# SHA-256 完整性校验
+grep "drop-relay_${VERSION}_darwin_${ARCH}.tar.gz" checksums.txt | shasum -a 256 -c -
+
+# 解压、清除首次下载隔离标记并启动
+tar -xzf "drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
+xattr -d com.apple.quarantine ./drop-relay 2>/dev/null || true
+chmod +x ./drop-relay
+./drop-relay -addr :8090 -data ./data -admin-password yourStrongPassword
+```
+
+#### Windows (`amd64` / `arm64` PowerShell)
+
+```powershell
+$Owner = "<owner>"
+$Version = "v1.0.0"
+$Arch = "amd64"   # Windows on ARM 请改为 arm64
+$ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
+
+Invoke-WebRequest "https://github.com/$Owner/drop-relay/releases/download/$Version/$ZipFile" -OutFile $ZipFile
+Invoke-WebRequest "https://github.com/$Owner/drop-relay/releases/download/$Version/checksums.txt" -OutFile "checksums.txt"
+
+# SHA-256 完整性校验
+$ActualHash = (Get-FileHash -Path $ZipFile -Algorithm SHA256).Hash.ToLower()
+Select-String -Path "checksums.txt" -Pattern "$ActualHash\s+\*?$ZipFile"
+
+# 解压并启动
+Expand-Archive -Path $ZipFile -DestinationPath . -Force
+.\drop-relay.exe -addr :8090 -data .\data -admin-password yourStrongPassword
+```
+
+## Docker & Docker Compose 一键部署（源码构建与编排）
+
+项目内置多阶段构建 [Dockerfile](Dockerfile) 与 [docker-compose.yml](docker-compose.yml)，编译后镜像轻量精简，支持挂载宿主机目录自动修正权限并以非 root 用户（`droprelay:10001`）安全运行，自带原生 `-healthcheck` 健康探针。
 
 ```bash
 # 1. （可选）复制环境变量模板按需调整端口、单文件上限、管理后台初始密码与数据库引擎
@@ -84,26 +179,26 @@ docker compose logs -f
 也可以直接使用 `docker run` 单命令启动：
 
 ```bash
-docker build -t vitoolbox:latest .
-docker run -d --name vitoolbox \
+docker build -t drop-relay:latest .
+docker run -d --name drop-relay \
   -p 8090:8090 \
   -e VITOOLBOX_MAX_FILE_MB=100 \
   -e VITOOLBOX_ADMIN_PASSWORD=yourStrongPassword \
   -e VITOOLBOX_DB_DRIVER=sqlite \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
-  vitoolbox:latest
+  drop-relay:latest
 ```
 
 使用 MySQL 8.0+ 时示例：
 
 ```bash
-docker run -d --name vitoolbox \
+docker run -d --name drop-relay \
   -p 8090:8090 \
   -e VITOOLBOX_DB_DRIVER=mysql \
   -e VITOOLBOX_DB_DSN='vitoolbox:changeMe@tcp(127.0.0.1:3306)/vitoolbox?parseTime=true&charset=utf8mb4&loc=Local' \
   -v "$(pwd)/data:/data" \
-  vitoolbox:latest
+  drop-relay:latest
 ```
 
 启动后访问：
@@ -152,8 +247,8 @@ node --check web/static/js/*.js
 go run .
 
 # 编译为独立单文件二进制（已内嵌全部前端与管理后台资源）
-CGO_ENABLED=0 go build -o vitoolbox .
-./vitoolbox -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
+CGO_ENABLED=0 go build -o drop-relay .
+./drop-relay -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
 ```
 
 ### 常用命令行参数与环境变量
@@ -175,7 +270,7 @@ CGO_ENABLED=0 go build -o vitoolbox .
 | `-db-password` | `VITOOLBOX_DB_PASSWORD` | - | MySQL 密码 |
 | `-db-name` | `VITOOLBOX_DB_NAME` | `vitoolbox` | MySQL 数据库名 |
 | `-mcp-stdio` | - | `false` | 以本地 MCP Stdio 代理子进程模式运行（日志仅写 `stderr`） |
-| `-mcp-url` | `VITOOLBOX_MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 连接的在线 ViToolbox 服务地址 |
+| `-mcp-url` | `VITOOLBOX_MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 连接的在线 DropRelay 服务地址 |
 | `-mcp-token` | `VITOOLBOX_MCP_TOKEN` | - | `-mcp-stdio` 访问令牌（当后台开启强制 Token 鉴权时传入 `vtk_...`） |
 
 ## MCP 客户端快速接入示例
@@ -187,7 +282,7 @@ CGO_ENABLED=0 go build -o vitoolbox .
 ```json
 {
   "mcpServers": {
-    "vitoolbox": {
+    "drop-relay": {
       "type": "streamableHttp",
       "url": "http://127.0.0.1:8090/mcp",
       "headers": {
@@ -204,8 +299,8 @@ CGO_ENABLED=0 go build -o vitoolbox .
 ```json
 {
   "mcpServers": {
-    "vitoolbox": {
-      "command": "/path/to/vitoolbox",
+    "drop-relay": {
+      "command": "/path/to/drop-relay",
       "args": [
         "-mcp-stdio",
         "-mcp-url",

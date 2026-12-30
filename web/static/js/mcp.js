@@ -5,7 +5,7 @@
       id: 'kettu',
       label: 'Kettu',
       badge: 'Streamable HTTP',
-      hint: '在 Kettu 的 MCP Servers 配置中添加 vitoolbox（推荐原生 Streamable HTTP 传输协议，零本地依赖开箱即用）：'
+      hint: '在 Kettu 的 MCP Servers 配置中添加 drop-relay（推荐原生 Streamable HTTP 传输协议，零本地依赖开箱即用）：'
     },
     {
       id: 'cursor',
@@ -17,7 +17,7 @@
       id: 'claude',
       label: 'Claude Desktop (HTTP 与 Stdio)',
       badge: '双模式',
-      hint: '支持原生远程 HTTP 模式与本地 ./vitoolbox -mcp-stdio 子进程模式（Stdio 模式额外支持读取客户端本地文件 local_path 直传中转站）：'
+      hint: '支持原生远程 HTTP 模式与本地 ./drop-relay -mcp-stdio 子进程模式（Stdio 模式额外支持读取客户端本地文件 local_path 直传中转站）：'
     },
     {
       id: 'cherry',
@@ -114,19 +114,19 @@
   const PROMPT_EXAMPLES = [
     {
       badge: '阅后即焚便签',
-      prompt: '帮我把这段配置存到 ViToolbox 中转站，设成阅后即焚、有效期 30 分钟，并给我 4 位提取码和二维码链接。'
+      prompt: '帮我把这段配置存到 DropRelay 中转站，设成阅后即焚、有效期 30 分钟，并给我 4 位提取码和二维码链接。'
     },
     {
       badge: '多文件打包分享',
-      prompt: '把刚才生成的 docker-compose.yml 和 .env.example 上传到 ViToolbox 文件中转站，设置提取密码 8899，给我 4 位提取码和 ZIP 下载直链。'
+      prompt: '把刚才生成的 docker-compose.yml 和 .env.example 上传到 DropRelay 文件中转站，设置提取密码 8899，给我 4 位提取码和 ZIP 下载直链。'
     },
     {
       badge: '提取码智能读取',
-      prompt: '帮我查看 ViToolbox 中转站提取码 4826 里的内容，如果是报错日志或代码文件请直接读出来帮我分析原因。'
+      prompt: '帮我查看 DropRelay 中转站提取码 4826 里的内容，如果是报错日志或代码文件请直接读出来帮我分析原因。'
     },
     {
       badge: '本地文件直传 (Stdio)',
-      prompt: '用 ViToolbox 把我本地 ./README.md 上传到中转站，限制最多下载 3 次，把 4 位提取码和分享链接发给我。'
+      prompt: '用 DropRelay 把我本地 ./README.md 上传到中转站，限制最多下载 3 次，把 4 位提取码和分享链接发给我。'
     }
   ];
 
@@ -146,7 +146,7 @@
           Authorization: `Bearer ${effectiveToken}`
         };
       }
-      return JSON.stringify({ mcpServers: { vitoolbox: serverCfg } }, null, 2);
+      return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
     }
 
     if (clientId === 'cursor') {
@@ -158,14 +158,14 @@
           Authorization: `Bearer ${effectiveToken}`
         };
       }
-      return JSON.stringify({ mcpServers: { vitoolbox: serverCfg } }, null, 2);
+      return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
     }
 
     if (clientId === 'claude') {
       if (subMode === 'stdio') {
         const args = ['-mcp-stdio', '-mcp-url', origin];
         const serverCfg = {
-          command: '/usr/local/bin/vitoolbox',
+          command: '/usr/local/bin/drop-relay',
           args
         };
         if (effectiveToken) {
@@ -173,7 +173,7 @@
             VITOOLBOX_MCP_TOKEN: effectiveToken
           };
         }
-        return JSON.stringify({ mcpServers: { vitoolbox: serverCfg } }, null, 2);
+        return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
       }
       // Claude Desktop HTTP / mcp-remote compatible config
       const remoteArgs = ['-y', 'mcp-remote', streamUrl];
@@ -182,7 +182,7 @@
       }
       return JSON.stringify({
         mcpServers: {
-          vitoolbox: {
+          'drop-relay': {
             command: 'npx',
             args: remoteArgs
           }
@@ -201,7 +201,7 @@
           Authorization: `Bearer ${effectiveToken}`
         };
       }
-      return JSON.stringify({ mcpServers: { vitoolbox: serverCfg } }, null, 2);
+      return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
     }
     const serverCfg = {
       type: 'streamableHttp',
@@ -212,7 +212,7 @@
         Authorization: `Bearer ${effectiveToken}`
       };
     }
-    return JSON.stringify({ mcpServers: { vitoolbox: serverCfg } }, null, 2);
+    return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
   }
 
   const ViMCP = {

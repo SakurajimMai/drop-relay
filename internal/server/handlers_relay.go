@@ -669,7 +669,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("kind=%s, zip=true, reason=burn_after_read_or_max_downloads", string(kind)))
 	}
 
-	zipName := fmt.Sprintf("ViToolbox_%s.zip", code)
+	zipName := fmt.Sprintf("DropRelay_%s.zip", code)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", formatContentDisposition("attachment", zipName))

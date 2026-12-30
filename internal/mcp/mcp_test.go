@@ -510,7 +510,7 @@ func TestLegacySSETransport_AndTokenSessionRevocation(t *testing.T) {
 	}
 
 	msgEv, msgData := readSSEEvent()
-	if msgEv != "message" || !strings.Contains(msgData, `"vitoolbox-mcp"`) {
+	if msgEv != "message" || !strings.Contains(msgData, `"drop-relay-mcp"`) {
 		t.Fatalf("unexpected SSE initialize response: event=%q data=%s", msgEv, msgData)
 	}
 

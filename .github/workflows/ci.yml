@@ -1,0 +1,340 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: auto
+
+jobs:
+  lint-and-frontend:
+    name: Lint & Frontend Assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check frontend JS syntax (node --check)
+        shell: bash
+        run: |
+          shopt -s nullglob
+          js_files=(web/static/js/*.js)
+          if [ "${#js_files[@]}" -eq 0 ]; then
+            echo "::error::No frontend JS files found matching web/static/js/*.js"
+            exit 1
+          fi
+          for f in "${js_files[@]}"; do
+            echo "Checking JS syntax: ${f}"
+            node --check "${f}"
+          done
+          echo "Verified ${#js_files[@]} frontend scripts in web/static/js/."
+
+      - name: Validate web/static embedded assets integrity
+        shell: bash
+        run: |
+          node <<'EOF'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const vm = require("node:vm");
+
+          const staticRoot = path.resolve("web/static");
+          const requiredPaths = [
+            "index.html",
+            "admin.html",
+            "favicon.svg",
+            "css",
+            "js",
+          ];
+          for (const rel of requiredPaths) {
+            const target = path.join(staticRoot, rel);
+            if (!fs.existsSync(target)) {
+              throw new Error(`Missing required embedded static path: web/static/${rel}`);
+            }
+          }
+
+          const walk = (dir) =>
+            fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+              const fullPath = path.join(dir, entry.name);
+              return entry.isDirectory() ? walk(fullPath) : [fullPath];
+            });
+
+          const files = walk(staticRoot);
+          if (files.length === 0) {
+            throw new Error("web/static contains no files");
+          }
+
+          const textExtensions = new Set([".js", ".mjs", ".cjs", ".html", ".css", ".svg", ".json"]);
+
+          for (const file of files) {
+            const rel = path.relative(process.cwd(), file);
+            const buf = fs.readFileSync(file);
+            if (buf.length === 0) {
+              throw new Error(`Empty static asset detected: ${rel}`);
+            }
+
+            const ext = path.extname(file).toLowerCase();
+            if (!textExtensions.has(ext)) {
+              continue;
+            }
+
+            if (buf.includes(0)) {
+              throw new Error(`Unexpected NUL byte corruption in text asset: ${rel}`);
+            }
+
+            const text = buf.toString("utf8");
+            if (text.includes("\uFFFD")) {
+              throw new Error(`Invalid UTF-8 replacement character detected in: ${rel}`);
+            }
+            if (/^(<{7}|={7}|>{7})(\s|$)/m.test(text)) {
+              throw new Error(`Unresolved Git merge conflict marker detected in: ${rel}`);
+            }
+
+            if (ext === ".js" || ext === ".cjs") {
+              new vm.Script(text, { filename: rel });
+            } else if (ext === ".json") {
+              JSON.parse(text);
+            } else if (ext === ".html") {
+              if (!/<!doctype\s+html>/i.test(text) || !/<\/html>\s*$/i.test(text)) {
+                throw new Error(`Malformed HTML document envelope in: ${rel}`);
+              }
+              const inlineScriptRe = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+              let match;
+              while ((match = inlineScriptRe.exec(text)) !== null) {
+                if (match[1].trim()) {
+                  new vm.Script(match[1], { filename: `${rel}#inline-script` });
+                }
+              }
+            } else if (ext === ".svg") {
+              if (!/<svg[\s>]/i.test(text) || !/<\/svg>\s*$/i.test(text)) {
+                throw new Error(`Malformed SVG structure in: ${rel}`);
+              }
+            } else if (ext === ".css") {
+              const stripped = text
+                .replace(/\/\*[\s\S]*?\*\//g, "")
+                .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
+              let depth = 0;
+              for (const ch of stripped) {
+                if (ch === "{") depth++;
+                else if (ch === "}") depth--;
+                if (depth < 0) {
+                  throw new Error(`Unbalanced closing brace '}' in CSS asset: ${rel}`);
+                }
+              }
+              if (depth !== 0) {
+                throw new Error(`Unclosed '{' block (depth=${depth}) in CSS asset: ${rel}`);
+              }
+            }
+          }
+
+          console.log(`Validated ${files.length} embedded static assets under web/static/.`);
+          EOF
+
+  test-and-race:
+    name: Go Vet, Unit Tests & Race Detector
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go with module cache
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify Go module checksums
+        run: go mod verify
+
+      - name: Run go vet (CGO_ENABLED=0)
+        env:
+          CGO_ENABLED: '0'
+        run: go vet ./...
+
+      - name: Run full test suite without CGO (CGO_ENABLED=0)
+        env:
+          CGO_ENABLED: '0'
+        run: go test -count=1 ./...
+
+      - name: Run concurrency race detector (-race)
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=1 ./...
+
+  cross-compile-matrix:
+    name: Cross-Compile (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ''
+          - goos: linux
+            goarch: arm64
+            ext: ''
+          - goos: darwin
+            goarch: arm64
+            ext: ''
+          - goos: windows
+            goarch: amd64
+            ext: '.exe'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go with module cache
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build & verify pure-Go static binary (${{ matrix.goos }}/${{ matrix.goarch }})
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          OUT="dist/drop-relay-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          go vet ./...
+          go build -trimpath -ldflags="-s -w" -o "${OUT}" .
+          test -s "${OUT}"
+          ls -lh "${OUT}"
+          go version -m "${OUT}" | grep -F "CGO_ENABLED=0"
+
+  docker-smoke:
+    name: Docker Build & Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build container image with GHA layer cache
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: drop-relay:ci-smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run container smoke test (-healthcheck & POST /mcp initialize)
+        shell: bash
+        run: |
+          docker run -d \
+            --name drop-relay-smoke \
+            -e VITOOLBOX_ADDR=:8090 \
+            -p 127.0.0.1:18090:8090 \
+            drop-relay:ci-smoke
+
+          echo "Waiting for /app/drop-relay -healthcheck inside container..."
+          READY=0
+          for attempt in $(seq 1 30); do
+            if docker exec drop-relay-smoke /app/drop-relay -healthcheck; then
+              READY=1
+              echo "Healthcheck succeeded on attempt ${attempt}."
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "${READY}" -ne 1 ]; then
+            echo "::error::Container failed /app/drop-relay -healthcheck within 30 seconds"
+            exit 1
+          fi
+
+          RESP_FILE="$(mktemp)"
+          HDR_FILE="$(mktemp)"
+          HTTP_CODE="$(curl -sS \
+            -o "${RESP_FILE}" \
+            -D "${HDR_FILE}" \
+            -w '%{http_code}' \
+            -X POST "http://127.0.0.1:18090/mcp" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "drop-relay-ci-smoke",
+                  "version": "1.0.0"
+                }
+              }
+            }')"
+
+          echo "POST /mcp HTTP status: ${HTTP_CODE}"
+          cat "${RESP_FILE}"
+          echo ""
+
+          if [ "${HTTP_CODE}" != "200" ]; then
+            echo "::error::Expected HTTP 200 OK from POST /mcp initialize, got ${HTTP_CODE}"
+            exit 1
+          fi
+
+          python3 - "${RESP_FILE}" "${HDR_FILE}" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], "r", encoding="utf-8") as resp_f:
+              payload = json.load(resp_f)
+          with open(sys.argv[2], "r", encoding="utf-8", errors="replace") as hdr_f:
+              raw_headers = hdr_f.read().lower()
+
+          if payload.get("jsonrpc") != "2.0" or payload.get("id") != 1 or "error" in payload:
+              raise SystemExit(f"Invalid JSON-RPC initialize response: {payload}")
+
+          result = payload.get("result") or {}
+          server_info = result.get("serverInfo") or {}
+          if not result.get("protocolVersion") or not server_info.get("name"):
+              raise SystemExit(f"Incomplete MCP InitializeResult payload: {payload}")
+
+          if "mcp-session-id:" not in raw_headers:
+              raise SystemExit(f"Missing Mcp-Session-Id header in response:\n{raw_headers}")
+
+          print(
+              f"MCP initialize handshake OK: server={server_info.get('name')}@{server_info.get('version')} "
+              f"protocol={result.get('protocolVersion')}"
+          )
+          PY
+
+          rm -f "${RESP_FILE}" "${HDR_FILE}"
+
+      - name: Collect container logs on failure and clean up
+        if: always()
+        run: |
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "=== Container logs (drop-relay-smoke) ==="
+            docker logs drop-relay-smoke || true
+          fi
+          docker rm -f drop-relay-smoke >/dev/null 2>&1 || true

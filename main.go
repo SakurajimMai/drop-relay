@@ -77,7 +77,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("🚀 ViToolbox 文件中转站已启动: http://localhost%s (数据目录: %s)", cfg.Addr, cfg.DataDir)
+		log.Printf("🚀 DropRelay 临时中转站已启动: http://localhost%s (数据目录: %s)", cfg.Addr, cfg.DataDir)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("HTTP 服务异常退出: %v", err)
 		}
@@ -87,7 +87,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	<-sigCh
 
-	log.Println("⏳ 正在优雅关闭 ViToolbox 中转站服务...")
+	log.Println("⏳ 正在优雅关闭 DropRelay 中转站服务...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(ctx)

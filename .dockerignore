@@ -5,6 +5,7 @@
 !.env.example
 data/
 mysql-data/
+drop-relay
 vitoolbox
 *.exe
 *.test

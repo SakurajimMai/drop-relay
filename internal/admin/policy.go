@@ -9,7 +9,7 @@ import (
 )
 
 // DefaultSiteTitle is the default title displayed in the UI and admin settings.
-const DefaultSiteTitle = "ViToolbox 文件中转站"
+const DefaultSiteTitle = "DropRelay 临时中转站"
 
 // PolicyConfig holds dynamic, hot-reloadable system limits, quotas, and maintenance flags.
 type PolicyConfig struct {
@@ -122,7 +122,7 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 // ValidateAndNormalize checks policy bounds and normalizes strings.
 func (p PolicyConfig) ValidateAndNormalize() (PolicyConfig, error) {
 	p.SiteTitle = strings.TrimSpace(p.SiteTitle)
-	if p.SiteTitle == "" {
+	if p.SiteTitle == "" || p.SiteTitle == "ViToolbox 文件中转站" {
 		p.SiteTitle = DefaultSiteTitle
 	}
 	if utf8.RuneCountInString(p.SiteTitle) > 100 {

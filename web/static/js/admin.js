@@ -1,4 +1,4 @@
-// ViToolbox Admin Console (/admin) — Zero external dependency SPA for storage backends, database engine, audit logs, items & policy
+// DropRelay Admin Console (/admin) — Zero external dependency SPA for storage backends, database engine, audit logs, items & policy
 (function () {
   const SECRET_MASK = '********';
 
@@ -2303,7 +2303,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `vitoolbox-audit-${Date.now()}.${format}`;
+      a.download = `drop-relay-audit-${Date.now()}.${format}`;
       document.body.appendChild(a);
       a.click();
       a.remove();

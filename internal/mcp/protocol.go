@@ -7,7 +7,7 @@ const (
 	ProtocolVersion20250326 = "2025-03-26"
 	ProtocolVersion20241105 = "2024-11-05"
 
-	ServerName    = "vitoolbox-mcp"
+	ServerName    = "drop-relay-mcp"
 	ServerVersion = "1.0.0"
 
 	HeaderSessionID = "Mcp-Session-Id"

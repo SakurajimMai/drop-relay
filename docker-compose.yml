@@ -1,10 +1,10 @@
 services:
-  vitoolbox:
+  drop-relay:
     build:
       context: .
       dockerfile: Dockerfile
-    image: vitoolbox:latest
-    container_name: vitoolbox
+    image: drop-relay:latest
+    container_name: drop-relay
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-8090}:8090"
@@ -31,7 +31,7 @@ services:
     volumes:
       - ./data:/data
     healthcheck:
-      test: ["CMD", "/app/vitoolbox", "-healthcheck"]
+      test: ["CMD", "/app/drop-relay", "-healthcheck"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -49,7 +49,7 @@ services:
 
   # mysql:
   #   image: mysql:8.0
-  #   container_name: vitoolbox-mysql
+  #   container_name: drop-relay-mysql
   #   restart: unless-stopped
   #   environment:
   #     MYSQL_DATABASE: vitoolbox

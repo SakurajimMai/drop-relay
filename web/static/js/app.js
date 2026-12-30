@@ -249,7 +249,7 @@
     },
 
     updatePageTitle() {
-      const brand = ViApp.siteConfig.siteTitle || 'ViToolbox';
+      const brand = ViApp.siteConfig.siteTitle || 'DropRelay';
       const titles = {
         pan: `小文件临时中转站 - 多文件打包与4位提取码 - ${brand}`,
         img: `临时图片中转站 - 剪贴板贴图与阅后自毁 - ${brand}`,

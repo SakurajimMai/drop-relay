@@ -15,6 +15,7 @@
 !.env.example
 
 # Compiled binaries, test & coverage artifacts
+/drop-relay
 /vitoolbox
 *.exe
 *.dll

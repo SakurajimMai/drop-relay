@@ -45,7 +45,7 @@ func NormalizeEndpointURL(raw string) string {
 }
 
 // RunStdioProxy runs an MCP stdio server over stdin/stdout, forwarding JSON-RPC calls to a running
-// ViToolbox HTTP instance so uploads receive live 4-digit codes & share links.
+// DropRelay HTTP instance so uploads receive live 4-digit codes & share links.
 // All diagnostic logs go strictly to stderr; stdout only ever receives newline-delimited JSON-RPC frames.
 func RunStdioProxy(ctx context.Context, opts StdioOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	if stderr == nil {
@@ -112,7 +112,7 @@ func RunStdioProxy(ctx context.Context, opts StdioOptions, stdin io.Reader, stdo
 		trimmed := bytes.TrimSpace(line)
 		if len(trimmed) > 0 {
 			if err := handleStdioLine(ctx, client, endpoint, token, trimmed, &sessionMu, &sessionID, writeFrame, stderr); err != nil {
-				_, _ = fmt.Fprintf(stderr, "[vitoolbox-mcp-stdio] write error: %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "[drop-relay-mcp-stdio] write error: %v\n", err)
 				return err
 			}
 		}
@@ -121,7 +121,7 @@ func RunStdioProxy(ctx context.Context, opts StdioOptions, stdin io.Reader, stdo
 			if errors.Is(readErr, io.EOF) {
 				return nil
 			}
-			_, _ = fmt.Fprintf(stderr, "[vitoolbox-mcp-stdio] stdin error: %v\n", readErr)
+			_, _ = fmt.Fprintf(stderr, "[drop-relay-mcp-stdio] stdin error: %v\n", readErr)
 			return readErr
 		}
 	}
@@ -160,11 +160,11 @@ func handleStdioLine(
 		respBody, status, err := forwardToHTTPMCP(ctx, client, endpoint, token, line, sessionMu, sessionID)
 		if err != nil {
 			if req.IsNotification() {
-				_, _ = fmt.Fprintf(stderr, "[vitoolbox-mcp-stdio] upstream notification failed: %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "[drop-relay-mcp-stdio] upstream notification failed: %v\n", err)
 				return nil
 			}
 			return writeFrame(newErrorResponse(req.ID, ErrCodeInternalError,
-				fmt.Sprintf("连接 ViToolbox MCP 服务端 (%s) 失败: %v", endpoint, err)))
+				fmt.Sprintf("连接 DropRelay MCP 服务端 (%s) 失败: %v", endpoint, err)))
 		}
 
 		if req.IsNotification() || status == http.StatusAccepted || len(bytes.TrimSpace(respBody)) == 0 {
@@ -193,7 +193,7 @@ func handleStdioLine(
 	respBody, status, err := forwardToHTTPMCP(ctx, client, endpoint, token, line, sessionMu, sessionID)
 	if err != nil {
 		return writeFrame(newErrorResponse(nil, ErrCodeInternalError,
-			fmt.Sprintf("连接 ViToolbox MCP 服务端 (%s) 失败: %v", endpoint, err)))
+			fmt.Sprintf("连接 DropRelay MCP 服务端 (%s) 失败: %v", endpoint, err)))
 	}
 	if status == http.StatusAccepted || len(bytes.TrimSpace(respBody)) == 0 {
 		return nil
