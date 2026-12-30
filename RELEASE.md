@@ -89,7 +89,7 @@ CGO_ENABLED=0 go test -count=1 ./...
 go test -race -count=1 ./...
 
 # 2. 内嵌前端静态脚本语法检查
-node --check web/static/js/*.js
+for f in web/static/js/*.js; do node --check "$f"; done
 
 # 3. 本地纯静态构建与健康探针冒烟测试
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .

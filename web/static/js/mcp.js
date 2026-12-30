@@ -170,7 +170,7 @@
         };
         if (effectiveToken) {
           serverCfg.env = {
-            VITOOLBOX_MCP_TOKEN: effectiveToken
+            MCP_TOKEN: effectiveToken
           };
         }
         return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
@@ -416,8 +416,8 @@
             <div class="mcp-res-block">
               <div class="mcp-res-title">${viIcon('database', 15)}<span>MCP Resources（资源读取）</span></div>
               <div class="mcp-res-items">
-                <div><code>vitoolbox://status</code> — 节点实时配额、存储引擎与上传状态 JSON</div>
-                <div><code>vitoolbox://relay/{code}</code> — 按 4 位提取码无损读取公开中转项元数据</div>
+                <div><code>drop-relay://status</code> — 节点实时配额、存储引擎与上传状态 JSON</div>
+                <div><code>drop-relay://relay/{code}</code> — 按 4 位提取码无损读取公开中转项元数据</div>
               </div>
             </div>
             <div class="mcp-res-block">

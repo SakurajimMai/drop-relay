@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Config holds runtime configuration for the ViToolbox Relay Server.
+// Config holds runtime configuration for the DropRelay server.
 type Config struct {
 	Addr                 string
 	DataDir              string
@@ -46,7 +46,7 @@ type Config struct {
 	DBFromEnv    bool
 }
 
-// Default returns sensible production defaults modeled after vitoolbox.com with enhanced limits.
+// Default returns sensible production defaults for DropRelay.
 func Default() Config {
 	return Config{
 		Addr:                 ":8090",
@@ -71,21 +71,34 @@ func Default() Config {
 	}
 }
 
+func firstEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 // FromFlagsAndEnv parses CLI flags and environment variables into Config.
+// Primary environment variables use concise unprefixed names (e.g. ADDR, DATA_DIR,
+// DB_SQLITE_PATH, ADMIN_PASSWORD, MCP_TOKEN), while legacy VITOOLBOX_* names remain
+// supported as a backward-compatible fallback.
 func FromFlagsAndEnv() Config {
 	cfg := Default()
 	dbExplicit := false
+	explicitBatchMB := false
 
 	if v := os.Getenv("PORT"); v != "" {
 		cfg.Addr = ":" + v
 	}
-	if v := os.Getenv("VITOOLBOX_ADDR"); v != "" {
+	if v := firstEnv("ADDR", "VITOOLBOX_ADDR"); v != "" {
 		cfg.Addr = v
 	}
-	if v := os.Getenv("VITOOLBOX_DATA_DIR"); v != "" {
+	if v := firstEnv("DATA_DIR", "VITOOLBOX_DATA_DIR"); v != "" {
 		cfg.DataDir = v
 	}
-	if v := os.Getenv("VITOOLBOX_MAX_FILE_MB"); v != "" {
+	if v := firstEnv("MAX_FILE_MB", "VITOOLBOX_MAX_FILE_MB"); v != "" {
 		if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 {
 			cfg.MaxFileSize = mb * 1024 * 1024
 			if cfg.MaxBatchSize < cfg.MaxFileSize {
@@ -93,75 +106,85 @@ func FromFlagsAndEnv() Config {
 			}
 		}
 	}
-	if v := os.Getenv("VITOOLBOX_SECRET"); v != "" {
+	if v := firstEnv("MAX_BATCH_MB", "VITOOLBOX_MAX_BATCH_MB"); v != "" {
+		if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 {
+			cfg.MaxBatchSize = mb * 1024 * 1024
+			explicitBatchMB = true
+		}
+	}
+	if v := firstEnv("SECRET", "VITOOLBOX_SECRET"); v != "" {
 		cfg.SecretKey = v
 	}
-	if v := os.Getenv("VITOOLBOX_ADMIN_PASSWORD"); v != "" {
+	if v := firstEnv("ADMIN_PASSWORD", "VITOOLBOX_ADMIN_PASSWORD"); v != "" {
 		cfg.AdminPassword = v
 	}
-	if v := os.Getenv("VITOOLBOX_MCP_URL"); v != "" {
+	if v := firstEnv("MCP_URL", "VITOOLBOX_MCP_URL"); v != "" {
 		cfg.MCPURL = v
 	}
-	if v := os.Getenv("VITOOLBOX_MCP_TOKEN"); v != "" {
+	if v := firstEnv("MCP_TOKEN", "VITOOLBOX_MCP_TOKEN"); v != "" {
 		cfg.MCPToken = v
 	}
 
-	// Database env configuration: VITOOLBOX_DB_DRIVER / VITOOLBOX_DB_DSN or split fields.
-	if v := os.Getenv("VITOOLBOX_DB_DRIVER"); v != "" {
+	// Database env configuration: DB_DRIVER / DB_DSN / DB_SQLITE_PATH or split MySQL fields
+	// (with legacy VITOOLBOX_DB_* fallback).
+	if v := firstEnv("DB_DRIVER", "VITOOLBOX_DB_DRIVER"); v != "" {
 		cfg.DBDriver = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_DSN"); v != "" {
+	if v := firstEnv("DB_DSN", "VITOOLBOX_DB_DSN"); v != "" {
 		cfg.DBDSN = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_SQLITE_PATH"); v != "" {
+	if v := firstEnv("DB_SQLITE_PATH", "VITOOLBOX_DB_SQLITE_PATH"); v != "" {
 		cfg.DBSQLitePath = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_HOST"); v != "" {
+	if v := firstEnv("DB_HOST", "VITOOLBOX_DB_HOST"); v != "" {
 		cfg.DBHost = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_PORT"); v != "" {
+	if v := firstEnv("DB_PORT", "VITOOLBOX_DB_PORT"); v != "" {
 		if p, err := strconv.Atoi(v); err == nil && p > 0 {
 			cfg.DBPort = p
 			dbExplicit = true
 		}
 	}
-	if v := os.Getenv("VITOOLBOX_DB_USER"); v != "" {
+	if v := firstEnv("DB_USER", "VITOOLBOX_DB_USER"); v != "" {
 		cfg.DBUser = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_PASSWORD"); v != "" {
+	if v := firstEnv("DB_PASSWORD", "VITOOLBOX_DB_PASSWORD"); v != "" {
 		cfg.DBPassword = v
 		dbExplicit = true
 	}
-	if v := os.Getenv("VITOOLBOX_DB_NAME"); v != "" {
+	if v := firstEnv("DB_NAME", "VITOOLBOX_DB_NAME"); v != "" {
 		cfg.DBName = v
 		dbExplicit = true
 	}
 
 	var maxFileMB int64 = cfg.MaxFileSize / (1024 * 1024)
 	var maxBatchMB int64 = cfg.MaxBatchSize / (1024 * 1024)
+	if !explicitBatchMB && cfg.MaxBatchSize < cfg.MaxFileSize*3 {
+		maxBatchMB = maxFileMB * 3
+	}
 
-	flag.StringVar(&cfg.Addr, "addr", cfg.Addr, "HTTP listen address (e.g. :8080)")
-	flag.StringVar(&cfg.DataDir, "data", cfg.DataDir, "Directory for temporary relay storage")
-	flag.Int64Var(&maxFileMB, "max-file-mb", maxFileMB, "Max single file size in MB")
-	flag.Int64Var(&maxBatchMB, "max-batch-mb", maxBatchMB, "Max multi-file batch size in MB")
-	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (default admin123456 if unset)")
+	flag.StringVar(&cfg.Addr, "addr", cfg.Addr, "HTTP listen address (env ADDR / PORT)")
+	flag.StringVar(&cfg.DataDir, "data", cfg.DataDir, "Directory for temporary relay storage (env DATA_DIR)")
+	flag.Int64Var(&maxFileMB, "max-file-mb", maxFileMB, "Max single file size in MB (env MAX_FILE_MB)")
+	flag.Int64Var(&maxBatchMB, "max-batch-mb", maxBatchMB, "Max multi-file batch size in MB (env MAX_BATCH_MB)")
+	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; default admin123456 if unset)")
 	flag.BoolVar(&cfg.Healthcheck, "healthcheck", false, "Probe local /api/stats for container healthcheck and exit")
-	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running ViToolbox HTTP server")
-	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target ViToolbox HTTP base URL or /mcp endpoint for -mcp-stdio (env VITOOLBOX_MCP_URL)")
-	flag.StringVar(&cfg.MCPToken, "mcp-token", cfg.MCPToken, "Optional MCP Bearer access token for -mcp-stdio (env VITOOLBOX_MCP_TOKEN)")
-	flag.StringVar(&cfg.DBDriver, "db-driver", cfg.DBDriver, "Database driver: sqlite (default) or mysql")
-	flag.StringVar(&cfg.DBDSN, "db-dsn", cfg.DBDSN, "Database DSN: SQLite file path or standard MySQL DSN")
-	flag.StringVar(&cfg.DBSQLitePath, "db-sqlite-path", cfg.DBSQLitePath, "SQLite database file path (default <data>/vitoolbox.db)")
-	flag.StringVar(&cfg.DBHost, "db-host", cfg.DBHost, "MySQL host (when DSN is empty)")
-	flag.IntVar(&cfg.DBPort, "db-port", cfg.DBPort, "MySQL port (when DSN is empty)")
-	flag.StringVar(&cfg.DBUser, "db-user", cfg.DBUser, "MySQL user (when DSN is empty)")
-	flag.StringVar(&cfg.DBPassword, "db-password", cfg.DBPassword, "MySQL password (when DSN is empty)")
-	flag.StringVar(&cfg.DBName, "db-name", cfg.DBName, "MySQL database name (when DSN is empty)")
+	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running DropRelay HTTP server")
+	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target DropRelay HTTP base URL or /mcp endpoint for -mcp-stdio (env MCP_URL)")
+	flag.StringVar(&cfg.MCPToken, "mcp-token", cfg.MCPToken, "Optional MCP Bearer access token for -mcp-stdio (env MCP_TOKEN)")
+	flag.StringVar(&cfg.DBDriver, "db-driver", cfg.DBDriver, "Database driver: sqlite (default) or mysql (env DB_DRIVER)")
+	flag.StringVar(&cfg.DBDSN, "db-dsn", cfg.DBDSN, "Database DSN: SQLite file path or standard MySQL DSN (env DB_DSN)")
+	flag.StringVar(&cfg.DBSQLitePath, "db-sqlite-path", cfg.DBSQLitePath, "SQLite database file path (env DB_SQLITE_PATH; default <data>/drop-relay.db)")
+	flag.StringVar(&cfg.DBHost, "db-host", cfg.DBHost, "MySQL host when DSN is empty (env DB_HOST)")
+	flag.IntVar(&cfg.DBPort, "db-port", cfg.DBPort, "MySQL port when DSN is empty (env DB_PORT)")
+	flag.StringVar(&cfg.DBUser, "db-user", cfg.DBUser, "MySQL user when DSN is empty (env DB_USER)")
+	flag.StringVar(&cfg.DBPassword, "db-password", cfg.DBPassword, "MySQL password when DSN is empty (env DB_PASSWORD)")
+	flag.StringVar(&cfg.DBName, "db-name", cfg.DBName, "MySQL database name when DSN is empty (env DB_NAME)")
 	flag.Parse()
 
 	flag.Visit(func(f *flag.Flag) {

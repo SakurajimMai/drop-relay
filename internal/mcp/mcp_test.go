@@ -329,36 +329,50 @@ func TestStreamableHTTP_LifecycleResourcesPromptsAndAllTools(t *testing.T) {
 		t.Fatalf("unexpected image relay_download_file: meta=%+v content=%+v", dlImgMeta, dlImgRes.Content)
 	}
 
-	// Resources & ResourceTemplates: vitoolbox://status and vitoolbox://relay/{code}
+	// Resources & ResourceTemplates: drop-relay://status and drop-relay://relay/{code} (plus legacy vitoolbox:// fallback)
 	_, resListBody := postRPC(t, mcpURL, sid, "", map[string]any{"jsonrpc": "2.0", "id": 20, "method": "resources/list"})
-	if !strings.Contains(string(resListBody), "vitoolbox://status") {
-		t.Fatalf("missing vitoolbox://status in resources/list: %s", string(resListBody))
+	if !strings.Contains(string(resListBody), "drop-relay://status") {
+		t.Fatalf("missing drop-relay://status in resources/list: %s", string(resListBody))
 	}
 	_, tplListBody := postRPC(t, mcpURL, sid, "", map[string]any{"jsonrpc": "2.0", "id": 21, "method": "resources/templates/list"})
-	if !strings.Contains(string(tplListBody), "vitoolbox://relay/{code}") {
-		t.Fatalf("missing vitoolbox://relay/{code} in templates/list: %s", string(tplListBody))
+	if !strings.Contains(string(tplListBody), "drop-relay://relay/{code}") {
+		t.Fatalf("missing drop-relay://relay/{code} in templates/list: %s", string(tplListBody))
 	}
 	_, readStatusBody := postRPC(t, mcpURL, sid, "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      22,
 		"method":  "resources/read",
-		"params":  map[string]any{"uri": "vitoolbox://status"},
+		"params":  map[string]any{"uri": "drop-relay://status"},
 	})
 	var readStatusRPC struct {
 		Result ReadResourceResult `json:"result"`
 	}
 	if err := json.Unmarshal(readStatusBody, &readStatusRPC); err != nil || len(readStatusRPC.Result.Contents) != 1 ||
 		!strings.Contains(readStatusRPC.Result.Contents[0].Text, `"allow_upload": true`) {
-		t.Fatalf("unexpected vitoolbox://status read: %s", string(readStatusBody))
+		t.Fatalf("unexpected drop-relay://status read: %s", string(readStatusBody))
 	}
 	_, readRelayBody := postRPC(t, mcpURL, sid, "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      23,
 		"method":  "resources/read",
-		"params":  map[string]any{"uri": "vitoolbox://relay/" + imgCode},
+		"params":  map[string]any{"uri": "drop-relay://relay/" + imgCode},
 	})
 	if !strings.Contains(string(readRelayBody), "pixel.png") {
-		t.Fatalf("unexpected vitoolbox://relay/%s read: %s", imgCode, string(readRelayBody))
+		t.Fatalf("unexpected drop-relay://relay/%s read: %s", imgCode, string(readRelayBody))
+	}
+	// Verify legacy vitoolbox:// URI backward compatibility
+	_, legacyStatusBody := postRPC(t, mcpURL, sid, "", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      24,
+		"method":  "resources/read",
+		"params":  map[string]any{"uri": "vitoolbox://status"},
+	})
+	var legacyStatusRPC struct {
+		Result ReadResourceResult `json:"result"`
+	}
+	if err := json.Unmarshal(legacyStatusBody, &legacyStatusRPC); err != nil || len(legacyStatusRPC.Result.Contents) != 1 ||
+		!strings.Contains(legacyStatusRPC.Result.Contents[0].Text, `"allow_upload": true`) {
+		t.Fatalf("unexpected legacy vitoolbox://status read: %s", string(legacyStatusBody))
 	}
 
 	// Prompts: prompts/list & prompts/get

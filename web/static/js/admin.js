@@ -1029,7 +1029,7 @@
               ${viIcon('folder', 15)}
               <span>远程存储根目录 (sftp_base_dir) *</span>
             </label>
-            <input type="text" id="fldSftpBaseDir" class="vi-input" value="${escapeHtml(p.sftp_base_dir)}" placeholder="例如：/data/vitoolbox/items">
+            <input type="text" id="fldSftpBaseDir" class="vi-input" value="${escapeHtml(p.sftp_base_dir)}" placeholder="例如：/data/drop-relay/items">
             <span class="field-hint">若远程父目录不存在，驱动将在写入时自动递归创建。</span>
           </div>
 
@@ -1063,7 +1063,7 @@
     } else {
       // Cloud Object Storage: s3, r2, oss, cos
       const bucketHint = type === 'cos'
-        ? '腾讯云 COS 必须包含 AppID 后缀，格式为 BucketName-AppID（例如：vitoolbox-1250000000）'
+        ? '腾讯云 COS 必须包含 AppID 后缀，格式为 BucketName-AppID（例如：drop-relay-1250000000）'
         : '目标对象存储 Bucket 名称（请确保该存储桶已提前创建）';
 
       const regionLabel = type === 'oss'
@@ -1118,7 +1118,7 @@
               ${viIcon('database', 15)}
               <span>存储桶名称 Bucket (bucket) *</span>
             </label>
-            <input type="text" id="fldBucket" class="vi-input" value="${escapeHtml(p.bucket)}" placeholder="${type === 'cos' ? 'vitoolbox-1250000000' : 'vitoolbox-relay'}">
+            <input type="text" id="fldBucket" class="vi-input" value="${escapeHtml(p.bucket)}" placeholder="${type === 'cos' ? 'drop-relay-1250000000' : 'drop-relay'}">
             <span class="field-hint">${escapeHtml(bucketHint)}</span>
           </div>
 
@@ -1164,7 +1164,7 @@
               ${viIcon('folder', 15)}
               <span>对象路径前缀 Key Prefix (key_prefix)</span>
             </label>
-            <input type="text" id="fldKeyPrefix" class="vi-input" value="${escapeHtml(p.key_prefix)}" placeholder="可选，例如：vitoolbox/relay">
+            <input type="text" id="fldKeyPrefix" class="vi-input" value="${escapeHtml(p.key_prefix)}" placeholder="可选，例如：drop-relay/relay">
           </div>
 
           <div class="field-block">
@@ -1520,7 +1520,7 @@
           <strong class="db-status-value mono-wrap">${escapeHtml(info?.bootstrap_path || '-')}</strong>
         </div>
       </div>
-      ${info?.env_override ? `<div class="admin-info-callout" style="margin-top:0.9rem;"><strong>环境变量优先提示：</strong>当前进程通过 <code>VITOOLBOX_DB_*</code> / CLI 参数显式指定了数据库配置；在后台保存的引导配置将在移除环境变量覆盖后于下次重启生效。</div>` : ''}
+      ${info?.env_override ? `<div class="admin-info-callout" style="margin-top:0.9rem;"><strong>环境变量优先提示：</strong>当前进程通过 <code>DB_*</code> 环境变量或 CLI 参数显式指定了数据库配置；在后台保存的引导配置将在移除环境变量覆盖后于下次重启生效。</div>` : ''}
       ${status.error ? `<div class="admin-inline-banner err" style="margin-top:0.9rem;">数据库健康检查异常：${escapeHtml(status.error)}</div>` : ''}
       <div class="db-tables-title">${viIcon('layers', 15)}<span>核心数据表行数统计</span></div>
       <div class="db-tables-grid">${tableCards}</div>
@@ -1545,7 +1545,7 @@
               ${viIcon('hardDrive', 15)}
               <span>SQLite 数据库文件路径 (sqlite_path / dsn)</span>
             </label>
-            <input type="text" id="fldDBSqlitePath" class="vi-input" value="${escapeHtml(p.sqlite_path || '')}" placeholder="留空默认使用 <数据目录>/vitoolbox.db">
+            <input type="text" id="fldDBSqlitePath" class="vi-input" value="${escapeHtml(p.sqlite_path || '')}" placeholder="留空默认使用 <数据目录>/drop-relay.db">
             <span class="field-hint">使用纯 Go 驱动 modernc.org/sqlite（CGO_ENABLED=0 可编译），默认启用 WAL 日志模式、busy_timeout=5000ms、外键约束与同步优化，适合单机零依赖部署。</span>
           </div>
         </div>
@@ -1575,7 +1575,7 @@
               ${viIcon('users', 15)}
               <span>用户名 (user) *</span>
             </label>
-            <input type="text" id="fldDBUser" class="vi-input" value="${escapeHtml(p.user)}" placeholder="例如：vitoolbox" autocomplete="off">
+            <input type="text" id="fldDBUser" class="vi-input" value="${escapeHtml(p.user)}" placeholder="例如：droprelay" autocomplete="off">
           </div>
           <div class="field-block">
             <label class="field-label" for="fldDBPassword" style="width:100%;">
@@ -1593,14 +1593,14 @@
               ${viIcon('database', 15)}
               <span>数据库名 (database) *</span>
             </label>
-            <input type="text" id="fldDBName" class="vi-input" value="${escapeHtml(p.database)}" placeholder="例如：vitoolbox">
+            <input type="text" id="fldDBName" class="vi-input" value="${escapeHtml(p.database)}" placeholder="例如：drop_relay">
           </div>
           <div class="field-block full">
             <label class="field-label" for="fldDBDSN">
               ${viIcon('link', 15)}
               <span>标准 MySQL DSN (dsn，可选，优先级高于上方拆分字段)</span>
             </label>
-            <textarea id="fldDBDSN" class="vi-textarea admin-short-textarea" rows="2" placeholder="例如：user:pass@tcp(127.0.0.1:3306)/vitoolbox?parseTime=true&amp;charset=utf8mb4&amp;loc=Local">${escapeHtml(p.dsn)}</textarea>
+            <textarea id="fldDBDSN" class="vi-textarea admin-short-textarea" rows="2" placeholder="例如：droprelay:pass@tcp(127.0.0.1:3306)/drop_relay?parseTime=true&amp;charset=utf8mb4&amp;loc=Local">${escapeHtml(p.dsn)}</textarea>
             <span class="field-hint">留空则按上方 host/port/user/password/database 自动拼装，并强制补齐 <code>parseTime=true&amp;charset=utf8mb4&amp;loc=Local</code> 与连接池参数（MaxOpenConns=25 / MaxIdleConns=10 / ConnMaxLifetime=30m）。</span>
           </div>
         </div>

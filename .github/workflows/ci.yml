@@ -250,7 +250,7 @@ jobs:
         run: |
           docker run -d \
             --name drop-relay-smoke \
-            -e VITOOLBOX_ADDR=:8090 \
+            -e ADDR=:8090 \
             -p 127.0.0.1:18090:8090 \
             drop-relay:ci-smoke
 

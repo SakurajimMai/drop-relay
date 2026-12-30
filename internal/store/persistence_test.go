@@ -35,7 +35,7 @@ func TestSQLitePersistenceAcrossRestart(t *testing.T) {
 	}
 	code := view.Code
 
-	if _, err := os.Stat(filepath.Join(dir, "vitoolbox.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "drop-relay.db")); err != nil {
 		s.Close()
 		t.Fatalf("expected SQLite database file: %v", err)
 	}

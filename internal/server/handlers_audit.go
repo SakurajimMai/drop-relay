@@ -102,7 +102,7 @@ func (s *Server) handleAdminExportAuditLogs(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	filenameBase := "vitoolbox-audit-" + time.Now().Format("20060102-150405")
+	filenameBase := "drop-relay-audit-" + time.Now().Format("20060102-150405")
 	s.logAudit(r, audit.CategoryAdmin, audit.ActionAuditExport, audit.ActorAdmin, "audit_logs", audit.StatusSuccess,
 		fmt.Sprintf("format=%s, exported=%d", format, len(items)))
 

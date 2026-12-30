@@ -46,7 +46,7 @@
      - `cos` — **腾讯云对象存储 COS**（支持 `BucketName-AppID` 与 `ap-guangzhou` 等 Region 自动推导域名）
      - `sftp` — **SFTP 远程服务器**（支持密码认证与 SSH PEM 私钥认证、连接复用与自动建目录）
    - **SQLite / MySQL 可切换数据库引擎**（`internal/db`，保持 `CGO_ENABLED=0` 纯 Go 单二进制编译）：
-     - 默认 `sqlite`：纯 Go 驱动 `modernc.org/sqlite`，数据库文件 `<DataDir>/vitoolbox.db`，启用 WAL、`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖。
+     - 默认 `sqlite`：纯 Go 驱动 `modernc.org/sqlite`，数据库文件 `<DataDir>/drop-relay.db`，启用 WAL、`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖。
      - 可选 `mysql`：`github.com/go-sql-driver/mysql`，强制补齐 `parseTime=true&charset=utf8mb4&loc=Local`，内置连接池（`MaxOpenConns=25` / `MaxIdleConns=10` / `ConnMaxLifetime=30m`）。
      - 自动建表迁移：`relay_items`、`relay_files`、`admin_kv_settings`、`audit_logs`、`schema_migrations` 及高频查询复合索引；旧版 `metadata.json` 与 `admin_settings.json` 在新库为空时自动无损导入（不删除旧文件）。
      - 管理后台「数据库引擎配置」页签可查看当前引擎类型、连接延迟、版本与各表行数，支持测试连接、保存引导配置（`<DataDir>/db_config.json`）并在目标库可直连时运行时热切换。
@@ -65,7 +65,7 @@
      - `relay_inspect`：不消耗阅后即焚配额查看提取码元数据与文件清单。
      - `relay_download_file`：智能读取文件内容（文本类 ≤5MB 返回 UTF-8 文本块，图片 ≤5MB 返回 MCP `image` 视觉内容块，超大或二进制文件不误焚并返回直链与 ZIP 下载地址）。
      - `relay_destroy` / `relay_server_status`：按提取码提前物理销毁中转数据、查询节点实时配额与上传状态。
-     - 内置资源 `vitoolbox://status`、`vitoolbox://relay/{code}` 与快捷提示词 `share-code-or-text`、`extract-by-code`。
+     - 内置资源 `drop-relay://status`、`drop-relay://relay/{code}` 与快捷提示词 `share-code-or-text`、`extract-by-code`。
    - **前台 `/mcp-hub` 可视化配置生成器与 `/admin` 令牌管理**：
      - 前台左侧导航进入 **「MCP 智能接入」(`/mcp-hub`)** 即可实时查看站点 MCP 状态、一键复制 Kettu / Cursor / Claude Desktop (HTTP & Stdio) / Cherry Studio & Cline 的 JSON 配置。
      - 管理后台 `/admin` **「MCP 服务管理」** 支持热切换 `启用 MCP 服务`、`强制 Token 鉴权`，以及签发/吊销一次性 `vtk_...` 访问令牌（数据库仅存 SHA-256 哈希与脱敏前缀，支持调用次数统计与全链路审计日志追踪 `actor: "mcp:<令牌名>"`）。
@@ -90,8 +90,8 @@ docker pull ghcr.io/sakurajimmai/drop-relay:latest
 docker run -d --name drop-relay \
   -p 8090:8090 \
   -e TZ=Asia/Shanghai \
-  -e VITOOLBOX_MAX_FILE_MB=100 \
-  -e VITOOLBOX_ADMIN_PASSWORD=yourStrongPassword \
+  -e MAX_FILE_MB=100 \
+  -e ADMIN_PASSWORD=yourStrongPassword \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
   ghcr.io/sakurajimmai/drop-relay:latest
@@ -168,7 +168,7 @@ Expand-Archive -Path $ZipFile -DestinationPath . -Force
 # 1. （可选）复制环境变量模板按需调整端口、单文件上限、管理后台初始密码与数据库引擎
 cp .env.example .env
 
-# 2. 一键构建并后台启动（默认使用内嵌 SQLite，数据持久化在 ./data/vitoolbox.db）
+# 2. 一键构建并后台启动（默认使用内嵌 SQLite，数据持久化在 ./data/drop-relay.db）
 docker compose up -d --build
 
 # 3. 查看容器状态与健康检查结果
@@ -182,9 +182,9 @@ docker compose logs -f
 docker build -t drop-relay:latest .
 docker run -d --name drop-relay \
   -p 8090:8090 \
-  -e VITOOLBOX_MAX_FILE_MB=100 \
-  -e VITOOLBOX_ADMIN_PASSWORD=yourStrongPassword \
-  -e VITOOLBOX_DB_DRIVER=sqlite \
+  -e MAX_FILE_MB=100 \
+  -e ADMIN_PASSWORD=yourStrongPassword \
+  -e DB_DRIVER=sqlite \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
   drop-relay:latest
@@ -195,15 +195,15 @@ docker run -d --name drop-relay \
 ```bash
 docker run -d --name drop-relay \
   -p 8090:8090 \
-  -e VITOOLBOX_DB_DRIVER=mysql \
-  -e VITOOLBOX_DB_DSN='vitoolbox:changeMe@tcp(127.0.0.1:3306)/vitoolbox?parseTime=true&charset=utf8mb4&loc=Local' \
+  -e DB_DRIVER=mysql \
+  -e DB_DSN='droprelay:changeMe@tcp(127.0.0.1:3306)/drop_relay?parseTime=true&charset=utf8mb4&loc=Local' \
   -v "$(pwd)/data:/data" \
   drop-relay:latest
 ```
 
 启动后访问：
 - 前台中转站与局域网飞传：`http://localhost:8090`
-- 管理控制台：`http://localhost:8090/admin`（未配置 `VITOOLBOX_ADMIN_PASSWORD` 时初始默认密码为 `admin123456`，登录后请立即在「配额策略与安全」中修改）
+- 管理控制台：`http://localhost:8090/admin`（未配置 `ADMIN_PASSWORD` 时初始默认密码为 `admin123456`，登录后请立即在「配额策略与安全」中修改）
 
 ### Nginx 反向代理参考配置（支持大文件流式上传与 P2P WebSocket 信令）
 
@@ -237,11 +237,12 @@ server {
 ## 本地源码编译与直接启动
 
 ```bash
-# 运行全部单元测试与竞态检测（纯 Go，无需 CGO）
-CGO_ENABLED=0 go test -race -count=1 ./...
+# 运行全部单元测试（纯 Go 零 CGO）与并发竞态检测
+CGO_ENABLED=0 go test -count=1 ./...
+go test -race -count=1 ./...
 
 # 前端脚本语法检查
-node --check web/static/js/*.js
+for f in web/static/js/*.js; do node --check "$f"; done
 
 # 直接运行（默认监听 :8090，数据目录 ./data，默认 SQLite）
 go run .
@@ -255,23 +256,23 @@ CGO_ENABLED=0 go build -o drop-relay .
 
 | 参数 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
-| `-addr` | `VITOOLBOX_ADDR` / `PORT` | `:8090` | HTTP 监听地址 |
-| `-data` | `VITOOLBOX_DATA_DIR` | `./data` | 临时文件、数据库文件、引导配置与旧版兼容文件存储目录 |
-| `-max-file-mb` | `VITOOLBOX_MAX_FILE_MB` | `100` | 初始单文件最大体积 (MB)，支持在 `/admin` 热修改 |
-| `-max-batch-mb` | - | `300` | 初始单批次多文件总体积上限 (MB)，支持在 `/admin` 热修改 |
-| `-admin-password` | `VITOOLBOX_ADMIN_PASSWORD` | `admin123456` | 管理后台初始密码（若已在后台修改密码，则以持久化密码为准） |
-| - | `VITOOLBOX_SECRET` | 随机生成 | 访问令牌与后台会话 HMAC 签名密钥 |
-| `-db-driver` | `VITOOLBOX_DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（纯 Go 内嵌）或 `mysql` |
-| `-db-dsn` | `VITOOLBOX_DB_DSN` | `<DataDir>/vitoolbox.db` | SQLite 文件路径或标准 MySQL DSN |
-| `-db-sqlite-path` | `VITOOLBOX_DB_SQLITE_PATH` | - | SQLite 数据库文件路径（可选） |
-| `-db-host` | `VITOOLBOX_DB_HOST` | `127.0.0.1` | MySQL 主机（DSN 为空时使用） |
-| `-db-port` | `VITOOLBOX_DB_PORT` | `3306` | MySQL 端口 |
-| `-db-user` | `VITOOLBOX_DB_USER` | - | MySQL 用户名 |
-| `-db-password` | `VITOOLBOX_DB_PASSWORD` | - | MySQL 密码 |
-| `-db-name` | `VITOOLBOX_DB_NAME` | `vitoolbox` | MySQL 数据库名 |
+| `-addr` | `ADDR` / `PORT` | `:8090` | HTTP 监听地址 |
+| `-data` | `DATA_DIR` | `./data` | 临时文件、数据库文件、引导配置与本地存储根目录 |
+| `-max-file-mb` | `MAX_FILE_MB` | `100` | 初始单文件最大体积 (MB)，支持在 `/admin` 热修改 |
+| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | 初始单批次多文件总体积上限 (MB)，支持在 `/admin` 热修改 |
+| `-admin-password` | `ADMIN_PASSWORD` | `admin123456` | 管理后台初始密码（若已在后台修改密码，则以持久化密码为准） |
+| - | `SECRET` | 随机生成 | 访问令牌与后台会话 HMAC 签名密钥 |
+| `-db-driver` | `DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（纯 Go 内嵌）或 `mysql` |
+| `-db-dsn` | `DB_DSN` | `<DataDir>/drop-relay.db` | SQLite 文件路径或标准 MySQL DSN |
+| `-db-sqlite-path` | `DB_SQLITE_PATH` | `<DataDir>/drop-relay.db` | SQLite 自定义数据库文件路径（可选） |
+| `-db-host` | `DB_HOST` | `127.0.0.1` | MySQL 主机（DSN 为空时使用） |
+| `-db-port` | `DB_PORT` | `3306` | MySQL 端口 |
+| `-db-user` | `DB_USER` | - | MySQL 用户名 |
+| `-db-password` | `DB_PASSWORD` | - | MySQL 密码 |
+| `-db-name` | `DB_NAME` | - | MySQL 数据库名（例如 `drop_relay`） |
 | `-mcp-stdio` | - | `false` | 以本地 MCP Stdio 代理子进程模式运行（日志仅写 `stderr`） |
-| `-mcp-url` | `VITOOLBOX_MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 连接的在线 DropRelay 服务地址 |
-| `-mcp-token` | `VITOOLBOX_MCP_TOKEN` | - | `-mcp-stdio` 访问令牌（当后台开启强制 Token 鉴权时传入 `vtk_...`） |
+| `-mcp-url` | `MCP_URL` | `http://127.0.0.1:8090` | `-mcp-stdio` 连接的在线 DropRelay 服务地址 |
+| `-mcp-token` | `MCP_TOKEN` | - | `-mcp-stdio` 访问令牌（当后台开启强制 Token 鉴权时传入 `vtk_...`） |
 
 ## MCP 客户端快速接入示例
 
@@ -307,12 +308,12 @@ CGO_ENABLED=0 go build -o drop-relay .
         "http://127.0.0.1:8090"
       ],
       "env": {
-        "VITOOLBOX_MCP_TOKEN": "vtk_your_optional_token"
+        "MCP_TOKEN": "vtk_your_optional_token"
       }
     }
   }
 }
 ```
 
-> 数据库配置优先级：显式环境变量 / CLI 参数 > 管理后台保存的 `<DataDir>/db_config.json` 引导配置 > 默认 SQLite `<DataDir>/vitoolbox.db`。
+> 数据库配置优先级：显式环境变量 / CLI 参数 > 管理后台保存的 `<DataDir>/db_config.json` 引导配置 > 默认 SQLite `<DataDir>/drop-relay.db`。
 > 在 `/admin`「数据库引擎配置」中可实时查看连接健康度与表行数、测试连接、保存配置，并在目标库可直连时立即热切换（否则提示重启生效）。

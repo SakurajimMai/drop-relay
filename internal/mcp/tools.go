@@ -626,7 +626,7 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 		if strings.TrimSpace(f.LocalPath) != "" || strings.TrimSpace(f.FilePath) != "" || strings.TrimSpace(f.Path) != "" {
 			s.logAudit(callCtx, audit.CategorySecurity, audit.ActionRelayCreate, "mcp_upload", audit.StatusFailed,
 				"via=mcp, reason=remote_local_path_forbidden")
-			return toolErrorResult("安全限制：远程 HTTP MCP 服务端严禁直接读取服务器本地路径 (local_path)，请传入 text_content 或 content_base64，或使用本地 CLI `./vitoolbox -mcp-stdio` 模式读取客户端本地文件上传")
+			return toolErrorResult("安全限制：远程 HTTP MCP 服务端严禁直接读取服务器本地路径 (local_path)，请传入 text_content 或 content_base64，或使用本地 CLI `./drop-relay -mcp-stdio` 模式读取客户端本地文件上传")
 		}
 	}
 
@@ -1171,7 +1171,7 @@ func (s *Server) toolServerStatus() *CallToolResult {
 func (s *Server) listResources() []Resource {
 	return []Resource{
 		{
-			URI:         "vitoolbox://status",
+			URI:         "drop-relay://status",
 			Name:        "DropRelay 节点实时状态",
 			Description: "当前中转站上传开关、活跃存储后端、单文件体积限制与各池实时容量水位 JSON",
 			MimeType:    "application/json",
@@ -1182,9 +1182,9 @@ func (s *Server) listResources() []Resource {
 func (s *Server) listResourceTemplates() []ResourceTemplate {
 	return []ResourceTemplate{
 		{
-			URITemplate: "vitoolbox://relay/{code}",
+			URITemplate: "drop-relay://relay/{code}",
 			Name:        "按 4 位提取码读取公开中转项信息",
-			Description: "不消耗阅后即焚配额，读取指定 4 位数字提取码的公开元数据与分享地址（如 vitoolbox://relay/1234）",
+			Description: "不消耗阅后即焚配额，读取指定 4 位数字提取码的公开元数据与分享地址（如 drop-relay://relay/1234）",
 			MimeType:    "application/json",
 		},
 	}
@@ -1192,12 +1192,12 @@ func (s *Server) listResourceTemplates() []ResourceTemplate {
 
 func (s *Server) readResource(callCtx CallContext, uri string) (*ReadResourceResult, *RPCError) {
 	cleanURI := strings.TrimSpace(uri)
-	if cleanURI == "vitoolbox://status" {
+	if cleanURI == "drop-relay://status" || cleanURI == "vitoolbox://status" {
 		raw, _ := json.MarshalIndent(s.statusSnapshotMap(), "", "  ")
 		return &ReadResourceResult{
 			Contents: []ResourceContents{
 				{
-					URI:      "vitoolbox://status",
+					URI:      cleanURI,
 					MimeType: "application/json",
 					Text:     string(raw),
 				},
@@ -1205,14 +1205,22 @@ func (s *Server) readResource(callCtx CallContext, uri string) (*ReadResourceRes
 		}, nil
 	}
 
-	const relayPrefix = "vitoolbox://relay/"
-	if strings.HasPrefix(cleanURI, relayPrefix) {
-		rawCode := strings.Trim(strings.TrimPrefix(cleanURI, relayPrefix), "/")
+	var rawCode string
+	var isRelayURI bool
+	switch {
+	case strings.HasPrefix(cleanURI, "drop-relay://relay/"):
+		rawCode = strings.Trim(strings.TrimPrefix(cleanURI, "drop-relay://relay/"), "/")
+		isRelayURI = true
+	case strings.HasPrefix(cleanURI, "vitoolbox://relay/"):
+		rawCode = strings.Trim(strings.TrimPrefix(cleanURI, "vitoolbox://relay/"), "/")
+		isRelayURI = true
+	}
+	if isRelayURI {
 		code, ok := validatePinCode(rawCode)
 		if !ok {
 			return nil, &RPCError{
 				Code:    ErrCodeInvalidParams,
-				Message: "资源 URI 中的提取码必须为 4 位数字，例如 vitoolbox://relay/1234",
+				Message: "资源 URI 中的提取码必须为 4 位数字，例如 drop-relay://relay/1234",
 			}
 		}
 		view, err := s.store.Peek(code, "")

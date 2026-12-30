@@ -34,14 +34,13 @@ LABEL org.opencontainers.image.title="DropRelay" \
 
 WORKDIR /app
 COPY --from=builder /out/drop-relay /app/drop-relay
-RUN ln -sf /app/drop-relay /app/vitoolbox
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 ENV TZ=Asia/Shanghai \
-    VITOOLBOX_ADDR=:8090 \
-    VITOOLBOX_DATA_DIR=/data \
-    VITOOLBOX_MAX_FILE_MB=100
+    ADDR=:8090 \
+    DATA_DIR=/data \
+    MAX_FILE_MB=100
 
 VOLUME ["/data"]
 EXPOSE 8090

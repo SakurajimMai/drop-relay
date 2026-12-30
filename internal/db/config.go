@@ -29,7 +29,9 @@ const (
 	// DefaultMySQLPort is used when MySQL split configuration omits a port.
 	DefaultMySQLPort = 3306
 	// DefaultSQLiteFileName is the SQLite database file created inside DataDir by default.
-	DefaultSQLiteFileName = "vitoolbox.db"
+	DefaultSQLiteFileName = "drop-relay.db"
+	// LegacySQLiteFileName is checked when drop-relay.db does not exist yet so existing deployments upgrade seamlessly.
+	LegacySQLiteFileName = "vitoolbox.db"
 	// BootstrapFileName stores admin-saved database connection settings.
 	BootstrapFileName = "db_config.json"
 )
@@ -338,9 +340,18 @@ func splitAddr(addr string) (string, int, bool) {
 	return host, port, true
 }
 
-// DefaultSQLitePath returns <DataDir>/vitoolbox.db.
+// DefaultSQLitePath returns <DataDir>/drop-relay.db by default, falling back to an
+// existing legacy <DataDir>/vitoolbox.db file when present so upgrades preserve data.
 func DefaultSQLitePath(dataDir string) string {
-	return filepath.Join(dataDir, DefaultSQLiteFileName)
+	primary := filepath.Join(dataDir, DefaultSQLiteFileName)
+	if _, err := os.Stat(primary); err == nil {
+		return primary
+	}
+	legacy := filepath.Join(dataDir, LegacySQLiteFileName)
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return primary
 }
 
 // BootstrapPath returns <DataDir>/db_config.json.
@@ -389,7 +400,7 @@ func SaveBootstrapConfig(dataDir string, c Config) error {
 
 // FromConfig resolves the effective DB Config from startup Config (env/CLI) and the
 // bootstrap config file. Explicit env/CLI settings (cfg.DBFromEnv) win; otherwise a saved
-// bootstrap file is used; otherwise SQLite at <DataDir>/vitoolbox.db is selected.
+// bootstrap file is used; otherwise SQLite at <DataDir>/drop-relay.db is selected.
 func FromConfig(cfg config.Config) Config {
 	if cfg.DBFromEnv {
 		c := Config{
