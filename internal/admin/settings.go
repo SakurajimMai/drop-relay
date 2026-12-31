@@ -24,9 +24,10 @@ const (
 	kvPasswordHash    = "admin_password_hash"
 	kvCustomPassword  = "admin_custom_password_saved"
 	kvEntryPath       = "admin_entry_path"
-	kvPolicy          = "admin_policy"
-	kvActiveStorage   = "admin_active_storage"
-	kvProfilePrefix   = "admin_storage_profile_"
+	kvPolicy             = "admin_policy"
+	kvActiveStorage      = "admin_active_storage"
+	kvProfilePrefix      = "admin_storage_profile_"
+	kvMigratedMaxTTL7d   = "admin_migrated_max_ttl_7d_v1"
 )
 
 type persistedSettings struct {
@@ -225,6 +226,14 @@ func newManager(cfg config.Config, dbMgr *db.Manager, ownsDB bool) (*Manager, er
 				m.policy = norm
 			}
 		}
+	}
+
+	// One-time seamless upgrade for databases initialized on <= v1.2.1 where default MaxTTLSeconds was 86400 (24h).
+	if strings.TrimSpace(kv[kvMigratedMaxTTL7d]) == "" {
+		if m.policy.MaxTTLSeconds == 86400 && cfg.MaxTTLSeconds >= 7*24*3600 {
+			m.policy.MaxTTLSeconds = cfg.MaxTTLSeconds
+		}
+		needBootstrapSave = true
 	}
 
 	// 4. Profiles & ActiveStorage
@@ -636,7 +645,8 @@ func (m *Manager) SaveStorageState(updatedProfile *storage.StorageConfig, newAct
 
 func (m *Manager) settingsKVLocked() map[string]string {
 	kv := map[string]string{
-		kvActiveStorage: string(m.activeStorage),
+		kvActiveStorage:    string(m.activeStorage),
+		kvMigratedMaxTTL7d: "1",
 	}
 	if m.adminPath != "" {
 		kv[kvEntryPath] = m.adminPath

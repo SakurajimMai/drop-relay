@@ -165,3 +165,46 @@ func TestManagerPersistenceAuthAndSecretMerging(t *testing.T) {
 		t.Fatalf("expected persisted R2 real secret, got %+v", rawR2)
 	}
 }
+
+func TestManager_SeamlessMaxTTL7DayMigration(t *testing.T) {
+	dir := t.TempDir()
+	oldCfg := config.Default()
+	oldCfg.DataDir = dir
+	oldCfg.MaxTTLSeconds = 86400
+
+	// Simulate an instance initially bootstrapped under <= v1.2.1 (24h MaxTTLSeconds without migration flag)
+	mOld, err := NewManager(oldCfg)
+	if err != nil {
+		t.Fatalf("NewManager old: %v", err)
+	}
+	_ = mOld.dbMgr.Current().DeleteKV(t.Context(), kvMigratedMaxTTL7d)
+	_ = mOld.Close()
+
+	// Upgrade to v1.2.2 default (7 days = 604800s) -> must seamlessly bump untouched 86400 -> 604800 once
+	newCfg := config.Default()
+	newCfg.DataDir = dir
+	mUpgraded, err := NewManager(newCfg)
+	if err != nil {
+		t.Fatalf("NewManager upgraded: %v", err)
+	}
+	if mUpgraded.Policy().MaxTTLSeconds != 7*24*3600 {
+		t.Fatalf("expected migrated MaxTTLSeconds=604800, got %d", mUpgraded.Policy().MaxTTLSeconds)
+	}
+
+	// If admin subsequently chooses 86400 explicitly, future restarts must respect 86400
+	custom := mUpgraded.Policy()
+	custom.MaxTTLSeconds = 86400
+	if _, err := mUpgraded.UpdatePolicy(custom); err != nil {
+		t.Fatalf("UpdatePolicy 86400: %v", err)
+	}
+	_ = mUpgraded.Close()
+
+	mReload, err := NewManager(newCfg)
+	if err != nil {
+		t.Fatalf("NewManager reload: %v", err)
+	}
+	defer mReload.Close()
+	if mReload.Policy().MaxTTLSeconds != 86400 {
+		t.Fatalf("expected explicit admin MaxTTLSeconds=86400 preserved, got %d", mReload.Policy().MaxTTLSeconds)
+	}
+}

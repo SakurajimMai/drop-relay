@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.1-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.1"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.2-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.2"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -35,7 +35,7 @@
 
 DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / 文本即焚中转站与局域网跨屏飞传中心**：它把流式临时网盘、剪贴板截图画廊、字节级保真阅后即焚便签、同网段 WebRTC 点对点直传、六合一多云对象存储、SQLite / MySQL 在线热切换数据库以及全链路脱敏审计统一封装进单个纯静态 Go 程序，并原生提供 Streamable HTTP、SSE 与 CLI Stdio 三种 **MCP（Model Context Protocol）** 接入端点，让浏览器、跨屏手机与 AI 智能体共用同一套 **4 位提取码** 工作流。
 
-- **七页前后台一体（隐身后台入口 + 8 语种无刷新切换）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）、游客反馈建议墙（`/feedback`）六页工作台；管理控制台默认禁用固定 `/admin`（防扫描统一返回 `404`），采用首次启动自动生成或 `ADMIN_PATH` 自定义的**专属隐藏安全入口**（如 `/panel-k8m4x7p2q9w5`），前后台全界面原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
+- **七页前后台一体（默认浅色 / 深色双主题 + 隐身后台 + 8 语种自动跟随）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）、游客反馈建议墙（`/feedback`）六页工作台，默认采用清爽浅色模式并配备 SVG 深浅主题即时切换图标，自动销毁时长最高支持 **3 天 / 7 天**；管理控制台默认禁用固定 `/admin`（防扫描统一返回 `404`），采用首次启动自动生成或 `ADMIN_PATH` 自定义的**专属隐藏安全入口**（如 `/panel-k8m4x7p2q9w5`），前后台默认自动跟随浏览器语言并原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
 - **零依赖单二进制**：基于 `CGO_ENABLED=0` 纯 Go SQLite 驱动（`modernc.org/sqlite`）与 `go:embed` 静态打包，无外部 CDN 与动态库依赖，内网离线环境解压即跑。
 - **防爆破与多云主权**：首次启动若未指定 `ADMIN_PASSWORD` 将自动生成 16 位随机强密码输出至启动日志（杜绝默认弱口令），并内置指数退避 IP 登录封禁；请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db` 与存储目录。
 
@@ -145,7 +145,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.1）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.2）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -171,7 +171,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.2.1"
+VERSION="v1.2.2"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.2.1"
+VERSION="v1.2.2"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.2.1"
+$Version = "v1.2.2"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.1"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.2"}}}'
 ```
 
 ## 客户端接入

@@ -7,7 +7,7 @@
 <p><b>Zero-login temporary file, image &amp; text burn-after-read relay, LAN WebRTC P2P transfer hub, and tri-mode MCP server in a single static Go binary.</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.1-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.1"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.2-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.2"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -35,7 +35,7 @@
 
 DropRelay is a self-hosted **temporary file / image / text relay station and LAN cross-device P2P transfer hub**: it unifies streaming temporary file drops, clipboard screenshot galleries, byte-exact burn-after-read notes, zero-disk LAN WebRTC direct transfers, 6-in-1 pluggable cloud object storage, runtime hot-switchable SQLite / MySQL persistence, and redacted audit logging into a single static Go executable — while natively exposing Streamable HTTP, SSE, and CLI Stdio **MCP (Model Context Protocol)** endpoints so browsers, phones, and AI agents share the same **4-digit extraction PIN** workflow.
 
-- **Unified 7-View Multilingual Workspace (with Stealth Admin Entrance)**: Six zero-login frontend views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), MCP Onboarding (`/mcp-hub`), and Guest Feedback & Feature Suggestions (`/feedback`) — paired with a **stealth-routed Admin Console** (fixed `/admin` is permanently disabled and returns `404`; accessed strictly via an auto-generated `/panel-<random>` path or custom `ADMIN_PATH`), with **built-in 8-language zero-reload UI switching** (**English**, **简体中文**, **日本語**, **한국어**, **繁體中文**, **Español**, **Français**, **Deutsch**).
+- **Unified 7-View Multilingual Workspace (Light/Dark SVG Theme Toggle + 7-Day TTL + Stealth Admin)**: Six zero-login frontend views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), MCP Onboarding (`/mcp-hub`), and Guest Feedback & Feature Suggestions (`/feedback`) — defaulting to a crisp Light Mode with instant SVG Dark/Light theme switching and up to **3-day / 7-day** auto-wipe TTLs; paired with a **stealth-routed Admin Console** (fixed `/admin` is permanently disabled and returns `404`; accessed strictly via an auto-generated `/panel-<random>` path or custom `ADMIN_PATH`), with **automatic browser-language detection** and **8-language zero-reload UI switching** (**English**, **简体中文**, **日本語**, **한국어**, **繁體中文**, **Español**, **Français**, **Deutsch**).
 - **Zero-Dependency Single Binary**: Built with `CGO_ENABLED=0`, pure-Go SQLite (`modernc.org/sqlite`), and `go:embed` static assets — zero external CDNs, zero Node.js/glibc runtime dependencies, ready for air-gapped intranets.
 - **Anti-Brute-Force & Data Sovereignty**: First boot without `ADMIN_PASSWORD` auto-generates a 16-character strong random password printed once in startup logs (no weak default credentials), backed by progressive exponential IP lockouts; protect `<DATA_DIR>/drop-relay.db`, `db_config.json`, and local relay directories.
 
@@ -145,7 +145,7 @@ flowchart LR
 Official OCI images natively support `linux/amd64` and `linux/arm64` (cloud VMs, WSL2, Apple Silicon, Raspberry Pi) with embedded pure-Go SQLite enabled out of the box:
 
 ```bash
-# Pull the latest stable release (or pin an exact version tag such as :v1.2.1)
+# Pull the latest stable release (or pin an exact version tag such as :v1.2.2)
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # Start a single container (persists state in ./data, runs as non-root user droprelay:10001)
@@ -171,7 +171,7 @@ Once running, open:
 **Linux (`amd64` / `arm64`)**
 
 ```bash
-VERSION="v1.2.1"
+VERSION="v1.2.2"
 ARCH="amd64"   # Use arm64 on ARM64 servers or Raspberry Pi
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS (Apple Silicon `arm64` / Intel `amd64`)**
 
 ```bash
-VERSION="v1.2.1"
+VERSION="v1.2.2"
 ARCH="arm64"   # Use amd64 on Intel Macs
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows (PowerShell `amd64` / `arm64`)**
 
 ```powershell
-$Version = "v1.2.1"
+$Version = "v1.2.2"
 $Arch = "amd64"   # Use arm64 on Windows on ARM
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.1"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.2"}}}'
 ```
 
 ## Client Integration
