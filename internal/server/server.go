@@ -1,8 +1,12 @@
 package server
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"io/fs"
+	"mime"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -21,6 +25,7 @@ type Server struct {
 	p2pHub    *p2p.Hub
 	staticFS  fs.FS
 	mux       *http.ServeMux
+	adminMux  *http.ServeMux
 	startedAt time.Time
 }
 
@@ -46,18 +51,90 @@ func New(cfg config.Config, st *store.Store, hub *p2p.Hub) (*Server, error) {
 		p2pHub:    hub,
 		staticFS:  staticFS,
 		mux:       http.NewServeMux(),
+		adminMux:  http.NewServeMux(),
 		startedAt: time.Now(),
 	}
 	s.registerRoutes()
+	s.registerAdminRoutes()
 	return s, nil
 }
 
-// Handler returns the root http.Handler with security headers applied.
+func splitFirstPathSegment(urlPath string) (firstSeg string, subPath string) {
+	if !strings.HasPrefix(urlPath, "/") || urlPath == "/" {
+		return urlPath, ""
+	}
+	rest := urlPath[1:]
+	idx := strings.IndexByte(rest, '/')
+	if idx < 0 {
+		return "/" + rest, ""
+	}
+	return "/" + rest[:idx], rest[idx:]
+}
+
+func constantTimePathEqual(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ha := sha256.Sum256([]byte(a))
+	hb := sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+}
+
+func isHiddenAdminAsset(urlPath string) bool {
+	switch urlPath {
+	case "/css/admin.css", "/css/admin-extra.css", "/js/admin.js", "/js/i18n-dict-admin.js", "/admin.html":
+		return true
+	default:
+		return false
+	}
+}
+
+var allowedAdminAssetFiles = map[string]string{
+	"css/admin.css":          "text/css; charset=utf-8",
+	"css/admin-extra.css":    "text/css; charset=utf-8",
+	"js/admin.js":            "text/javascript; charset=utf-8",
+	"js/i18n-dict-admin.js":  "text/javascript; charset=utf-8",
+}
+
+// Handler returns the root http.Handler with security headers and stealth dynamic admin routing applied.
+// Requests to /admin, /api/admin/*, or unprefixed admin assets return standard 404 Not Found.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+
+		adminPath := s.store.Admin().AdminPath()
+		firstSeg, subPath := splitFirstPathSegment(r.URL.Path)
+		if constantTimePathEqual(firstSeg, adminPath) {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+			switch {
+			case subPath == "" || subPath == "/":
+				if r.Method != http.MethodGet && r.Method != http.MethodHead {
+					http.NotFound(w, r)
+					return
+				}
+				s.serveAdminHTML(w, r, adminPath)
+				return
+			case strings.HasPrefix(subPath, "/assets/"):
+				if r.Method != http.MethodGet && r.Method != http.MethodHead {
+					http.NotFound(w, r)
+					return
+				}
+				s.serveAdminAsset(w, r, strings.TrimPrefix(subPath, "/assets/"))
+				return
+			case strings.HasPrefix(subPath, "/api/"):
+				r2 := r.Clone(r.Context())
+				r2.URL.Path = subPath
+				r2.URL.RawPath = ""
+				s.adminMux.ServeHTTP(w, r2)
+				return
+			default:
+				http.NotFound(w, r)
+				return
+			}
+		}
+
 		s.mux.ServeHTTP(w, r)
 	})
 }
@@ -77,37 +154,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/relay/{code}", s.handleDestroy)
 	s.mux.HandleFunc("POST /api/relay/{code}/destroy", s.handleDestroy)
 
-	// Admin Auth & Console APIs
-	s.mux.HandleFunc("GET /api/admin/session", s.handleAdminSession)
-	s.mux.HandleFunc("POST /api/admin/login", s.handleAdminLogin)
-	s.mux.HandleFunc("POST /api/admin/logout", s.handleAdminLogout)
-	s.mux.HandleFunc("POST /api/admin/password", s.requireAdmin(s.handleAdminChangePassword))
-	s.mux.HandleFunc("GET /api/admin/overview", s.requireAdmin(s.handleAdminOverview))
-	s.mux.HandleFunc("GET /api/admin/items", s.requireAdmin(s.handleAdminListItems))
-	s.mux.HandleFunc("DELETE /api/admin/items/{code}", s.requireAdmin(s.handleAdminDestroyItem))
-	s.mux.HandleFunc("POST /api/admin/maintenance/cleanup", s.requireAdmin(s.handleAdminCleanup))
-	s.mux.HandleFunc("POST /api/admin/maintenance/purge-all", s.requireAdmin(s.handleAdminPurgeAll))
-	s.mux.HandleFunc("GET /api/admin/settings", s.requireAdmin(s.handleAdminGetSettings))
-	s.mux.HandleFunc("PUT /api/admin/settings/policy", s.requireAdmin(s.handleAdminUpdatePolicy))
-	s.mux.HandleFunc("PUT /api/admin/settings/storage", s.requireAdmin(s.handleAdminUpdateStorage))
-	s.mux.HandleFunc("POST /api/admin/settings/storage/test", s.requireAdmin(s.handleAdminTestStorage))
-
-	// Admin Audit Logs API
-	s.mux.HandleFunc("GET /api/admin/audit-logs", s.requireAdmin(s.handleAdminAuditLogs))
-	s.mux.HandleFunc("GET /api/admin/audit-logs/export", s.requireAdmin(s.handleAdminExportAuditLogs))
-	s.mux.HandleFunc("DELETE /api/admin/audit-logs", s.requireAdmin(s.handleAdminCleanupAuditLogs))
-
-	// Admin Database Engine API
-	s.mux.HandleFunc("GET /api/admin/db", s.requireAdmin(s.handleAdminGetDB))
-	s.mux.HandleFunc("POST /api/admin/db/test", s.requireAdmin(s.handleAdminTestDB))
-	s.mux.HandleFunc("PUT /api/admin/db", s.requireAdmin(s.handleAdminUpdateDB))
-
-	// Admin MCP Service & Access Tokens API
-	s.mux.HandleFunc("GET /api/admin/mcp/tokens", s.requireAdmin(s.handleAdminListMCPTokens))
-	s.mux.HandleFunc("POST /api/admin/mcp/tokens", s.requireAdmin(s.handleAdminCreateMCPToken))
-	s.mux.HandleFunc("DELETE /api/admin/mcp/tokens/{id}", s.requireAdmin(s.handleAdminDeleteMCPToken))
-	s.mux.HandleFunc("PUT /api/admin/mcp/settings", s.requireAdmin(s.handleAdminUpdateMCPSettings))
-
 	// MCP Protocol Endpoints (Streamable HTTP + Legacy HTTP/SSE)
 	s.mux.HandleFunc("POST /mcp", s.mcpServer.HandleStreamableHTTP)
 	s.mux.HandleFunc("GET /mcp", s.mcpServer.HandleStreamableHTTP)
@@ -121,24 +167,63 @@ func (s *Server) registerRoutes() {
 	// LAN P2P WebSocket Signaling
 	s.mux.HandleFunc("GET /api/p2p/ws", s.p2pHub.HandleWS)
 
-	// Admin Console HTML (/admin and /admin/)
-	s.mux.HandleFunc("GET /admin", s.serveAdminHTML)
-	s.mux.HandleFunc("GET /admin/", s.serveAdminHTML)
-
-	// Static Assets & SPA Module Routes (/, /pan, /img, /txt, /qq, /p2p, /mcp-hub)
+	// Public Static Assets & SPA Module Routes (/, /pan, /img, /txt, /qq, /p2p, /mcp-hub)
+	// Note: /admin, /api/admin/*, and admin-only JS/CSS assets deliberately return 404 Not Found across all HTTP methods.
 	fileServer := http.FileServer(http.FS(s.staticFS))
-	s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.NotFound(w, r)
+			return
+		}
 		p := r.URL.Path
 		if p == "/" || p == "/pan" || p == "/img" || p == "/txt" || p == "/qq" || p == "/p2p" || p == "/mcp-hub" {
 			s.serveIndexHTML(w, r)
 			return
 		}
 		if strings.HasPrefix(p, "/css/") || strings.HasPrefix(p, "/js/") || p == "/favicon.svg" {
+			if isHiddenAdminAsset(p) {
+				http.NotFound(w, r)
+				return
+			}
 			fileServer.ServeHTTP(w, r)
 			return
 		}
 		http.NotFound(w, r)
 	})
+}
+
+func (s *Server) registerAdminRoutes() {
+	// Admin Auth & Console APIs (reachable strictly under <secretAdminPath>/api/*)
+	s.adminMux.HandleFunc("GET /api/session", s.handleAdminSession)
+	s.adminMux.HandleFunc("POST /api/login", s.handleAdminLogin)
+	s.adminMux.HandleFunc("POST /api/logout", s.handleAdminLogout)
+	s.adminMux.HandleFunc("POST /api/password", s.requireAdmin(s.handleAdminChangePassword))
+	s.adminMux.HandleFunc("PUT /api/entry-path", s.requireAdmin(s.handleAdminChangeEntryPath))
+	s.adminMux.HandleFunc("GET /api/overview", s.requireAdmin(s.handleAdminOverview))
+	s.adminMux.HandleFunc("GET /api/items", s.requireAdmin(s.handleAdminListItems))
+	s.adminMux.HandleFunc("DELETE /api/items/{code}", s.requireAdmin(s.handleAdminDestroyItem))
+	s.adminMux.HandleFunc("POST /api/maintenance/cleanup", s.requireAdmin(s.handleAdminCleanup))
+	s.adminMux.HandleFunc("POST /api/maintenance/purge-all", s.requireAdmin(s.handleAdminPurgeAll))
+	s.adminMux.HandleFunc("GET /api/settings", s.requireAdmin(s.handleAdminGetSettings))
+	s.adminMux.HandleFunc("PUT /api/settings/policy", s.requireAdmin(s.handleAdminUpdatePolicy))
+	s.adminMux.HandleFunc("PUT /api/settings/storage", s.requireAdmin(s.handleAdminUpdateStorage))
+	s.adminMux.HandleFunc("POST /api/settings/storage/test", s.requireAdmin(s.handleAdminTestStorage))
+
+	// Admin Audit Logs API
+	s.adminMux.HandleFunc("GET /api/audit-logs", s.requireAdmin(s.handleAdminAuditLogs))
+	s.adminMux.HandleFunc("GET /api/audit-logs/export", s.requireAdmin(s.handleAdminExportAuditLogs))
+	s.adminMux.HandleFunc("DELETE /api/audit-logs", s.requireAdmin(s.handleAdminCleanupAuditLogs))
+
+	// Admin Database Engine API
+	s.adminMux.HandleFunc("GET /api/db", s.requireAdmin(s.handleAdminGetDB))
+	s.adminMux.HandleFunc("POST /api/db/test", s.requireAdmin(s.handleAdminTestDB))
+	s.adminMux.HandleFunc("PUT /api/db", s.requireAdmin(s.handleAdminUpdateDB))
+
+	// Admin MCP Service & Access Tokens API
+	s.adminMux.HandleFunc("GET /api/mcp/tokens", s.requireAdmin(s.handleAdminListMCPTokens))
+	s.adminMux.HandleFunc("POST /api/mcp/tokens", s.requireAdmin(s.handleAdminCreateMCPToken))
+	s.adminMux.HandleFunc("DELETE /api/mcp/tokens/{id}", s.requireAdmin(s.handleAdminDeleteMCPToken))
+	s.adminMux.HandleFunc("PUT /api/mcp/settings", s.requireAdmin(s.handleAdminUpdateMCPSettings))
 }
 
 func (s *Server) serveIndexHTML(w http.ResponseWriter, r *http.Request) {
@@ -153,18 +238,49 @@ func (s *Server) serveIndexHTML(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw)
 }
 
-func (s *Server) serveAdminHTML(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/admin" && r.URL.Path != "/admin/" {
+func (s *Server) serveAdminHTML(w http.ResponseWriter, r *http.Request, adminPath string) {
+	raw, err := fs.ReadFile(s.staticFS, "admin.html")
+	if err != nil {
+		http.Error(w, "Console UI bundle missing", http.StatusInternalServerError)
+		return
+	}
+	assetBase := adminPath + "/assets"
+	replacer := strings.NewReplacer(
+		`href="/css/admin.css"`, `href="`+assetBase+`/css/admin.css"`,
+		`href="/css/admin-extra.css"`, `href="`+assetBase+`/css/admin-extra.css"`,
+		`src="/js/i18n-dict-admin.js"`, `src="`+assetBase+`/js/i18n-dict-admin.js"`,
+		`src="/js/admin.js"`, `src="`+assetBase+`/js/admin.js"`,
+		`<body class="admin-body">`, `<body class="admin-body" data-admin-path="`+adminPath+`">`,
+	)
+	rendered := replacer.Replace(string(raw))
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(rendered))
+	}
+}
+
+func (s *Server) serveAdminAsset(w http.ResponseWriter, r *http.Request, rel string) {
+	clean := strings.TrimPrefix(path.Clean("/"+rel), "/")
+	contentType, ok := allowedAdminAssetFiles[clean]
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	raw, err := fs.ReadFile(s.staticFS, "admin.html")
+	raw, err := fs.ReadFile(s.staticFS, clean)
 	if err != nil {
-		http.Error(w, "Admin UI bundle missing", http.StatusInternalServerError)
+		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	if ct := mime.TypeByExtension(path.Ext(clean)); ct != "" && contentType == "" {
+		contentType = ct
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(raw)
+	}
 }

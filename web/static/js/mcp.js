@@ -448,7 +448,7 @@
           mount.innerHTML = `
             <span class="vi-badge warn mcp-status-pill">
               ${viIcon('alert', 14)}
-              <span>MCP 服务已关闭（需管理员在 /admin 开启）</span>
+              <span>MCP 服务已关闭（需管理员在后台控制台开启）</span>
             </span>
           `;
           reqTag.className = 'mcp-req-pill closed';

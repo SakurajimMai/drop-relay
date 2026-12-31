@@ -76,6 +76,8 @@
     authenticated: false,
     sessionToken: '',
     defaultPasswordInUse: false,
+    adminPath: '',
+    adminPathPinnedByEnv: false,
     currentView: 'overview',
     activeStorage: 'local',
     overview: null,
@@ -328,8 +330,78 @@
     });
   }
 
-  // ================= API Client =================
+  // ================= Dynamic Stealth Entrance Path & API Client =================
+  function detectAdminBasePath() {
+    const attrPath = document.body && document.body.getAttribute('data-admin-path');
+    if (attrPath && attrPath.startsWith('/')) {
+      return attrPath.replace(/\/+$/, '');
+    }
+    const cleanPath = (window.location.pathname || '').replace(/\/+$/, '');
+    const firstSeg = cleanPath.split('/')[1] || '';
+    return firstSeg ? `/${firstSeg}` : '';
+  }
+
+  function syncAdminPathState(nextPath, pinnedByEnv) {
+    if (nextPath && typeof nextPath === 'string' && nextPath.startsWith('/')) {
+      state.adminPath = nextPath.replace(/\/+$/, '');
+      if (document.body) {
+        document.body.setAttribute('data-admin-path', state.adminPath);
+      }
+    } else if (!state.adminPath) {
+      state.adminPath = detectAdminBasePath();
+    }
+    if (typeof pinnedByEnv === 'boolean') {
+      state.adminPathPinnedByEnv = pinnedByEnv;
+    }
+
+    const base = state.adminPath || detectAdminBasePath();
+    ['desktopAdminBrand', 'mobileAdminBrand'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && base) el.setAttribute('href', base);
+    });
+
+    const urlCode = document.getElementById('currentAdminEntryUrl');
+    if (urlCode && base) {
+      urlCode.textContent = `${window.location.origin}${base}`;
+    }
+    const pathInp = document.getElementById('entryPathNewInput');
+    if (pathInp && base && !pathInp.value) {
+      pathInp.value = base;
+    }
+    const pinNotice = document.getElementById('entryPathEnvPinNotice');
+    if (pinNotice) {
+      pinNotice.style.display = state.adminPathPinnedByEnv ? 'block' : 'none';
+    }
+  }
+
+  function resolveAdminApiUrl(url) {
+    const base = state.adminPath || detectAdminBasePath();
+    if (typeof url === 'string' && url.startsWith('/api/admin/')) {
+      return `${base}/api/${url.slice('/api/admin/'.length)}`;
+    }
+    if (typeof url === 'string' && url.startsWith('/api/')) {
+      return `${base}${url}`;
+    }
+    return url;
+  }
+
+  function generateClientRandomAdminPath() {
+    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = new Uint8Array(12);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let slug = '';
+    for (let i = 0; i < bytes.length; i++) {
+      slug += alphabet[bytes[i] % alphabet.length];
+    }
+    return `/panel-${slug}`;
+  }
+
   async function apiFetch(url, options = {}, { skipAuthRedirect = false } = {}) {
+    const resolvedUrl = resolveAdminApiUrl(url);
     const headers = Object.assign({ Accept: 'application/json' }, options.headers || {});
     if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
@@ -338,7 +410,7 @@
     if (state.sessionToken) {
       headers['Authorization'] = `Bearer ${state.sessionToken}`;
     }
-    const res = await fetch(url, Object.assign({
+    const res = await fetch(resolvedUrl, Object.assign({
       credentials: 'same-origin',
       cache: 'no-store'
     }, options, { headers }));
@@ -372,6 +444,7 @@
       if (res.ok && data && data.authenticated) {
         state.authenticated = true;
         state.defaultPasswordInUse = Boolean(data.default_password_in_use);
+        syncAdminPathState(data.admin_path, data.admin_path_pinned_by_env);
         await enterWorkspace();
       } else {
         showLoginGate();
@@ -429,6 +502,7 @@
         state.authenticated = true;
         state.sessionToken = data.token || '';
         state.defaultPasswordInUse = Boolean(data.default_password_in_use);
+        syncAdminPathState(data.admin_path, data.admin_path_pinned_by_env);
         pwdInput.value = '';
         toast('管理员身份验证通过', 'success');
         await enterWorkspace();
@@ -871,6 +945,10 @@
       if (!state.selectedProviderInitialized) {
         state.selectedProvider = state.activeStorage || 'local';
         state.selectedProviderInitialized = true;
+      }
+
+      if (data.admin_path) {
+        syncAdminPathState(data.admin_path, data.admin_path_pinned_by_env);
       }
 
       if (data.policy) {
@@ -2284,7 +2362,7 @@
     if (state.sessionToken) headers['Authorization'] = `Bearer ${state.sessionToken}`;
     const qs = auditQueryString({ includePagination: false, format });
     try {
-      const res = await fetch(`/api/admin/audit-logs/export?${qs}`, {
+      const res = await fetch(resolveAdminApiUrl(`/api/admin/audit-logs/export?${qs}`), {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -2442,6 +2520,69 @@
       }
     } catch (_) {
       toast('网络请求失败，策略未能保存', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function submitEntryPathForm(e) {
+    e.preventDefault();
+    const pathInput = document.getElementById('entryPathNewInput');
+    const pwdInput = document.getElementById('entryPathPwdInput');
+    const banner = document.getElementById('entryPathFormBanner');
+    const btn = document.getElementById('btnUpdateEntryPath');
+
+    let newPath = (pathInput.value || '').trim();
+    const currentPassword = pwdInput.value;
+    banner.style.display = 'none';
+
+    if (!newPath) {
+      toast('请输入新的安全入口路径', 'error');
+      pathInput.focus();
+      return;
+    }
+    if (!newPath.startsWith('/')) {
+      newPath = `/${newPath}`;
+      pathInput.value = newPath;
+    }
+    if (!currentPassword) {
+      toast('请输入当前管理员密码', 'error');
+      pwdInput.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    try {
+      const { res, data } = await apiFetch('/api/admin/entry-path', {
+        method: 'PUT',
+        body: {
+          current_password: currentPassword,
+          new_path: newPath
+        }
+      }, { skipAuthRedirect: true });
+
+      if (res.ok && data && data.ok && data.admin_path) {
+        pwdInput.value = '';
+        pathInput.value = data.admin_path;
+        syncAdminPathState(data.admin_path, data.admin_path_pinned_by_env);
+        try {
+          window.history.replaceState(null, '', `${data.admin_path}${window.location.search || ''}`);
+        } catch (_) {}
+
+        const okMsg = data.message || '后台安全入口路径已更新并立即生效';
+        banner.className = 'admin-inline-banner ok';
+        banner.textContent = `✓ ${okMsg}：${window.location.origin}${data.admin_path}`;
+        banner.style.display = 'block';
+        toast(okMsg, 'success');
+      } else {
+        const err = data?.error || '安全入口路径修改失败';
+        banner.className = 'admin-inline-banner err';
+        banner.textContent = `✕ ${err}`;
+        banner.style.display = 'block';
+        toast(err, 'error');
+      }
+    } catch (_) {
+      toast('网络请求异常，安全入口修改失败', 'error');
     } finally {
       btn.disabled = false;
     }
@@ -2781,6 +2922,19 @@
 
     document.getElementById('policyConfigForm').addEventListener('submit', submitPolicyForm);
     document.getElementById('adminPasswordForm').addEventListener('submit', submitPasswordForm);
+    document.getElementById('adminEntryPathForm').addEventListener('submit', submitEntryPathForm);
+    document.getElementById('btnGenRandomEntryPath').addEventListener('click', () => {
+      const inp = document.getElementById('entryPathNewInput');
+      if (inp) {
+        inp.value = generateClientRandomAdminPath();
+        inp.focus();
+      }
+    });
+    document.getElementById('btnCopyAdminEntryUrl').addEventListener('click', () => {
+      const base = state.adminPath || detectAdminBasePath();
+      copyText(`${window.location.origin}${base}`, '后台安全入口链接已复制到剪贴板');
+    });
+    syncAdminPathState(detectAdminBasePath());
 
     // MCP service & access tokens view bindings
     document.getElementById('mcpRefreshBtn').addEventListener('click', () => {

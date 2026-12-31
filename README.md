@@ -35,9 +35,9 @@
 
 DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / 文本即焚中转站与局域网跨屏飞传中心**：它把流式临时网盘、剪贴板截图画廊、字节级保真阅后即焚便签、同网段 WebRTC 点对点直传、六合一多云对象存储、SQLite / MySQL 在线热切换数据库以及全链路脱敏审计统一封装进单个纯静态 Go 程序，并原生提供 Streamable HTTP、SSE 与 CLI Stdio 三种 **MCP（Model Context Protocol）** 接入端点，让浏览器、跨屏手机与 AI 智能体共用同一套 **4 位提取码** 工作流。
 
-- **六页前后台一体（内置 8 语种无刷新切换）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）五页工作台，独立管理控制台（`/admin`）集中纳管在存数据、配额策略、存储驱动、数据库、MCP 令牌与操作审计；前后台全界面原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
+- **六页前后台一体（隐身后台入口 + 8 语种无刷新切换）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）五页工作台；管理控制台默认禁用固定 `/admin`（防扫描统一返回 `404`），采用首次启动自动生成或 `ADMIN_PATH` 自定义的**专属隐藏安全入口**（如 `/panel-k8m4x7p2q9w5`），前后台全界面原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
 - **零依赖单二进制**：基于 `CGO_ENABLED=0` 纯 Go SQLite 驱动（`modernc.org/sqlite`）与 `go:embed` 静态打包，无外部 CDN 与动态库依赖，内网离线环境解压即跑。
-- **本机与多云存储**：请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db`、`db_config.json` 与本地存储目录，并在首次登录后及时修改管理后台默认密码。
+- **防爆破与多云主权**：首次启动若未指定 `ADMIN_PASSWORD` 将自动生成 16 位随机强密码输出至启动日志（杜绝默认弱口令），并内置指数退避 IP 登录封禁；请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db` 与存储目录。
 
 ## 目录
 
@@ -65,7 +65,7 @@ flowchart LR
     subgraph Clients["入口与客户端"]
         A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub"]
         B["AI 智能体（三模式 MCP）<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
-        C["管理控制台 /admin<br/>配额 · 存储 · 数据库 · 令牌 · 审计"]
+        C["隐身管理控制台 /panel-&lt;随机码&gt;<br/>配额 · 存储 · 数据库 · 令牌 · 审计"]
     end
 
     subgraph Core["Go 服务内核（单二进制 · CGO_ENABLED=0 · 默认 :8090）"]
@@ -91,7 +91,7 @@ flowchart LR
     Auth --> Audit
 ```
 
-> 分层与传输：前台中转数据面（`/api/relay/*`）、局域网飞传信令面（`/api/p2p/ws`）、AI 接入协议面（`/mcp`、`/mcp/sse`）与后台运维控制面（`/api/admin/*`）共享同一个 Go 进程内的存储与配额调度器（`internal/store`），但各自拥有独立的鉴权与安全边界。远程 HTTP `/mcp` 端点严禁访问服务器本地文件系统路径（`local_path`）；需要直接上传客户端本机文件时，由客户端以本地子进程方式运行 `drop-relay -mcp-stdio`，在客户端侧完成文件读取后再流式转发至中转服务端。多平台发版与双源镜像构建细则见 [`RELEASE.md`](./RELEASE.md)。
+> 分层与传输：前台中转数据面（`/api/relay/*`）、局域网飞传信令面（`/api/p2p/ws`）、AI 接入协议面（`/mcp`、`/mcp/sse`）与隐身后台控制面（`<ADMIN_PATH>/api/*`）共享同一个 Go 进程内的存储与配额调度器（`internal/store`），但各自拥有独立的鉴权与安全边界；固定 `/admin` 与 `/api/admin/*` 均硬性禁用并统一返回 `404` 以防自动化扫描探测。远程 HTTP `/mcp` 端点严禁访问服务器本地文件系统路径（`local_path`）；需要直接上传客户端本机文件时，由客户端以本地子进程方式运行 `drop-relay -mcp-stdio`，在客户端侧完成文件读取后再流式转发至中转服务端。多平台发版与双源镜像构建细则见 [`RELEASE.md`](./RELEASE.md)。
 
 ## 功能一览
 
@@ -102,12 +102,12 @@ flowchart LR
 | **即焚文本 (`/txt`)** | 面向临时代码片段、长密码、API Key 与配置文件的纯文本暂存区；底层按**原始字节流原样存取**，多语言字符、缩进、特殊转义符与换行符 100% 零损还原；支持阅后即焚与独立访问密码保护。 |
 | **局域网飞传 (`/p2p`)** | 内置轻量 WebSocket 信令与**同网段在线设备自动发现**，不依赖外网第三方 PeerJS 服务，纯内网离线环境开箱可用；支持 **6 位数字配对码**、直连链接、手机扫码配对与同网设备一键互连；优先建立 **WebRTC `RTCDataChannel` 点对点直连**，受限网段自动无缝回退内存配对流通道，支持接收前确认开关、群发广播 / 单聊私发、大文件拖拽与剪贴板贴图，**文件全程零落盘服务器**。 |
 | **六合一多云存储** | 内置 `local`（本地磁盘零字节覆写物理擦除）、`s3`（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）、`r2`（Cloudflare R2，填 Account ID 自动推导端点）、`oss`（阿里云 OSS 地域自动拼装）、`cos`（腾讯云 COS `BucketName-AppID` 推导）与 `sftp`（SSH 密码 / PEM 私钥双认证、连接复用与递归建目录）；后台支持**一键真实读写探针测试与在线热切换**。 |
-| **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在 `/admin` 测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
+| **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在管理后台测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
 | **三模式原生 MCP** | 同时支持现代 **Streamable HTTP**（`POST/GET/DELETE /mcp`，自动协商 `2025-03-26` / `2024-11-05` 协议与 `Mcp-Session-Id`）、传统 **HTTP + SSE**（`/mcp/sse` + `/mcp/messages`）以及 **本地 CLI Stdio 代理**（`./drop-relay -mcp-stdio`，`stdout` 严格隔离为纯 JSON-RPC 行帧）；内置 7 大工具、2 项资源与 2 套提示词模板。 |
 | **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Kettu、Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
 | **脱敏操作审计** | 全链路记录管理员登录 / 失败 / 限流、密码修改、策略 / 存储 / 数据库变更、强制销毁、清理任务，以及前台和 MCP 的创建、提取、下载、阅后即焚、密码校验失败等事件；所有密码、DSN 与云存储 SecretKey **自动掩码脱敏**，支持分类 / 状态 / 关键词检索、CSV / JSON 导出及按保留天数与最大条数自动裁剪。 |
-| **热策略与安全防护** | 无需重启即可在 `/admin` 热更新**维护模式**（一键暂停新上传）、站点标题、全局顶部公告、单文件 / 批次 / 图片 / 文本体积上限与各池容量配额；内置 IP 登录防爆破限流、修改管理员密码自动吊销历史会话以及 `vtk_` 令牌 SHA-256 哈希落库机制。 |
-| **八语种无刷新国际化** | 前台五页工作台与 `/admin` 管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
+| **热策略与防扫描防爆破** | 彻底禁用固定 `/admin` 与 `/api/admin/*`（统一伪装返回 `404` 并移除前台入口链接），支持 `ADMIN_PATH` 自定义或首次启动自动生成随机安全入口并在后台随时热更换；首次启动未设 `ADMIN_PASSWORD` 时自动生成 16 位随机强密码，内置 **5 次失败指数退避 IP 封禁**（5 分钟 → 15 分钟 → 1 小时 → 6 小时 → 24 小时）、密码修改全会话吊销与 `vtk_` 令牌 SHA-256 单向存储。 |
+| **八语种无刷新国际化** | 前台五页工作台与隐身管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
 
 ## 中转生命周期与安全销毁
 
@@ -134,7 +134,7 @@ flowchart LR
 | **画廊一次性浏览租约** | `/img` 开启阅后自毁并提取成功后签发短时绑定租约 Token，凭租约加载该批次缩略图与原图 | 避免多图画廊刚提取第一张缩略图即触发销毁导致其余图片 404，同时严防他人二次提取提取码 |
 | **下载流引用计数保护** | 标记过期或达次数上限时先置 `PendingDelete` 阻断新请求，待所有在途下载流 `RefCount → 0` 后再删底层文件 | 防止大文件或流式多文件 ZIP 下载到一半时因恰好到达 TTL 或下载次数上限而被中途切断 |
 | **字节级零覆写擦除** | `local` 驱动删除前：≤ 4 MB 文件全量写零；> 4 MB 大文件对首尾各 512 KB 头部与中央目录区写零并 `fsync` | 降低本地磁盘块残留敏感文件头、ZIP 目录索引与短文本凭证的可恢复风险 |
-| **存储引擎历史绑定** | 每个中转项在 `relay_items` 中持久化写入时的驱动类型；后台热切换存储后按项路由读取与销毁 | 在 `/admin` 从 `local` 热切换到 `r2` / `s3` 后，旧引擎上尚未过期的存量提取码依然可正常下载和到期清理 |
+| **存储引擎历史绑定** | 每个中转项在 `relay_items` 中持久化写入时的驱动类型；后台热切换存储后按项路由读取与销毁 | 在管理后台从 `local` 热切换到 `r2` / `s3` 后，旧引擎上尚未过期的存量提取码依然可正常下载和到期清理 |
 
 ## 安装与快速开始
 
@@ -160,7 +160,7 @@ docker run -d --name drop-relay \
 启动后即可访问：
 - **前台中转站与局域网飞传**：`http://localhost:8090`
 - **MCP 可视化接入向导**：`http://localhost:8090/mcp-hub`
-- **管理控制台**：`http://localhost:8090/admin`（未设置 `ADMIN_PASSWORD` 时初始默认密码为 `admin123456`）
+- **隐身管理控制台**：通过 `docker logs drop-relay` 查看启动日志打印的专属随机入口（如 `http://localhost:8090/panel-k8m4x7p2q9w5`，也可通过 `-e ADMIN_PATH=/my-secret-8899` 自定义；未传 `ADMIN_PASSWORD` 时首次启动日志同时输出一次性 16 位随机强密码；访问 `/admin` 固定返回 `404`）
 
 ### 2. 下载预编译纯静态二进制（含 SHA-256 校验）
 
@@ -232,7 +232,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-> 切换 MySQL 8.0+：在 `.env` 中填入 `DB_DRIVER=mysql` 与 `DB_DSN=droprelay:changeMe@tcp(mysql:3306)/drop_relay?parseTime=true&charset=utf8mb4&loc=Local`（或取消 `docker-compose.yml` 中 `mysql` 服务注释），也可在容器启动后直接进入 `/admin`「数据库引擎配置」页签在线测试并热切换。
+> 切换 MySQL 8.0+：在 `.env` 中填入 `DB_DRIVER=mysql` 与 `DB_DSN=droprelay:changeMe@tcp(mysql:3306)/drop_relay?parseTime=true&charset=utf8mb4&loc=Local`（或取消 `docker-compose.yml` 中 `mysql` 服务注释），也可在容器启动后直接进入管理控制台「数据库引擎配置」页签在线测试并热切换。
 
 ### 4. 从源码本地编译
 
@@ -293,7 +293,7 @@ DropRelay 同时暴露标准 HTTP 中转接口、WebSocket 局域网信令接口
 }
 ```
 
-> 若管理后台保持默认「免密开放（`mcp_require_token = false`）」，可省略 `headers` 字段直接连接；公网部署建议在 `/admin → MCP 服务管理` 开启「强制 Token 鉴权」并签发专用 `vtk_...` 令牌。
+> 若管理后台保持默认「免密开放（`mcp_require_token = false`）」，可省略 `headers` 字段直接连接；公网部署建议在管理控制台「MCP 服务管理」开启「强制 Token 鉴权」并签发专用 `vtk_...` 令牌。
 
 **2. Claude Desktop / 本地 CLI Stdio 代理模式（支持直传客户端本地文件 `local_path`）**
 
@@ -361,7 +361,7 @@ server {
 
 ## 面板与设置
 
-DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台工作台（`/`）与独立鉴权管理控制台（`/admin`），均支持右上角 / 侧栏一键无刷新切换 8 种界面语言（或通过 `?lang=en`、`?lang=ja`、`?lang=ko`、`?lang=zh-CN` 等参数直达）：
+DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台工作台（`/`）与隐身安全入口管理控制台（`<ADMIN_PATH>`，默认自动生成 `/panel-<随机码>`，固定 `/admin` 返回 `404`），均支持右上角 / 侧栏一键无刷新切换 8 种界面语言（或通过 `?lang=en`、`?lang=ja`、`?lang=ko`、`?lang=zh-CN` 等参数直达）：
 
 | 页面 / 页签 | 路径 | 主要能力 |
 | --- | --- | --- |
@@ -370,25 +370,26 @@ DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台�
 | 文本暂存 Txt | `/txt` | 代码 / 密钥 / 配置原始字节保真暂存、一键复制、阅后即焚与密码保护 |
 | 局域网飞传 P2P | `/p2p`、`/qq` | 同网在线设备自动发现、6 位设备码 / 扫码配对、接收前确认开关、实时传输速率、WebRTC 直连与内存流自动回退 |
 | MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Kettu / Cursor / Claude / Cherry Studio / Cline 接入配置、工具字典速查 |
-| 后台 · 运行总览 | `/admin` | 实时监控文件 / 图片 / 文本三池水位、总存储占用、P2P 在线设备数、各存储驱动分布，一键巡检过期项或清空全部在存数据 |
-| 后台 · 在存项管理 | `/admin` | 按模块与关键词检索全部在存提取码，查看下载进度、所属存储后端与到期时间，支持管理员一键强制物理销毁 |
-| 后台 · 存储后端 | `/admin` | 在线配置 `local` / `s3` / `r2` / `oss` / `cos` / `sftp` 六套存储参数，支持一键真实写入-读取-删除探针测试与热切换 |
-| 后台 · 数据库引擎 | `/admin` | 查看当前 SQLite / MySQL 连接延迟、版本、连接池与各表行数，支持连接测试、保存 `db_config.json` 引导配置与运行时热切换 |
-| 后台 · MCP 服务管理 | `/admin` | 热切换「启用 MCP 服务」与「强制 Token 鉴权」，签发 / 吊销 `vtk_...` 访问令牌并追踪每个令牌的调用次数与最近使用时间 |
-| 后台 · 操作审计日志 | `/admin` | 按分类（管理 / 中转 / 安全 / MCP）、状态与关键词分页检索脱敏日志，支持导出 CSV / JSON、按天清理或清空历史 |
-| 后台 · 配额策略与安全 | `/admin` | 热切换维护模式、自定义站点标题与全局顶部公告、调整单文件 / 批次 / 图片 / 文本上限、TTL 范围、审计保留策略与修改管理员密码 |
+| 后台 · 运行总览 | `<ADMIN_PATH>` | 实时监控文件 / 图片 / 文本三池水位、总存储占用、P2P 在线设备数、各存储驱动分布，一键巡检过期项或清空全部在存数据 |
+| 后台 · 在存项管理 | `<ADMIN_PATH>` | 按模块与关键词检索全部在存提取码，查看下载进度、所属存储后端与到期时间，支持管理员一键强制物理销毁 |
+| 后台 · 存储后端 | `<ADMIN_PATH>` | 在线配置 `local` / `s3` / `r2` / `oss` / `cos` / `sftp` 六套存储参数，支持一键真实写入-读取-删除探针测试与热切换 |
+| 后台 · 数据库引擎 | `<ADMIN_PATH>` | 查看当前 SQLite / MySQL 连接延迟、版本、连接池与各表行数，支持连接测试、保存 `db_config.json` 引导配置与运行时热切换 |
+| 后台 · MCP 服务管理 | `<ADMIN_PATH>` | 热切换「启用 MCP 服务」与「强制 Token 鉴权」，签发 / 吊销 `vtk_...` 访问令牌并追踪每个令牌的调用次数与最近使用时间 |
+| 后台 · 操作审计日志 | `<ADMIN_PATH>` | 按分类（管理 / 中转 / 安全 / MCP）、状态与关键词分页检索脱敏日志，支持导出 CSV / JSON、按天清理或清空历史 |
+| 后台 · 配额策略与安全 | `<ADMIN_PATH>` | 热切换维护模式、公告、容量配额与审计保留策略，**在线随机更换后台安全入口路径**（旧路径立即 404 失效）并修改管理员密码 |
 
 **命令行参数与环境变量速查**
 
-环境变量统一采用**无前缀简洁命名**。配置优先级为：**显式 CLI 参数 > 显式环境变量 > `/admin` 保存的持久化配置（`db_config.json` 与 `admin_kv_settings`） > 内置默认值**。
+环境变量统一采用**无前缀简洁命名**。配置优先级为：**显式 CLI 参数 > 显式环境变量 > 管理后台保存的持久化配置（`db_config.json` 与 `admin_kv_settings`） > 内置默认值**。
 
 | CLI 参数 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `-addr` | `ADDR` / `PORT` | `:8090` | HTTP 服务监听地址（仅设 `PORT=8090` 时自动拼接为 `:8090`） |
 | `-data` | `DATA_DIR` | `./data` | 本地文件存储、默认 SQLite 数据库与引导配置的持久化根目录 |
-| `-max-file-mb` | `MAX_FILE_MB` | `100` | 初始单文件最大体积（MB），启动后可在 `/admin` 热调整 |
-| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | 初始单批次多文件总体积上限（MB），启动后可在 `/admin` 热调整 |
-| `-admin-password` | `ADMIN_PASSWORD` | `admin123456` | 管理控制台初始密码；若已在后台修改过密码，则以数据库持久化哈希为准 |
+| `-max-file-mb` | `MAX_FILE_MB` | `100` | 初始单文件最大体积（MB），启动后可在后台热调整 |
+| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | 初始单批次多文件总体积上限（MB），启动后可在后台热调整 |
+| `-admin-path` | `ADMIN_PATH` | 自动生成 `/panel-<随机码>` | 管理控制台专属隐藏入口路径（8~64 位，禁止设为 `/admin`；首次生成后自动持久化并支持后台在线热切换） |
+| `-admin-password` | `ADMIN_PASSWORD` | 首次启动自动生成 16 位强密码 | 管理控制台初始密码（未传时首次启动随机生成并打印至日志；一旦落库或后台修改则以数据库哈希为准） |
 | — | `SECRET` | 自动随机生成 | 提取租约与后台管理会话的 HMAC 签名密钥（生产多实例或固定会话建议显式配置） |
 | `-db-driver` | `DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（纯 Go 内嵌 WAL 模式）或 `mysql`（MySQL 8.0+） |
 | `-db-dsn` | `DB_DSN` | `<DataDir>/drop-relay.db` | SQLite 数据库文件路径，或标准 MySQL DSN 连接串 |
@@ -464,8 +465,8 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
 ## 安全与隐私
 
 - **数据目录隔离**：`<DataDir>/drop-relay.db`、`<DataDir>/db_config.json` 与 `<DataDir>/items/` 包含中转文件、配置哈希与审计记录，请勿将 `DATA_DIR` 暴露在公开静态文件目录或提交至版本库。
-- **初始凭据修改**：未显式传入 `ADMIN_PASSWORD` 时默认初始密码为 `admin123456`（后台顶部会持续显示安全告警横幅），首次部署后请立即通过环境变量或 `/admin → 配额策略与安全` 修改强密码；修改密码会自动吊销所有旧登录会话。
-- **令牌单向存储**：`/admin` 签发的 `vtk_...` MCP 访问令牌仅在创建时展示一次明文，数据库仅保存 SHA-256 摘要与脱敏前缀，泄露后可在后台随时一键吊销。
+- **隐身入口与强口令防爆破**：固定 `/admin`、`/api/admin/*` 及未带安全前缀的后台静态资源全部伪装返回 `404`，且前台界面不暴露任何后台链接；首次启动自动生成随机安全入口（如 `/panel-k8m4x7p2q9w5`）与 16 位随机强密码输出至启动日志（并采用 SHA-256 常量时间比对路由段与 5 次失败指数退避 IP 封禁）；在后台修改密码或安全入口路径后立即生效。
+- **令牌单向存储**：管理后台签发的 `vtk_...` MCP 访问令牌仅在创建时展示一次明文，数据库仅保存 SHA-256 摘要与脱敏前缀，泄露后可在后台随时一键吊销。
 - **远程路径隔离**：远程 HTTP `/mcp` 与 `/mcp/sse` 端点在代码层硬性阻断 `local_path` / `file_path` 参数并记录安全审计事件，彻底防止通过 MCP 探测或读取服务器本机敏感文件。
 - **最小权限容器**：官方容器镜像基于 `alpine:3.21`，固定以非 root 用户 `droprelay`（UID/GID `10001`）运行服务进程，默认启用 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy: no-referrer` 响应头。
 

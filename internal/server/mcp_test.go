@@ -37,25 +37,31 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 		t.Fatalf("expected default mcp_enabled=true, mcp_require_token=false in /api/stats, got %+v", pubStats)
 	}
 
-	// 3. Unauthenticated access to /api/admin/mcp/* returns 401
+	adminPath := st.Admin().AdminPath()
+	initPwd := st.Admin().GeneratedInitialPassword()
+
+	// 3. Unauthenticated access to <adminPath>/api/mcp/* returns 401 (while /api/admin/mcp/* returns 404)
+	if status, _ := doAdminJSON(t, ts, "", http.MethodGet, "/api/admin/mcp/tokens", nil); status != http.StatusNotFound {
+		t.Fatalf("legacy /api/admin/mcp/tokens expected 404, got %d", status)
+	}
 	for _, tc := range []struct {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/admin/mcp/tokens"},
-		{http.MethodPost, "/api/admin/mcp/tokens"},
-		{http.MethodDelete, "/api/admin/mcp/tokens/mtk_none"},
-		{http.MethodPut, "/api/admin/mcp/settings"},
+		{http.MethodGet, adminPath + "/api/mcp/tokens"},
+		{http.MethodPost, adminPath + "/api/mcp/tokens"},
+		{http.MethodDelete, adminPath + "/api/mcp/tokens/mtk_none"},
+		{http.MethodPut, adminPath + "/api/mcp/settings"},
 	} {
 		if status, _ := doAdminJSON(t, ts, "", tc.method, tc.path, nil); status != http.StatusUnauthorized {
 			t.Fatalf("unauthenticated %s %s expected 401, got %d", tc.method, tc.path, status)
 		}
 	}
 
-	adminTok := loginAdminToken(t, ts, "admin123456")
+	adminTok := loginAdminToken(t, ts, st, initPwd)
 
 	// 4. Create an MCP token -> returns plaintext "vtk_..." once; list endpoint masks it; DB stores only SHA-256 hash
-	status, rawCreate := doAdminJSON(t, ts, adminTok, http.MethodPost, "/api/admin/mcp/tokens", map[string]string{
+	status, rawCreate := doAdminJSON(t, ts, adminTok, http.MethodPost, adminPath+"/api/mcp/tokens", map[string]string{
 		"name": "Kettu开发机",
 	})
 	if status != http.StatusCreated {
@@ -72,12 +78,12 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 	plainMCPToken := created.Token
 
 	// List tokens MUST NOT contain plainMCPToken or token_hash
-	status, rawList := doAdminJSON(t, ts, adminTok, http.MethodGet, "/api/admin/mcp/tokens", nil)
+	status, rawList := doAdminJSON(t, ts, adminTok, http.MethodGet, adminPath+"/api/mcp/tokens", nil)
 	if status != http.StatusOK {
-		t.Fatalf("GET /api/admin/mcp/tokens expected 200, got %d", status)
+		t.Fatalf("GET %s/api/mcp/tokens expected 200, got %d", adminPath, status)
 	}
 	if strings.Contains(string(rawList), plainMCPToken) {
-		t.Fatalf("GET /api/admin/mcp/tokens leaked plaintext token: %s", string(rawList))
+		t.Fatalf("GET %s/api/mcp/tokens leaked plaintext token: %s", adminPath, string(rawList))
 	}
 
 	// Verify SQLite table does NOT store plaintext token
@@ -89,13 +95,13 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 		t.Fatalf("expected SHA-256 hash stored in DB, got %q", storedHash)
 	}
 
-	// 5. Turn ON mcp_require_token via PUT /api/admin/mcp/settings
-	status, _ = doAdminJSON(t, ts, adminTok, http.MethodPut, "/api/admin/mcp/settings", map[string]any{
+	// 5. Turn ON mcp_require_token via PUT <adminPath>/api/mcp/settings
+	status, _ = doAdminJSON(t, ts, adminTok, http.MethodPut, adminPath+"/api/mcp/settings", map[string]any{
 		"mcp_enabled":       true,
 		"mcp_require_token": true,
 	})
 	if status != http.StatusOK {
-		t.Fatalf("PUT /api/admin/mcp/settings expected 200, got %d", status)
+		t.Fatalf("PUT %s/api/mcp/settings expected 200, got %d", adminPath, status)
 	}
 	_, pubStats = doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/stats", "", nil)
 	if pubStats["mcp_require_token"] != true {
@@ -137,7 +143,7 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 	}
 
 	// Check token use_count incremented to 2 and last_used_at is populated
-	_, rawListAfter := doAdminJSON(t, ts, adminTok, http.MethodGet, "/api/admin/mcp/tokens", nil)
+	_, rawListAfter := doAdminJSON(t, ts, adminTok, http.MethodGet, adminPath+"/api/mcp/tokens", nil)
 	var listData struct {
 		Tokens []db.MCPToken `json:"tokens"`
 	}
@@ -198,7 +204,7 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 
 	// 7. Verify runtime DB hot-switch preserves MCP tokens!
 	switchedSQLite := filepath.Join(t.TempDir(), "switched.db")
-	status, rawSw := doAdminJSON(t, ts, adminTok, http.MethodPut, "/api/admin/db", map[string]any{
+	status, rawSw := doAdminJSON(t, ts, adminTok, http.MethodPut, adminPath+"/api/db", map[string]any{
 		"driver":      "sqlite",
 		"sqlite_path": switchedSQLite,
 		"hot_switch":  true,
@@ -214,7 +220,7 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 	}
 
 	// 8. Verify audit trail contains mcp.token.create, mcp.settings.update, mcp.auth_failed, and actor="mcp:Kettu开发机"
-	auditAll := fetchAuditList(t, ts, adminTok, "page=1&page_size=100")
+	auditAll := fetchAuditList(t, ts, st, adminTok, "page=1&page_size=100")
 	sawTokCreate, sawSettings, sawAuthFail, sawNamedActor := false, false, false, false
 	for _, entry := range auditAll.Items {
 		if strings.Contains(entry.Detail, plainMCPToken) {
@@ -238,9 +244,9 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 	}
 
 	// 9. Revoke token -> immediate 401; disable mcp_enabled -> immediate 503
-	status, _ = doAdminJSON(t, ts, adminTok, http.MethodDelete, "/api/admin/mcp/tokens/"+created.Item.ID, nil)
+	status, _ = doAdminJSON(t, ts, adminTok, http.MethodDelete, adminPath+"/api/mcp/tokens/"+created.Item.ID, nil)
 	if status != http.StatusOK {
-		t.Fatalf("DELETE /api/admin/mcp/tokens/%s expected 200, got %d", created.Item.ID, status)
+		t.Fatalf("DELETE %s/api/mcp/tokens/%s expected 200, got %d", adminPath, created.Item.ID, status)
 	}
 	resRevoked, _ := doJSONReq(t, http.DefaultClient, http.MethodPost, ts.URL+"/mcp", plainMCPToken, map[string]any{
 		"jsonrpc": "2.0", "id": 11, "method": "ping",
@@ -249,7 +255,7 @@ func TestMCPIntegration_AdminTokensAuthAuditHotSwitchAndCLISubprocess(t *testing
 		t.Fatalf("expected 401 after token delete, got %d", resRevoked.StatusCode)
 	}
 
-	status, _ = doAdminJSON(t, ts, adminTok, http.MethodPut, "/api/admin/mcp/settings", map[string]any{
+	status, _ = doAdminJSON(t, ts, adminTok, http.MethodPut, adminPath+"/api/mcp/settings", map[string]any{
 		"mcp_enabled":       false,
 		"mcp_require_token": false,
 	})

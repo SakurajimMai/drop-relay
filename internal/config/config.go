@@ -27,6 +27,7 @@ type Config struct {
 	CleanupInterval      time.Duration
 	SecretKey            string
 	AdminPassword        string
+	AdminPath            string
 	Healthcheck          bool
 
 	// MCP CLI stdio proxy configuration.
@@ -118,6 +119,9 @@ func FromFlagsAndEnv() Config {
 	if v := firstEnv("ADMIN_PASSWORD", "VITOOLBOX_ADMIN_PASSWORD"); v != "" {
 		cfg.AdminPassword = v
 	}
+	if v := firstEnv("ADMIN_PATH", "VITOOLBOX_ADMIN_PATH"); v != "" {
+		cfg.AdminPath = v
+	}
 	if v := firstEnv("MCP_URL", "VITOOLBOX_MCP_URL"); v != "" {
 		cfg.MCPURL = v
 	}
@@ -172,7 +176,8 @@ func FromFlagsAndEnv() Config {
 	flag.StringVar(&cfg.DataDir, "data", cfg.DataDir, "Directory for temporary relay storage (env DATA_DIR)")
 	flag.Int64Var(&maxFileMB, "max-file-mb", maxFileMB, "Max single file size in MB (env MAX_FILE_MB)")
 	flag.Int64Var(&maxBatchMB, "max-batch-mb", maxBatchMB, "Max multi-file batch size in MB (env MAX_BATCH_MB)")
-	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; default admin123456 if unset)")
+	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; auto-generated strong password on first boot if unset)")
+	flag.StringVar(&cfg.AdminPath, "admin-path", cfg.AdminPath, "Secret admin console entry path, e.g. /panel-x8k2m9p4 (env ADMIN_PATH; /admin is forbidden; auto-generated if unset)")
 	flag.BoolVar(&cfg.Healthcheck, "healthcheck", false, "Probe local /api/stats for container healthcheck and exit")
 	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running DropRelay HTTP server")
 	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target DropRelay HTTP base URL or /mcp endpoint for -mcp-stdio (env MCP_URL)")

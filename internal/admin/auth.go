@@ -15,12 +15,14 @@ import (
 )
 
 const (
-	// DefaultAdminPassword is used only when VITOOLBOX_ADMIN_PASSWORD / -admin-password
-	// is unset and no custom password has been saved in admin_settings.json yet.
+	// DefaultAdminPassword is a known weak password constant retained solely to detect
+	// and warn if an operator explicitly sets ADMIN_PASSWORD=admin123456.
+	// Fresh installations without ADMIN_PASSWORD now auto-generate a 16-char random strong password.
 	DefaultAdminPassword = "admin123456"
 
-	// SessionCookieName is the HttpOnly session cookie set on /api/admin/login.
-	SessionCookieName = "vitoolbox_admin_session"
+	// SessionCookieName is the HttpOnly session cookie set upon admin login.
+	SessionCookieName       = "droprelay_admin_session"
+	LegacySessionCookieName = "vitoolbox_admin_session"
 
 	// SessionTTL is the lifetime of an admin login session token.
 	SessionTTL = 24 * time.Hour
@@ -28,13 +30,22 @@ const (
 	// MinPasswordLength is the minimum length required when updating admin password.
 	MinPasswordLength = 6
 
+	// MinAdminPathLength and MaxAdminPathLength bound the secret admin entry path segment length (excluding leading '/').
+	MinAdminPathLength = 8
+	MaxAdminPathLength = 64
+
 	passwordHashRounds = 10000
 )
 
 var (
-	ErrPasswordTooShort = errors.New("新管理员密码长度不能少于 6 位")
-	ErrPasswordTooLong  = errors.New("管理员密码长度不能超过 128 位")
-	ErrWrongPassword    = errors.New("当前管理员密码错误")
+	ErrPasswordTooShort  = errors.New("新管理员密码长度不能少于 6 位")
+	ErrPasswordTooLong   = errors.New("管理员密码长度不能超过 128 位")
+	ErrWrongPassword     = errors.New("当前管理员密码错误")
+	ErrWeakAdminPath     = errors.New("为防止扫描器探测，禁止使用 /admin、/login、/panel 等常见弱路径，请使用至少 8 位随机或自定义组合（如 /panel-x8k2m9p4）")
+	ErrReservedAdminPath = errors.New("该路径与系统保留路由冲突，请更换其他后台入口路径")
+	ErrAdminPathTooShort = errors.New("安全入口路径长度不能少于 8 位字符（不含前导 /）")
+	ErrAdminPathTooLong  = errors.New("安全入口路径长度不能超过 64 位字符")
+	ErrAdminPathCharset  = errors.New("安全入口路径仅允许包含字母、数字、连字符 (-) 与下划线 (_)，且不能包含多级子路径")
 )
 
 // RandomHex generates byteLen cryptographically random bytes and returns hex string.
@@ -44,6 +55,133 @@ func RandomHex(byteLen int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+func randomFromAlphabet(length int, alphabet string) (string, error) {
+	if length <= 0 || len(alphabet) == 0 {
+		return "", errors.New("invalid random string parameters")
+	}
+	maxValid := byte(256 - (256 % len(alphabet)))
+	out := make([]byte, 0, length)
+	buf := make([]byte, length*2)
+	for len(out) < length {
+		if _, err := rand.Read(buf); err != nil {
+			return "", err
+		}
+		for _, v := range buf {
+			if maxValid != 0 && v >= maxValid {
+				continue
+			}
+			out = append(out, alphabet[int(v)%len(alphabet)])
+			if len(out) == length {
+				break
+			}
+		}
+	}
+	return string(out), nil
+}
+
+// GenerateRandomPassword generates a cryptographically random, unambiguous alphanumeric strong password.
+func GenerateRandomPassword(length int) (string, error) {
+	if length < 12 {
+		length = 16
+	}
+	const (
+		upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+		lower = "abcdefghijkmnopqrstuvwxyz"
+		digit = "23456789"
+		all   = upper + lower + digit
+	)
+	raw, err := randomFromAlphabet(length, all)
+	if err != nil {
+		return "", err
+	}
+	// Guarantee at least one uppercase, one lowercase, and one digit at distinct positions.
+	uCh, err := randomFromAlphabet(1, upper)
+	if err != nil {
+		return "", err
+	}
+	lCh, err := randomFromAlphabet(1, lower)
+	if err != nil {
+		return "", err
+	}
+	dCh, err := randomFromAlphabet(1, digit)
+	if err != nil {
+		return "", err
+	}
+	b := []byte(raw)
+	b[0] = uCh[0]
+	b[length/2] = lCh[0]
+	b[length-1] = dCh[0]
+	return string(b), nil
+}
+
+// GenerateRandomAdminPath generates a high-entropy secret admin entrance path such as "/panel-k8m4x7p2q9w5".
+func GenerateRandomAdminPath() (string, error) {
+	const slugAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+	suffix, err := randomFromAlphabet(12, slugAlphabet)
+	if err != nil {
+		return "", err
+	}
+	return "/panel-" + suffix, nil
+}
+
+var (
+	weakAdminPathNames = map[string]struct{}{
+		"admin": {}, "administrator": {}, "wp-admin": {}, "wp_admin": {},
+		"login": {}, "signin": {}, "sign-in": {}, "auth": {},
+		"manage": {}, "manager": {}, "management": {},
+		"dashboard": {}, "console": {}, "panel": {}, "cpanel": {},
+		"backend": {}, "system": {}, "root": {}, "ops": {}, "phpmyadmin": {},
+	}
+	reservedAdminPathNames = map[string]struct{}{
+		"api": {}, "pan": {}, "img": {}, "txt": {}, "p2p": {}, "qq": {},
+		"mcp": {}, "mcp-hub": {}, "css": {}, "js": {}, "static": {}, "assets": {},
+		"favicon.svg": {}, "favicon": {}, "health": {}, "healthz": {}, "metrics": {},
+	}
+)
+
+// NormalizeAndValidateAdminPath normalizes and validates a secret admin console URL path.
+// Well-known targets such as /admin, /login, /panel, or reserved public routes are strictly rejected.
+func NormalizeAndValidateAdminPath(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" || s == "/" {
+		return "", ErrAdminPathTooShort
+	}
+	if !strings.HasPrefix(s, "/") {
+		s = "/" + s
+	}
+	s = strings.TrimRight(s, "/")
+	if s == "" {
+		return "", ErrAdminPathTooShort
+	}
+
+	seg := strings.TrimPrefix(s, "/")
+	if strings.Contains(seg, "/") {
+		return "", ErrAdminPathCharset
+	}
+	for i := 0; i < len(seg); i++ {
+		ch := seg[i]
+		isAlnum := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+		if !isAlnum && ch != '-' && ch != '_' {
+			return "", ErrAdminPathCharset
+		}
+	}
+
+	low := strings.ToLower(seg)
+	if _, weak := weakAdminPathNames[low]; weak {
+		return "", ErrWeakAdminPath
+	}
+	if _, reserved := reservedAdminPathNames[low]; reserved {
+		return "", ErrReservedAdminPath
+	}
+	if len(seg) < MinAdminPathLength {
+		return "", ErrAdminPathTooShort
+	}
+	if len(seg) > MaxAdminPathLength {
+		return "", ErrAdminPathTooLong
+	}
+	return "/" + seg, nil
 }
 
 // HashPassword derives an iterated HMAC-SHA256 password digest using only Go stdlib.
@@ -133,9 +271,13 @@ func ExtractBearerToken(r *http.Request) string {
 
 // ExtractCookieToken returns the token stored in the admin session cookie if present.
 func ExtractCookieToken(r *http.Request) string {
-	c, err := r.Cookie(SessionCookieName)
-	if err != nil {
-		return ""
+	if c, err := r.Cookie(SessionCookieName); err == nil {
+		if v := strings.TrimSpace(c.Value); v != "" {
+			return v
+		}
 	}
-	return strings.TrimSpace(c.Value)
+	if c, err := r.Cookie(LegacySessionCookieName); err == nil {
+		return strings.TrimSpace(c.Value)
+	}
+	return ""
 }

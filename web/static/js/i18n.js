@@ -1607,6 +1607,33 @@
         fr: `En attente d’acceptation... (${m[1]} en attente)`,
         de: `Warte auf Bestätigung... (${m[1]} ausstehend)`
       })
+    },
+    {
+      re: /^登录失败次数过多，当前 IP 已临时封禁，请\s*(.+?)后再试$/,
+      fn: (m, l) => {
+        const wait = translateCore(m[1].trim(), l);
+        return pick(l, {
+          en: `Too many failed login attempts; your IP is temporarily locked. Retry in ${wait}.`,
+          ja: `ログイン失敗回数が上限に達したため、現在のIPは一時ロックされました。${wait}後に再試行してください。`,
+          ko: `로그인 실패 횟수 초과로 현재 IP가 일시 차단되었습니다. ${wait} 후 다시 시도하세요.`,
+          'zh-TW': `登入失敗次數過多，目前 IP 已臨時封鎖，請 ${wait}後再試`,
+          es: `Demasiados intentos fallidos; IP bloqueada temporalmente. Reintenta en ${wait}.`,
+          fr: `Trop d’échecs de connexion ; IP temporairement bloquée. Réessayez dans ${wait}.`,
+          de: `Zu viele Fehlversuche; Ihre IP ist vorübergehend gesperrt. Bitte in ${wait} erneut versuchen.`
+        });
+      }
+    },
+    {
+      re: /^✓\s*后台安全入口路径已更新并立即生效：(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `✓ Secret admin entrance path updated and active immediately: ${m[1]}`,
+        ja: `✓ 秘密エントリパスを更新し、即時反映しました：${m[1]}`,
+        ko: `✓ 보안 진입 경로가 업데이트되어 즉시 적용되었습니다: ${m[1]}`,
+        'zh-TW': `✓ 後台安全入口路徑已更新並立即生效：${m[1]}`,
+        es: `✓ Ruta secreta actualizada y activa al instante: ${m[1]}`,
+        fr: `✓ Chemin d’accès secret mis à jour et actif immédiatement : ${m[1]}`,
+        de: `✓ Geheimer Zugangspfad aktualisiert und sofort aktiv: ${m[1]}`
+      })
     }
   ];
 

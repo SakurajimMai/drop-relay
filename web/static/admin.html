@@ -74,7 +74,7 @@
   <div id="adminWorkspace" style="display: none;">
     <!-- 移动端顶部栏 -->
     <header class="mobile-topbar">
-      <a href="/admin" class="site-brand" id="mobileAdminBrand">
+      <a href="#" class="site-brand" id="mobileAdminBrand">
         <div class="brand-icon-box" id="mobileAdminBrandIcon"></div>
         <span class="domain-primary">DropRelay<span class="domain-tld">.admin</span></span>
       </a>
@@ -92,7 +92,7 @@
     <!-- 左侧管理导航栏 -->
     <aside class="sidebar admin-sidebar" id="adminSidebar">
       <div class="sidebar-header">
-        <a href="/admin" class="site-brand" id="desktopAdminBrand">
+        <a href="#" class="site-brand" id="desktopAdminBrand">
           <div class="brand-icon-box" id="desktopAdminBrandIcon"></div>
           <div>
             <span class="domain-primary">DropRelay<span class="domain-tld">.admin</span></span>
@@ -885,6 +885,57 @@
                 <button type="submit" class="btn-primary-wide admin-save-policy-btn" id="btnSavePolicy">
                   <span data-admin-icon="save" data-size="17"></span>
                   <span>保存并热应用全局配额策略</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 后台安全入口路径（防扫描隐身）卡片 -->
+          <div class="admin-panel" id="entryPathSecurityCard">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="shield" data-size="18"></span>
+                  <span>后台安全入口路径（防扫描隐身）</span>
+                </h2>
+                <p class="admin-panel-desc">固定 /admin 与 /api/admin/* 已被彻底禁用并伪装返回 404；你可随时更换下方专属随机路径，旧路径将立即失效。</p>
+              </div>
+              <button type="button" class="chip-btn" id="btnGenRandomEntryPath">
+                <span data-admin-icon="refresh" data-size="14"></span>
+                <span>随机生成路径</span>
+              </button>
+            </div>
+
+            <div class="mcp-ep-url-row" style="margin-bottom: 1rem;">
+              <code class="mcp-ep-code" id="currentAdminEntryUrl">-</code>
+              <button type="button" class="chip-btn" id="btnCopyAdminEntryUrl">
+                <span data-admin-icon="copy" data-size="13"></span>
+                <span>复制入口链接</span>
+              </button>
+            </div>
+
+            <div id="entryPathEnvPinNotice" class="admin-inline-banner" style="display: none; margin-bottom: 0.9rem;">
+              提示：当前进程启动时指定了 ADMIN_PATH 环境变量或 -admin-path 参数；在线修改将立即对当前实例生效，但重启后仍以启动参数为准。
+            </div>
+
+            <form id="adminEntryPathForm" autocomplete="off">
+              <div class="settings-grid admin-grid-2">
+                <div class="field-block">
+                  <label class="field-label" for="entryPathNewInput">新安全入口路径（8~64 位，禁止 /admin）</label>
+                  <input type="text" id="entryPathNewInput" class="vi-input mcp-mono-input" minlength="8" maxlength="65" placeholder="例如：/panel-k8m4x7p2q9w5" required autocomplete="off">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="entryPathPwdInput">当前管理员密码（验证身份）</label>
+                  <input type="password" id="entryPathPwdInput" class="vi-input" placeholder="输入当前密码确认修改" required autocomplete="current-password">
+                </div>
+              </div>
+
+              <div id="entryPathFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;"></div>
+
+              <div class="admin-form-footer">
+                <button type="submit" class="btn-outline" id="btnUpdateEntryPath">
+                  <span data-admin-icon="shield" data-size="16"></span>
+                  <span>保存并热切换后台入口</span>
                 </button>
               </div>
             </form>

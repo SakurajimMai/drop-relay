@@ -119,3 +119,85 @@ func TestPolicyValidation(t *testing.T) {
 		t.Fatalf("expected error when DefaultTTLSeconds > MaxTTLSeconds")
 	}
 }
+
+func TestAdminPathValidationAndRandomGenerators(t *testing.T) {
+	for _, bad := range []string{
+		"", "/", "/admin", "admin", "/ADMIN/", "/administrator", "/wp-admin",
+		"/login", "/panel", "/console", "/dashboard", "/manage",
+		"/api", "/pan", "/img", "/txt", "/p2p", "/mcp", "/mcp-hub", "/js", "/css",
+		"/short7", "/nested/secret-path", "/bad$char123",
+	} {
+		if got, err := NormalizeAndValidateAdminPath(bad); err == nil {
+			t.Fatalf("expected NormalizeAndValidateAdminPath(%q) to fail, got %q", bad, got)
+		}
+	}
+
+	norm, err := NormalizeAndValidateAdminPath("my-stealth-entry_99/")
+	if err != nil || norm != "/my-stealth-entry_99" {
+		t.Fatalf("unexpected normalized path: norm=%q err=%v", norm, err)
+	}
+
+	genPath, err := GenerateRandomAdminPath()
+	if err != nil {
+		t.Fatalf("GenerateRandomAdminPath: %v", err)
+	}
+	if validPath, err := NormalizeAndValidateAdminPath(genPath); err != nil || validPath != genPath {
+		t.Fatalf("generated path %q failed validation: %v", genPath, err)
+	}
+
+	pwd1, err := GenerateRandomPassword(16)
+	if err != nil {
+		t.Fatalf("GenerateRandomPassword: %v", err)
+	}
+	pwd2, err := GenerateRandomPassword(16)
+	if err != nil {
+		t.Fatalf("GenerateRandomPassword #2: %v", err)
+	}
+	if len(pwd1) != 16 || pwd1 == pwd2 || pwd1 == DefaultAdminPassword {
+		t.Fatalf("unexpected generated passwords: %q vs %q", pwd1, pwd2)
+	}
+}
+
+func TestLoginRateLimiter_ExponentialLockout(t *testing.T) {
+	rl := NewLoginRateLimiter(3, 5*time.Minute)
+	now := time.Unix(1700000000, 0)
+	rl.SetNowFunc(func() time.Time { return now })
+
+	ip := "198.51.100.77"
+	// Strike 1: 3 failures -> 5m lockout
+	for i := 0; i < 3; i++ {
+		rl.RecordFailure(ip)
+	}
+	if rl.Allow(ip) {
+		t.Fatalf("expected locked after strike 1")
+	}
+	if rem := rl.RetryAfter(ip); rem != 5*time.Minute {
+		t.Fatalf("strike 1 RetryAfter = %v, want 5m", rem)
+	}
+
+	// Wait 5m+1s -> unlocked; fail 3 more times -> Strike 2: 15m (3x) lockout!
+	now = now.Add(5*time.Minute + time.Second)
+	if !rl.Allow(ip) {
+		t.Fatalf("expected unblocked after strike 1 expired")
+	}
+	for i := 0; i < 3; i++ {
+		rl.RecordFailure(ip)
+	}
+	if rl.Allow(ip) {
+		t.Fatalf("expected locked after strike 2")
+	}
+	if rem := rl.RetryAfter(ip); rem != 15*time.Minute {
+		t.Fatalf("strike 2 RetryAfter = %v, want 15m", rem)
+	}
+
+	// Hammering DURING active lockout escalates immediately to Strike 3 (12x = 60m)!
+	rl.RecordFailure(ip)
+	if rem := rl.RetryAfter(ip); rem != 60*time.Minute {
+		t.Fatalf("strike 3 RetryAfter = %v, want 60m", rem)
+	}
+
+	rl.Reset(ip)
+	if !rl.Allow(ip) || rl.RetryAfter(ip) != 0 {
+		t.Fatalf("expected clean state after Reset")
+	}
+}

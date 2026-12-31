@@ -1048,7 +1048,187 @@
     '腾讯云 COS 存储必须填写 Region（如 ap-guangzhou）或自定义 Endpoint': ['Tencent Cloud COS requires a Region (e.g. ap-guangzhou) or custom Endpoint', 'Tencent Cloud COSにはRegionまたはカスタムEndpointが必須です', 'Tencent Cloud COS는 Region 또는 사용자 지정 Endpoint가 필요합니다', '騰訊雲 COS 儲存必須填寫 Region（如 ap-guangzhou）或自訂 Endpoint', 'Tencent Cloud COS requiere Region o Endpoint', 'Tencent Cloud COS requiert une Region ou un Endpoint', 'Tencent Cloud COS erfordert Region oder eigenen Endpoint'],
     'SFTP 服务器主机地址不能为空': ['SFTP server host cannot be empty', 'SFTPホストアドレスを入力してください', 'SFTP 서버 호스트 주소를 입력하세요', 'SFTP 伺服器主機位址不能為空', 'El host SFTP es obligatorio', 'L’hôte SFTP est requis', 'SFTP-Host darf nicht leer sein'],
     'SFTP 登录用户名不能为空': ['SFTP username cannot be empty', 'SFTPユーザー名を入力してください', 'SFTP 사용자 이름을 입력하세요', 'SFTP 登入使用者名稱不能為空', 'El usuario SFTP es obligatorio', 'L’utilisateur SFTP est requis', 'SFTP-Benutzername darf nicht leer sein'],
-    'SFTP 认证凭据不能为空，请填写密码或有效的 SSH PEM 私钥': ['SFTP credentials required: provide a password or a valid SSH PEM private key', 'SFTP認証情報（パスワードまたはSSH PEM秘密鍵）を入力してください', 'SFTP 인증 자격 증명(비밀번호 또는 SSH PEM 개인 키)을 입력하세요', 'SFTP 認證憑證不能為空，請填寫密碼或有效的 SSH PEM 私鑰', 'Credenciales SFTP requeridas (contraseña o clave PEM)', 'Identifiants SFTP requis (mot de passe ou clé privée PEM)', 'SFTP-Zugangsdaten erforderlich (Passwort oder SSH-PEM-Schlüssel)']
+    'SFTP 认证凭据不能为空，请填写密码或有效的 SSH PEM 私钥': ['SFTP credentials required: provide a password or a valid SSH PEM private key', 'SFTP認証情報（パスワードまたはSSH PEM秘密鍵）を入力してください', 'SFTP 인증 자격 증명(비밀번호 또는 SSH PEM 개인 키)을 입력하세요', 'SFTP 認證憑證不能為空，請填寫密碼或有效的 SSH PEM 私鑰', 'Credenciales SFTP requeridas (contraseña o clave PEM)', 'Identifiants SFTP requis (mot de passe ou clé privée PEM)', 'SFTP-Zugangsdaten erforderlich (Passwort oder SSH-PEM-Schlüssel)'],
+    '后台安全入口路径（防扫描隐身）': [
+      'Stealth Admin Entrance Path (Anti-Scan)',
+      '管理コンソール秘密エントリパス（スキャン対策）',
+      '관리 콘솔 보안 진입 경로 (스캔 방지 스텔스)',
+      '後台安全入口路徑（防掃描隱身）',
+      'Ruta Secreta de Acceso Admin (Antiescaneo)',
+      'Chemin d’Accès Furtif Admin (Anti-scan)',
+      'Geheimer Admin-Zugangspfad (Scan-Schutz)'
+    ],
+    '固定 /admin 与 /api/admin/* 已被彻底禁用并伪装返回 404；你可随时更换下方专属随机路径，旧路径将立即失效。': [
+      'Fixed /admin and /api/admin/* routes are permanently disabled and camouflaged as HTTP 404. Rotate your secret entrance path anytime below; the old path is invalidated immediately.',
+      '固定の /admin と /api/admin/* は完全に無効化され 404 を返します。下の専用パスをいつでも変更でき、旧パスは即座に無効化されます。',
+      '고정된 /admin 및 /api/admin/* 경로는 완전히 비활성화되어 404를 반환합니다. 아래 전용 경로를 언제든 변경할 수 있으며 이전 경로는 즉시 무효화됩니다.',
+      '固定 /admin 與 /api/admin/* 已被徹底停用並偽裝回傳 404；你可隨時更換下方專屬隨機路徑，舊路徑將立即失效。',
+      'Las rutas fijas /admin y /api/admin/* están deshabilitadas y devuelven 404. Puedes cambiar tu ruta secreta abajo en cualquier momento; la ruta anterior caduca al instante.',
+      'Les routes fixes /admin et /api/admin/* sont désactivées et renvoient 404. Modifiez votre chemin secret ci-dessous à tout moment ; l’ancien chemin expire aussitôt.',
+      'Feste Pfade /admin und /api/admin/* sind deaktiviert und liefern 404. Sie können Ihren geheimen Pfad unten jederzeit ändern; der alte Pfad wird sofort ungültig.'
+    ],
+    '随机生成路径': [
+      'Generate Random Path',
+      'ランダムパス生成',
+      '랜덤 경로 생성',
+      '隨機產生路徑',
+      'Generar ruta aleatoria',
+      'Générer un chemin aléatoire',
+      'Zufallspfad generieren'
+    ],
+    '复制入口链接': [
+      'Copy Entrance URL',
+      '入口URLをコピー',
+      '진입 링크 복사',
+      '複製入口連結',
+      'Copiar enlace de acceso',
+      'Copier l’URL d’accès',
+      'Zugangs-URL kopieren'
+    ],
+    '提示：当前进程启动时指定了 ADMIN_PATH 环境变量或 -admin-path 参数；在线修改将立即对当前实例生效，但重启后仍以启动参数为准。': [
+      'Note: ADMIN_PATH or -admin-path was set at startup. Online updates take effect immediately on this running instance, but startup flags/env vars take precedence on restart.',
+      'ヒント：起動時に ADMIN_PATH または -admin-path が指定されています。オンライン変更は現在のプロセスに即時反映されますが、再起動時は起動引数が優先されます。',
+      '참고: 시작 시 ADMIN_PATH 또는 -admin-path가 지정되었습니다. 온라인 변경은 현재 인스턴스에 즉시 적용되지만 재시작 시 시작 매개변수가 우선합니다.',
+      '提示：目前行程啟動時指定了 ADMIN_PATH 環境變數或 -admin-path 參數；線上修改將立即對目前實例生效，但重啟後仍以啟動參數為準。',
+      'Nota: ADMIN_PATH o -admin-path se definió al iniciar. El cambio en línea aplica al instante, pero al reiniciar prevalece el parámetro de arranque.',
+      'Note : ADMIN_PATH ou -admin-path a été défini au démarrage. La modification s’applique immédiatement, mais la variable de démarrage prévaudra au redémarrage.',
+      'Hinweis: ADMIN_PATH oder -admin-path wurde beim Start gesetzt. Änderungen gelten sofort, beim Neustart hat jedoch der Startparameter Vorrang.'
+    ],
+    '新安全入口路径（8~64 位，禁止 /admin）': [
+      'New Secret Entrance Path (8–64 chars, /admin forbidden)',
+      '新しい秘密エントリパス（8〜64文字、/admin 禁止）',
+      '새 보안 진입 경로 (8~64자, /admin 금지)',
+      '新安全入口路徑（8~64 位，禁止 /admin）',
+      'Nueva ruta secreta (8–64 caracteres, /admin prohibido)',
+      'Nouveau chemin secret (8–64 caract., /admin interdit)',
+      'Neuer geheimer Zugangspfad (8–64 Zeichen, /admin verboten)'
+    ],
+    '例如：/panel-k8m4x7p2q9w5': [
+      'e.g. /panel-k8m4x7p2q9w5',
+      '例：/panel-k8m4x7p2q9w5',
+      '예: /panel-k8m4x7p2q9w5',
+      '例如：/panel-k8m4x7p2q9w5',
+      'Ej.: /panel-k8m4x7p2q9w5',
+      'Ex. : /panel-k8m4x7p2q9w5',
+      'z. B. /panel-k8m4x7p2q9w5'
+    ],
+    '当前管理员密码（验证身份）': [
+      'Current Admin Password (Verify Identity)',
+      '現在の管理者パスワード（本人確認）',
+      '현재 관리자 비밀번호 (본인 확인)',
+      '目前管理員密碼（驗證身分）',
+      'Contraseña actual de administrador (verificación)',
+      'Mot de passe admin actuel (vérification)',
+      'Aktuelles Admin-Passwort (Bestätigung)'
+    ],
+    '输入当前密码确认修改': [
+      'Enter current password to confirm',
+      '現在のパスワードを入力して確定',
+      '변경을 확인하려면 현재 비밀번호 입력',
+      '輸入目前密碼確認修改',
+      'Introduce la contraseña actual para confirmar',
+      'Saisir le mot de passe actuel pour confirmer',
+      'Aktuelles Passwort zur Bestätigung eingeben'
+    ],
+    '保存并热切换后台入口': [
+      'Save & Hot-Switch Entrance Path',
+      '保存してエントリパスを即時切替',
+      '저장 및 진입 경로 즉시 전환',
+      '儲存並熱切換後台入口',
+      'Guardar y cambiar ruta en caliente',
+      'Enregistrer et basculer le chemin à chaud',
+      'Speichern & Zugangspfad sofort wechseln'
+    ],
+    '请输入新的安全入口路径': [
+      'Please enter a new secret entrance path',
+      '新しい秘密エントリパスを入力してください',
+      '새 보안 진입 경로를 입력하세요',
+      '請輸入新的安全入口路徑',
+      'Introduce una nueva ruta secreta',
+      'Veuillez saisir un nouveau chemin secret',
+      'Bitte neuen geheimen Zugangspfad eingeben'
+    ],
+    '后台安全入口路径已更新并立即生效': [
+      'Secret admin entrance path updated and active immediately',
+      '秘密エントリパスを更新し、即時反映しました',
+      '보안 진입 경로가 업데이트되어 즉시 적용되었습니다',
+      '後台安全入口路徑已更新並立即生效',
+      'Ruta secreta actualizada y activa al instante',
+      'Chemin d’accès secret mis à jour et actif immédiatement',
+      'Geheimer Zugangspfad aktualisiert und sofort aktiv'
+    ],
+    '后台安全入口链接已复制到剪贴板': [
+      'Secret admin entrance URL copied to clipboard',
+      '管理コンソールの秘密URLをコピーしました',
+      '보안 진입 링크가 클립보드에 복사되었습니다',
+      '後台安全入口連結已複製到剪貼簿',
+      'URL de acceso secreto copiada al portapapeles',
+      'URL d’accès secret copiée dans le presse-papiers',
+      'Geheime Zugangs-URL in die Zwischenablage kopiert'
+    ],
+    '安全入口路径修改失败': [
+      'Failed to update secret entrance path',
+      'エントリパスの変更に失敗しました',
+      '보안 진입 경로 변경 실패',
+      '安全入口路徑修改失敗',
+      'Error al actualizar la ruta secreta',
+      'Échec de la mise à jour du chemin secret',
+      'Geheimer Zugangspfad konnte nicht geändert werden'
+    ],
+    '网络请求异常，安全入口修改失败': [
+      'Network error updating secret entrance path',
+      '通信エラーによりエントリパスを変更できませんでした',
+      '네트워크 오류로 보안 진입 경로 변경 실패',
+      '網路請求異常，安全入口修改失敗',
+      'Error de red al cambiar la ruta secreta',
+      'Erreur réseau lors du changement de chemin',
+      'Netzwerkfehler beim Ändern des Zugangspfads'
+    ],
+    '为防止扫描器探测，禁止使用 /admin、/login、/panel 等常见弱路径，请使用至少 8 位随机或自定义组合（如 /panel-x8k2m9p4）': [
+      'Common weak paths (/admin, /login, /panel, etc.) are forbidden to prevent scanning; use at least 8 random/custom characters (e.g. /panel-x8k2m9p4)',
+      'スキャン防止のため /admin、/login、/panel 等の一般的なパスは禁止されています。8文字以上のランダムなパスを指定してください（例：/panel-x8k2m9p4）',
+      '스캐너 탐지 방지를 위해 /admin, /login, /panel 등 흔한 경로는 금지됩니다. 8자 이상의 랜덤/사용자 지정 경로를 사용하세요 (예: /panel-x8k2m9p4)',
+      '為防止掃描器探測，禁止使用 /admin、/login、/panel 等常見弱路徑，請使用至少 8 位隨機或自訂組合（如 /panel-x8k2m9p4）',
+      'Se prohíben rutas débiles comunes (/admin, /login, /panel); usa al menos 8 caracteres aleatorios (ej. /panel-x8k2m9p4)',
+      'Les chemins courants (/admin, /login, /panel) sont interdits ; utilisez au moins 8 caractères aléatoires (ex. /panel-x8k2m9p4)',
+      'Häufige Pfade (/admin, /login, /panel) sind zum Scan-Schutz verboten; mindestens 8 Zeichen verwenden (z. B. /panel-x8k2m9p4)'
+    ],
+    '该路径与系统保留路由冲突，请更换其他后台入口路径': [
+      'This path conflicts with a reserved system route; please choose another entrance path',
+      'システム予約ルートと競合しています。別のエントリパスを指定してください',
+      '시스템 예약 라우트와 충돌합니다. 다른 진입 경로를 선택하세요',
+      '該路徑與系統保留路由衝突，請更換其他後台入口路徑',
+      'Esta ruta entra en conflicto con una ruta reservada del sistema',
+      'Ce chemin est en conflit avec une route réservée du système',
+      'Dieser Pfad kollidiert mit einer reservierten Systemroute'
+    ],
+    '安全入口路径长度不能少于 8 位字符（不含前导 /）': [
+      'Secret entrance path must be at least 8 characters (excluding leading /)',
+      '秘密エントリパスは先頭の / を除き8文字以上にしてください',
+      '보안 진입 경로는 앞의 /를 제외하고 8자 이상이어야 합니다',
+      '安全入口路徑長度不能少於 8 位字元（不含前導 /）',
+      'La ruta secreta debe tener al menos 8 caracteres (sin contar /)',
+      'Le chemin secret doit comporter au moins 8 caractères (hors / initial)',
+      'Der geheime Pfad muss mindestens 8 Zeichen lang sein (ohne /)'
+    ],
+    '安全入口路径长度不能超过 64 位字符': [
+      'Secret entrance path cannot exceed 64 characters',
+      '秘密エントリパスは64文字以内にしてください',
+      '보안 진입 경로는 64자를 초과할 수 없습니다',
+      '安全入口路徑長度不能超過 64 位字元',
+      'La ruta secreta no puede superar 64 caracteres',
+      'Le chemin secret ne peut dépasser 64 caractères',
+      'Der geheime Pfad darf maximal 64 Zeichen lang sein'
+    ],
+    '安全入口路径仅允许包含字母、数字、连字符 (-) 与下划线 (_)，且不能包含多级子路径': [
+      'Secret entrance path may only contain letters, digits, hyphens (-), and underscores (_), without nested slashes',
+      '秘密エントリパスには英数字・ハイフン(-)・アンダースコア(_)のみ使用でき、階層スラッシュは含められません',
+      '보안 진입 경로는 영문, 숫자, 하이픈(-), 밑줄(_)만 허용하며 하위 슬래시를 포함할 수 없습니다',
+      '安全入口路徑僅允許包含字母、數字、連字號 (-) 與底線 (_)，且不能包含多級子路徑',
+      'La ruta secreta solo admite letras, números, guiones (-) y guiones bajos (_), sin subrutas',
+      'Le chemin secret n’accepte que lettres, chiffres, tirets (-) et underscores (_), sans sous-chemins',
+      'Nur Buchstaben, Ziffern, Bindestrich (-) und Unterstrich (_) ohne Unterpfade erlaubt'
+    ]
   };
 
   window.ViI18nDictAdmin = ADMIN_PHRASES;

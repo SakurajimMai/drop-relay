@@ -2715,7 +2715,16 @@
     '引擎': ['Engine', 'エンジン', '엔진', '引擎', 'Motor', 'Moteur', 'Engine'],
     '猎鹰': ['Falcon', 'ファルコン', '팔콘', '獵鷹', 'Halcón', 'Faucon', 'Falcon'],
     '方舟': ['Ark', 'アーク', '아크', '方舟', 'Arca', 'Arche', 'Arche'],
-    '重新填写': ['Reset Form', 'やり直す', '다시 입력', '重新填寫', 'Restablecer', 'Réinitialiser', 'Zurücksetzen']
+    '重新填写': ['Reset Form', 'やり直す', '다시 입력', '重新填寫', 'Restablecer', 'Réinitialiser', 'Zurücksetzen'],
+    'MCP 服务已关闭（需管理员在后台控制台开启）': [
+      'MCP Disabled (Enable in Admin Console)',
+      'MCP 無効（管理コンソールで有効化できます）',
+      'MCP 비활성화됨 (관리 콘솔에서 활성화 필요)',
+      'MCP 服務已關閉（需管理員在後台主控台開啟）',
+      'MCP desactivado (activar en la consola de administración)',
+      'MCP désactivé (à activer dans la console d’administration)',
+      'MCP deaktiviert (in der Admin-Konsole aktivierbar)'
+    ]
   };
 
   window.ViI18nDictUI = UI_PHRASES;

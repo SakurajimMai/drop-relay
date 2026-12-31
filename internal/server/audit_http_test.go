@@ -46,9 +46,10 @@ func doAdminJSON(t *testing.T, ts *httptest.Server, token, method, path string, 
 	return res.StatusCode, raw
 }
 
-func loginAdminToken(t *testing.T, ts *httptest.Server, password string) string {
+func loginAdminToken(t *testing.T, ts *httptest.Server, st *store.Store, password string) string {
 	t.Helper()
-	status, raw := doAdminJSON(t, ts, "", http.MethodPost, "/api/admin/login", map[string]string{"password": password})
+	adminPath := st.Admin().AdminPath()
+	status, raw := doAdminJSON(t, ts, "", http.MethodPost, adminPath+"/api/login", map[string]string{"password": password})
 	if status != http.StatusOK {
 		t.Fatalf("login expected 200, got %d: %s", status, string(raw))
 	}
@@ -70,9 +71,10 @@ type auditListResponse struct {
 	PageSize int          `json:"page_size"`
 }
 
-func fetchAuditList(t *testing.T, ts *httptest.Server, token, query string) auditListResponse {
+func fetchAuditList(t *testing.T, ts *httptest.Server, st *store.Store, token, query string) auditListResponse {
 	t.Helper()
-	status, raw := doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/audit-logs?"+query, nil)
+	adminPath := st.Admin().AdminPath()
+	status, raw := doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/audit-logs?"+query, nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET audit-logs?%s expected 200, got %d: %s", query, status, string(raw))
 	}
@@ -87,19 +89,25 @@ func fetchAuditList(t *testing.T, ts *httptest.Server, token, query string) audi
 }
 
 func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
-	ts, _ := newTestHTTPServer(t)
+	ts, st := newTestHTTPServer(t)
+	adminPath := st.Admin().AdminPath()
+	initPwd := st.Admin().GeneratedInitialPassword()
 
-	// Unauthenticated access to all /api/admin/db* and /api/admin/audit-logs* endpoints must return 401.
+	// Unauthenticated access to all <adminPath>/api/db* and <adminPath>/api/audit-logs* endpoints must return 401,
+	// while legacy /api/admin/* endpoints must return 404.
+	if status, _ := doAdminJSON(t, ts, "", http.MethodGet, "/api/admin/audit-logs", nil); status != http.StatusNotFound {
+		t.Fatalf("legacy /api/admin/audit-logs expected 404, got %d", status)
+	}
 	for _, tc := range []struct {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/admin/db"},
-		{http.MethodPost, "/api/admin/db/test"},
-		{http.MethodPut, "/api/admin/db"},
-		{http.MethodGet, "/api/admin/audit-logs"},
-		{http.MethodGet, "/api/admin/audit-logs/export?format=csv"},
-		{http.MethodDelete, "/api/admin/audit-logs?mode=clear"},
+		{http.MethodGet, adminPath + "/api/db"},
+		{http.MethodPost, adminPath + "/api/db/test"},
+		{http.MethodPut, adminPath + "/api/db"},
+		{http.MethodGet, adminPath + "/api/audit-logs"},
+		{http.MethodGet, adminPath + "/api/audit-logs/export?format=csv"},
+		{http.MethodDelete, adminPath + "/api/audit-logs?mode=clear"},
 	} {
 		if status, _ := doAdminJSON(t, ts, "", tc.method, tc.path, nil); status != http.StatusUnauthorized {
 			t.Fatalf("unauthenticated %s %s expected 401, got %d", tc.method, tc.path, status)
@@ -107,12 +115,12 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 	}
 
 	// Failed login then successful login must both be audited.
-	if status, _ := doAdminJSON(t, ts, "", http.MethodPost, "/api/admin/login", map[string]string{"password": "wrong-password-xyz"}); status != http.StatusUnauthorized {
+	if status, _ := doAdminJSON(t, ts, "", http.MethodPost, adminPath+"/api/login", map[string]string{"password": "wrong-password-xyz"}); status != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for wrong login, got %d", status)
 	}
-	token := loginAdminToken(t, ts, "admin123456")
+	token := loginAdminToken(t, ts, st, initPwd)
 
-	resp := fetchAuditList(t, ts, token, "category=security&action=admin.login&page=1&page_size=20")
+	resp := fetchAuditList(t, ts, st, token, "category=security&action=admin.login&page=1&page_size=20")
 	if resp.Total < 2 {
 		t.Fatalf("expected at least 2 login audit logs, got %+v", resp)
 	}
@@ -124,7 +132,7 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 		if it.Status == "success" {
 			sawSuccess = true
 		}
-		if strings.Contains(it.Detail, "admin123456") || strings.Contains(it.Detail, "wrong-password-xyz") {
+		if strings.Contains(it.Detail, initPwd) || strings.Contains(it.Detail, "wrong-password-xyz") {
 			t.Fatalf("login audit detail leaked password: %q", it.Detail)
 		}
 	}
@@ -158,7 +166,7 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 		t.Fatalf("expected 200 for valid extract, got %d: %s", status, string(raw))
 	}
 
-	resp = fetchAuditList(t, ts, token, "category=relay&q="+code+"&page=1&page_size=50")
+	resp = fetchAuditList(t, ts, st, token, "category=relay&q="+code+"&page=1&page_size=50")
 	actions := make(map[string]string)
 	for _, it := range resp.Items {
 		actions[it.Action] = it.Status
@@ -183,7 +191,7 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 	if status, raw := doAdminJSON(t, ts, "", http.MethodDelete, "/api/relay/"+code2, nil); status != http.StatusOK {
 		t.Fatalf("destroy text expected 200, got %d: %s", status, string(raw))
 	}
-	resp = fetchAuditList(t, ts, token, "category=relay&action=relay.destroy&q="+code2)
+	resp = fetchAuditList(t, ts, st, token, "category=relay&action=relay.destroy&q="+code2)
 	if resp.Total < 1 {
 		t.Fatalf("expected relay.destroy audit log for %s", code2)
 	}
@@ -224,34 +232,34 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 	if dlRes.StatusCode != http.StatusOK {
 		t.Fatalf("download expected 200, got %d", dlRes.StatusCode)
 	}
-	resp = fetchAuditList(t, ts, token, "category=relay&action=relay.download&q="+upResp.Item.Code)
+	resp = fetchAuditList(t, ts, st, token, "category=relay&action=relay.download&q="+upResp.Item.Code)
 	if resp.Total < 1 {
 		t.Fatalf("expected relay.download audit log for %s", upResp.Item.Code)
 	}
-	resp = fetchAuditList(t, ts, token, "category=relay&action=relay.create&q="+upResp.Item.Code)
+	resp = fetchAuditList(t, ts, st, token, "category=relay&action=relay.create&q="+upResp.Item.Code)
 	if resp.Total < 1 || !strings.Contains(resp.Items[0].Detail, "kind=pan") {
 		t.Fatalf("expected pan relay.create audit log, got %+v", resp)
 	}
 
-	// Rate limit: 10 failed attempts trigger 429 on the next attempt and log reason=rate_limited.
-	for i := 0; i < 10; i++ {
-		if status, _ := doAdminJSON(t, ts, "", http.MethodPost, "/api/admin/login", map[string]string{"password": "bad"}); status != http.StatusUnauthorized {
+	// Rate limit: 5 failed attempts trigger 429 on the next attempt and log reason=rate_limited.
+	for i := 0; i < 5; i++ {
+		if status, _ := doAdminJSON(t, ts, "", http.MethodPost, adminPath+"/api/login", map[string]string{"password": "bad"}); status != http.StatusUnauthorized {
 			t.Fatalf("failed login #%d expected 401, got %d", i, status)
 		}
 	}
-	if status, _ := doAdminJSON(t, ts, "", http.MethodPost, "/api/admin/login", map[string]string{"password": "bad"}); status != http.StatusTooManyRequests {
+	if status, _ := doAdminJSON(t, ts, "", http.MethodPost, adminPath+"/api/login", map[string]string{"password": "bad"}); status != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 rate limited login, got %d", status)
 	}
-	resp = fetchAuditList(t, ts, token, "category=security&action=admin.login&q=rate_limited")
+	resp = fetchAuditList(t, ts, st, token, "category=security&action=admin.login&q=rate_limited")
 	if resp.Total < 1 {
 		t.Fatalf("expected rate_limited audit log, got %+v", resp)
 	}
 
 	// Logout audit.
-	if status, _ := doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/logout", map[string]string{}); status != http.StatusOK {
+	if status, _ := doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/logout", map[string]string{}); status != http.StatusOK {
 		t.Fatalf("logout expected 200, got %d", status)
 	}
-	resp = fetchAuditList(t, ts, token, "category=security&action=admin.logout")
+	resp = fetchAuditList(t, ts, st, token, "category=security&action=admin.logout")
 	if resp.Total < 1 {
 		t.Fatalf("expected admin.logout audit log")
 	}
@@ -259,7 +267,9 @@ func TestAuditHTTP_LoginRateLimitAndRelayLifecycle(t *testing.T) {
 
 func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	ts, st := newTestHTTPServer(t)
-	token := loginAdminToken(t, ts, "admin123456")
+	adminPath := st.Admin().AdminPath()
+	initPwd := st.Admin().GeneratedInitialPassword()
+	token := loginAdminToken(t, ts, st, initPwd)
 
 	// Create a text item then force destroy it through admin API.
 	status, raw := doAdminJSON(t, ts, "", http.MethodPost, "/api/relay/text", map[string]any{"content": "admin-op-item", "ttl": 600})
@@ -273,29 +283,29 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	_ = json.Unmarshal(raw, &createResp)
 	code := createResp.Item.Code
 
-	if status, raw := doAdminJSON(t, ts, token, http.MethodDelete, "/api/admin/items/"+code, nil); status != http.StatusOK {
+	if status, raw := doAdminJSON(t, ts, token, http.MethodDelete, adminPath+"/api/items/"+code, nil); status != http.StatusOK {
 		t.Fatalf("force destroy expected 200, got %d: %s", status, string(raw))
 	}
-	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/maintenance/cleanup", map[string]any{}); status != http.StatusOK {
+	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/maintenance/cleanup", map[string]any{}); status != http.StatusOK {
 		t.Fatalf("cleanup expected 200, got %d: %s", status, string(raw))
 	}
-	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/maintenance/purge-all", map[string]string{"confirm": "PURGE"}); status != http.StatusOK {
+	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/maintenance/purge-all", map[string]string{"confirm": "PURGE"}); status != http.StatusOK {
 		t.Fatalf("purge-all expected 200, got %d: %s", status, string(raw))
 	}
 
 	pol := st.Policy()
 	pol.SiteTitle = "审计HTTP测试站点"
-	if status, raw := doAdminJSON(t, ts, token, http.MethodPut, "/api/admin/settings/policy", pol); status != http.StatusOK {
+	if status, raw := doAdminJSON(t, ts, token, http.MethodPut, adminPath+"/api/settings/policy", pol); status != http.StatusOK {
 		t.Fatalf("policy update expected 200, got %d: %s", status, string(raw))
 	}
-	if status, raw := doAdminJSON(t, ts, token, http.MethodPut, "/api/admin/settings/storage", map[string]any{
+	if status, raw := doAdminJSON(t, ts, token, http.MethodPut, adminPath+"/api/settings/storage", map[string]any{
 		"active_storage": "local",
 		"set_active":     true,
 		"profile":        map[string]any{"type": "local", "local_dir": ""},
 	}); status != http.StatusOK {
 		t.Fatalf("storage switch expected 200, got %d: %s", status, string(raw))
 	}
-	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/settings/storage/test", map[string]any{
+	if status, raw := doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/settings/storage/test", map[string]any{
 		"profile":     map[string]any{"type": "local"},
 		"write_probe": true,
 	}); status != http.StatusOK {
@@ -303,14 +313,14 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// DB status & connection test.
-	status, raw = doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/db", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/db", nil)
 	if status != http.StatusOK {
-		t.Fatalf("GET /api/admin/db expected 200, got %d: %s", status, string(raw))
+		t.Fatalf("GET %s/api/db expected 200, got %d: %s", adminPath, status, string(raw))
 	}
 	var dbResp struct {
-		OK     bool        `json:"ok"`
-		Current db.Config  `json:"current"`
-		Status  db.Status  `json:"status"`
+		OK      bool      `json:"ok"`
+		Current db.Config `json:"current"`
+		Status  db.Status `json:"status"`
 	}
 	if err := json.Unmarshal(raw, &dbResp); err != nil || !dbResp.OK {
 		t.Fatalf("decode db status: %v %s", err, string(raw))
@@ -321,7 +331,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	if _, ok := dbResp.Status.Tables["audit_logs"]; !ok {
 		t.Fatalf("expected audit_logs table count in status: %+v", dbResp.Status.Tables)
 	}
-	status, raw = doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/db/test", map[string]any{
+	status, raw = doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/db/test", map[string]any{
 		"driver":      "sqlite",
 		"sqlite_path": st.Database().Config().SQLitePath,
 	})
@@ -330,7 +340,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// Unreachable MySQL connection test must return a clean 400 JSON error without panicking or leaking password.
-	status, raw = doAdminJSON(t, ts, token, http.MethodPost, "/api/admin/db/test", map[string]any{
+	status, raw = doAdminJSON(t, ts, token, http.MethodPost, adminPath+"/api/db/test", map[string]any{
 		"driver":   "mysql",
 		"host":     "127.0.0.1",
 		"port":     1,
@@ -354,13 +364,13 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	surviveCode := createResp.Item.Code
 
 	newPath := filepath.Join(t.TempDir(), "hot-switch.db")
-	status, raw = doAdminJSON(t, ts, token, http.MethodPut, "/api/admin/db", map[string]any{
+	status, raw = doAdminJSON(t, ts, token, http.MethodPut, adminPath+"/api/db", map[string]any{
 		"driver":      "sqlite",
 		"sqlite_path": newPath,
 		"hot_switch":  true,
 	})
 	if status != http.StatusOK {
-		t.Fatalf("PUT /api/admin/db expected 200, got %d: %s", status, string(raw))
+		t.Fatalf("PUT %s/api/db expected 200, got %d: %s", adminPath, status, string(raw))
 	}
 	var switchResp struct {
 		OK              bool   `json:"ok"`
@@ -380,7 +390,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 		t.Fatalf("expected hot switched sqlite file: %v", err)
 	}
 	// In-memory item must have been exported to the new DB and remain visible.
-	status, raw = doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/items", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/items", nil)
 	if status != http.StatusOK {
 		t.Fatalf("items after switch expected 200, got %d: %s", status, string(raw))
 	}
@@ -402,7 +412,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// Audit list after switch must retain earlier logs (copied) and include new DB actions.
-	resp := fetchAuditList(t, ts, token, "page=1&page_size=100")
+	resp := fetchAuditList(t, ts, st, token, "page=1&page_size=100")
 	if resp.Total < 8 {
 		t.Fatalf("expected rich audit trail after hot switch, got total=%d items=%+v", resp.Total, resp.Items)
 	}
@@ -420,7 +430,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// Filter + pagination checks.
-	filtered := fetchAuditList(t, ts, token, "category=admin&status=success&q=policy&page=1&page_size=20")
+	filtered := fetchAuditList(t, ts, st, token, "category=admin&status=success&q=policy&page=1&page_size=20")
 	if filtered.Total < 1 {
 		t.Fatalf("expected policy.update filtered log, got %+v", filtered)
 	}
@@ -429,16 +439,16 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 			t.Fatalf("unexpected filtered item: %+v", it)
 		}
 	}
-	paged := fetchAuditList(t, ts, token, "page=2&page_size=2")
+	paged := fetchAuditList(t, ts, st, token, "page=2&page_size=2")
 	if paged.Page != 2 || paged.PageSize != 2 || len(paged.Items) > 2 {
 		t.Fatalf("unexpected pagination response: %+v", paged)
 	}
-	if status, _ := doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/audit-logs?category=bogus", nil); status != http.StatusBadRequest {
+	if status, _ := doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/audit-logs?category=bogus", nil); status != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid category, got %d", status)
 	}
 
 	// CSV export.
-	status, raw = doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/audit-logs/export?format=csv&category=admin", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/audit-logs/export?format=csv&category=admin", nil)
 	if status != http.StatusOK {
 		t.Fatalf("CSV export expected 200, got %d: %s", status, string(raw))
 	}
@@ -451,13 +461,13 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// JSON export.
-	status, raw = doAdminJSON(t, ts, token, http.MethodGet, "/api/admin/audit-logs/export?format=json&status=success", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodGet, adminPath+"/api/audit-logs/export?format=json&status=success", nil)
 	if status != http.StatusOK {
 		t.Fatalf("JSON export expected 200, got %d: %s", status, string(raw))
 	}
 	var jsonExport struct {
-		OK    bool         `json:"ok"`
-		Total int          `json:"total"`
+		OK    bool          `json:"ok"`
+		Total int           `json:"total"`
 		Items []db.AuditLog `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &jsonExport); err != nil || !jsonExport.OK || jsonExport.Total < 1 || len(jsonExport.Items) != jsonExport.Total {
@@ -465,11 +475,11 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	}
 
 	// Keep-days cleanup then clear-all cleanup; clear action itself must write a new audit log.
-	status, raw = doAdminJSON(t, ts, token, http.MethodDelete, "/api/admin/audit-logs?keep_days=7", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodDelete, adminPath+"/api/audit-logs?keep_days=7", nil)
 	if status != http.StatusOK {
 		t.Fatalf("keep_days cleanup expected 200, got %d: %s", status, string(raw))
 	}
-	status, raw = doAdminJSON(t, ts, token, http.MethodDelete, "/api/admin/audit-logs?mode=clear", nil)
+	status, raw = doAdminJSON(t, ts, token, http.MethodDelete, adminPath+"/api/audit-logs?mode=clear", nil)
 	if status != http.StatusOK {
 		t.Fatalf("clear cleanup expected 200, got %d: %s", status, string(raw))
 	}
@@ -480,7 +490,7 @@ func TestAuditHTTP_AdminOpsDBHotSwitchExportAndCleanup(t *testing.T) {
 	if err := json.Unmarshal(raw, &clearResp); err != nil || !clearResp.OK || clearResp.Deleted < 1 {
 		t.Fatalf("unexpected clear response: %s (err=%v)", string(raw), err)
 	}
-	afterClear := fetchAuditList(t, ts, token, "page=1&page_size=10")
+	afterClear := fetchAuditList(t, ts, st, token, "page=1&page_size=10")
 	if afterClear.Total != 1 || len(afterClear.Items) != 1 || afterClear.Items[0].Action != "audit.clear" {
 		t.Fatalf("expected single audit.clear log after clear, got %+v", afterClear)
 	}

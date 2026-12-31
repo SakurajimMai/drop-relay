@@ -30,6 +30,7 @@ func TestFromFlagsAndEnvUnprefixedAndLegacyFallback(t *testing.T) {
 		t.Setenv("MAX_BATCH_MB", "800")
 		t.Setenv("SECRET", "new-secret")
 		t.Setenv("ADMIN_PASSWORD", "new-admin-pass")
+		t.Setenv("ADMIN_PATH", "/ops-secret-8899")
 		t.Setenv("DB_DRIVER", "sqlite")
 		t.Setenv("DB_SQLITE_PATH", "/tmp/drop-relay-data/custom.db")
 		t.Setenv("VITOOLBOX_DB_SQLITE_PATH", "/tmp/legacy-data/vitoolbox.db")
@@ -49,8 +50,8 @@ func TestFromFlagsAndEnvUnprefixedAndLegacyFallback(t *testing.T) {
 		if cfg.MaxBatchSize != 800*1024*1024 {
 			t.Fatalf("MaxBatchSize = %d, want 800MB", cfg.MaxBatchSize)
 		}
-		if cfg.SecretKey != "new-secret" || cfg.AdminPassword != "new-admin-pass" {
-			t.Fatalf("unexpected credentials: secret=%q admin=%q", cfg.SecretKey, cfg.AdminPassword)
+		if cfg.SecretKey != "new-secret" || cfg.AdminPassword != "new-admin-pass" || cfg.AdminPath != "/ops-secret-8899" {
+			t.Fatalf("unexpected credentials/path: secret=%q admin=%q path=%q", cfg.SecretKey, cfg.AdminPassword, cfg.AdminPath)
 		}
 		if !cfg.DBFromEnv || cfg.DBSQLitePath != "/tmp/drop-relay-data/custom.db" {
 			t.Fatalf("unexpected DB config: DBFromEnv=%v DBSQLitePath=%q", cfg.DBFromEnv, cfg.DBSQLitePath)

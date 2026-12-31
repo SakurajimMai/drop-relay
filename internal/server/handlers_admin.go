@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,15 +33,17 @@ func setAdminSessionCookie(w http.ResponseWriter, r *http.Request, token string)
 }
 
 func clearAdminSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     admin.SessionCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   isSecureRequest(r),
-	})
+	for _, name := range []string{admin.SessionCookieName, admin.LegacySessionCookieName} {
+		http.SetCookie(w, &http.Cookie{
+			Name:     name,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   isSecureRequest(r),
+		})
+	}
 }
 
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
@@ -68,25 +71,65 @@ func decodeAdminJSON(r *http.Request, dst any) error {
 	return nil
 }
 
-// GET /api/admin/session
+func formatLockoutWait(seconds int) string {
+	if seconds >= 3600 {
+		h := (seconds + 3599) / 3600
+		return fmt.Sprintf("%d 小时", h)
+	}
+	if seconds >= 60 {
+		m := (seconds + 59) / 60
+		return fmt.Sprintf("%d 分钟", m)
+	}
+	if seconds < 1 {
+		seconds = 1
+	}
+	return fmt.Sprintf("%d 秒", seconds)
+}
+
+func maskAdminPathForAudit(p string) string {
+	seg := strings.TrimPrefix(strings.TrimSpace(p), "/")
+	if len(seg) <= 4 {
+		return "/***"
+	}
+	return "/" + seg[:4] + "***"
+}
+
+// GET <adminPath>/api/session
 func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 	adm := s.store.Admin()
+	authed := adm.IsRequestAuthenticated(r)
+	if !authed {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":            true,
+			"authenticated": false,
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                      true,
-		"authenticated":           adm.IsRequestAuthenticated(r),
-		"default_password_in_use": adm.DefaultPasswordInUse(),
+		"ok":                       true,
+		"authenticated":            true,
+		"default_password_in_use":  adm.DefaultPasswordInUse(),
+		"admin_path":               adm.AdminPath(),
+		"admin_path_pinned_by_env": adm.AdminPathPinnedByEnv(),
 	})
 }
 
-// POST /api/admin/login
+// POST <adminPath>/api/login
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	adm := s.store.Admin()
 	ip := admin.ClientIP(r)
 	if !adm.RateLimiter().Allow(ip) {
-		s.logAudit(r, audit.CategorySecurity, audit.ActionAdminLogin, audit.ActorAdmin, "admin", audit.StatusFailed, "reason=rate_limited")
+		adm.RateLimiter().RecordFailure(ip)
+		retrySec := int(adm.RateLimiter().RetryAfter(ip).Seconds())
+		if retrySec < 1 {
+			retrySec = 60
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		s.logAudit(r, audit.CategorySecurity, audit.ActionAdminLogin, audit.ActorAdmin, "admin", audit.StatusFailed,
+			fmt.Sprintf("reason=rate_limited, retry_after_sec=%d", retrySec))
 		writeJSON(w, http.StatusTooManyRequests, apiError{
 			OK:        false,
-			Error:     "登录失败次数过多，请 1 分钟后再试",
+			Error:     fmt.Sprintf("登录失败次数过多，当前 IP 已临时封禁，请 %s后再试", formatLockoutWait(retrySec)),
 			ErrorCode: "RATE_LIMITED",
 		})
 		return
@@ -118,9 +161,11 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	s.logAudit(r, audit.CategorySecurity, audit.ActionAdminLogin, audit.ActorAdmin, "admin", audit.StatusSuccess,
 		fmt.Sprintf("default_password_in_use=%t", defInUse))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                      true,
-		"token":                   token,
-		"default_password_in_use": defInUse,
+		"ok":                       true,
+		"token":                    token,
+		"default_password_in_use":  defInUse,
+		"admin_path":               adm.AdminPath(),
+		"admin_path_pinned_by_env": adm.AdminPathPinnedByEnv(),
 	})
 }
 
@@ -263,13 +308,58 @@ func (s *Server) handleAdminPurgeAll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/admin/settings
-func (s *Server) handleAdminGetSettings(w http.ResponseWriter, r *http.Request) {
+// PUT <adminPath>/api/entry-path
+func (s *Server) handleAdminChangeEntryPath(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+		NewPath         string `json:"new_path"`
+	}
+	if err := decodeAdminJSON(r, &req); err != nil {
+		s.logAuditError(r, audit.CategorySecurity, audit.ActionAdminPathChange, audit.ActorAdmin, "entry_path", "reason=bad_request", err)
+		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		return
+	}
+
+	prevPath := s.store.Admin().AdminPath()
+	updatedPath, err := s.store.Admin().ChangeAdminPath(req.CurrentPassword, req.NewPath)
+	if err != nil {
+		reason := "reason=invalid_path"
+		status := http.StatusBadRequest
+		code := "INVALID_ADMIN_PATH"
+		if errors.Is(err, admin.ErrWrongPassword) {
+			reason = "reason=invalid_current_password"
+			status = http.StatusForbidden
+			code = "INVALID_PASSWORD"
+		}
+		s.logAudit(r, audit.CategorySecurity, audit.ActionAdminPathChange, audit.ActorAdmin, "entry_path", audit.StatusFailed, reason)
+		writeJSON(w, status, apiError{
+			OK:        false,
+			Error:     err.Error(),
+			ErrorCode: code,
+		})
+		return
+	}
+
+	s.logAudit(r, audit.CategorySecurity, audit.ActionAdminPathChange, audit.ActorAdmin, "entry_path", audit.StatusSuccess,
+		fmt.Sprintf("previous=%s, current=%s", maskAdminPathForAudit(prevPath), maskAdminPathForAudit(updatedPath)))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":             true,
-		"policy":         s.store.Policy(),
-		"active_storage": s.store.ActiveStorage(),
-		"profiles":       s.store.Admin().MaskedProfiles(),
+		"ok":                       true,
+		"admin_path":               updatedPath,
+		"admin_path_pinned_by_env": s.store.Admin().AdminPathPinnedByEnv(),
+		"message":                  "后台安全入口路径已更新并立即生效",
+	})
+}
+
+// GET <adminPath>/api/settings
+func (s *Server) handleAdminGetSettings(w http.ResponseWriter, r *http.Request) {
+	adm := s.store.Admin()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                       true,
+		"policy":                   s.store.Policy(),
+		"active_storage":           s.store.ActiveStorage(),
+		"profiles":                 adm.MaskedProfiles(),
+		"admin_path":               adm.AdminPath(),
+		"admin_path_pinned_by_env": adm.AdminPathPinnedByEnv(),
 	})
 }
 

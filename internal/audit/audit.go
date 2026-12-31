@@ -35,6 +35,7 @@ const (
 	ActionAdminLogin           = "admin.login"
 	ActionAdminLogout          = "admin.logout"
 	ActionAdminPasswordChange  = "admin.password.change"
+	ActionAdminPathChange      = "admin.path.change"
 	ActionPolicyUpdate         = "policy.update"
 	ActionStorageUpdate        = "storage.update"
 	ActionStorageSwitch        = "storage.switch"

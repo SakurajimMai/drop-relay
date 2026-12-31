@@ -64,7 +64,7 @@
   <text x="64" y="544" font-size="10.5" fill="#8c92a1">/mcp-hub 一键生成各客户端 JSON</text>
 
   <rect x="48" y="572" width="232" height="136" rx="12" fill="#171922" stroke="#2c2f3b"/>
-  <text x="64" y="598" font-size="13" font-weight="700" fill="#f3f4f6">可视化管理后台 (/admin)</text>
+  <text x="64" y="598" font-size="13" font-weight="700" fill="#f3f4f6">隐身管理后台 (/panel-*)</text>
   <rect x="64" y="610" width="200" height="25" rx="7" fill="#1c1e27" stroke="#2e3140"/>
   <text x="76" y="626.5" font-size="11.2" fill="#c8ccd6">容量水位 · 在存项强制销毁</text>
   <rect x="64" y="641" width="200" height="25" rx="7" fill="#1c1e27" stroke="#2e3140"/>
@@ -81,7 +81,7 @@
   <text x="368" y="194" font-size="12.5" font-weight="700" fill="#f3f4f6">① 统一 HTTP 路由网关与原生健康探针</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#9aa0ad">
     <rect x="368" y="205" width="124" height="24" rx="7" fill="#1c1e27" stroke="#2e3140"/><text x="379" y="221.5">/api/relay/*</text>
-    <rect x="498" y="205" width="124" height="24" rx="7" fill="#1c1e27" stroke="#2e3140"/><text x="509" y="221.5">/api/admin/*</text>
+    <rect x="498" y="205" width="124" height="24" rx="7" fill="#1c1e27" stroke="#2e3140"/><text x="506" y="221.5">/panel-*/api/*</text>
     <rect x="628" y="205" width="118" height="24" rx="7" fill="#1c1e27" stroke="#2e3140"/><text x="639" y="221.5">/api/p2p/ws</text>
     <rect x="752" y="205" width="164" height="24" rx="7" fill="#1c1e27" stroke="#2e3140"/><text x="763" y="221.5">/mcp · -healthcheck</text>
   </g>

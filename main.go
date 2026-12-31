@@ -19,6 +19,20 @@ import (
 	"vitoolbox/internal/store"
 )
 
+func formatDisplayBaseURL(addr string) string {
+	target := strings.TrimSpace(addr)
+	if strings.HasPrefix(target, ":") {
+		return "http://localhost" + target
+	}
+	if host, port, err := net.SplitHostPort(target); err == nil {
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			return "http://localhost:" + port
+		}
+		return "http://" + net.JoinHostPort(host, port)
+	}
+	return "http://" + target
+}
+
 func runHealthcheck(addr string) int {
 	target := strings.TrimSpace(addr)
 	if strings.HasPrefix(target, ":") {
@@ -77,7 +91,15 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("🚀 DropRelay 临时中转站已启动: http://localhost%s (数据目录: %s)", cfg.Addr, cfg.DataDir)
+		baseURL := formatDisplayBaseURL(cfg.Addr)
+		adm := st.Admin()
+		log.Printf("🚀 DropRelay 临时中转站已启动: %s (数据目录: %s)", baseURL, cfg.DataDir)
+		log.Printf("🛡️ 管理控制台安全入口 (已禁用 /admin 防扫描): %s%s", baseURL, adm.AdminPath())
+		if genPwd := adm.GeneratedInitialPassword(); genPwd != "" {
+			log.Printf("🔑 首次启动已自动生成随机管理员密码: %s (仅本次启动显示，已加密持久化，请妥善保存或登录后修改)", genPwd)
+		} else if adm.DefaultPasswordInUse() {
+			log.Printf("⚠️ 安全警告: 当前检测到弱管理员密码，请立即登录后台修改！")
+		}
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("HTTP 服务异常退出: %v", err)
 		}
