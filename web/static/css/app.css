@@ -1416,6 +1416,39 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 8px 11px;
   gap: 10px;
 }
+.p2p-confirm-pill + .p2p-confirm-pill {
+  margin-top: 8px;
+}
+.p2p-check-pill {
+  justify-content: flex-start;
+}
+.p2p-checkbox-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  background: rgba(15, 23, 42, 0.72);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+.p2p-check-pill.active .p2p-checkbox-box {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(6, 182, 212, 0.35);
+}
+.vi-badge.clickable-badge {
+  cursor: pointer;
+  transition: filter 0.15s ease, border-color 0.15s ease;
+}
+.vi-badge.clickable-badge:hover {
+  border-color: var(--primary);
+  filter: brightness(1.08);
+}
 .p2p-confirm-pill-info {
   display: flex;
   flex-direction: column;
@@ -4321,6 +4354,17 @@ html[data-theme="light"] body {
 
 [data-theme="light"] .p2p-confirm-pill.active .p2p-confirm-pill-sub {
   color: #0369a1;
+}
+
+[data-theme="light"] .p2p-checkbox-box {
+  background: #ffffff;
+  border-color: #94a3b8;
+}
+
+[data-theme="light"] .p2p-check-pill.active .p2p-checkbox-box {
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+  border-color: transparent;
+  color: #ffffff;
 }
 
 [data-theme="light"] .p2p-stat-text.pending {

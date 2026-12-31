@@ -7,7 +7,7 @@
 <p><b>Zero-login temporary file, image &amp; text burn-after-read relay, LAN WebRTC P2P transfer hub, and tri-mode MCP server in a single static Go binary.</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.3-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.3"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.4-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.4"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -100,7 +100,7 @@ flowchart LR
 | **File Relay (`/pan`)** | **Unrestricted file types** (installers, ISOs, archives, media, engineering bundles) with a **2 GB (`2048 MB`) default single-file limit** and **6 GB (`6144 MB`) default batch limit** (hot-customizable up to 100 GB in the Admin Console); built-in **8 MB chunked resumable upload engine** (automatic exponential-backoff reconnect on weak networks, zero-loss preservation of mid-chunk flushed bytes, manual Pause / Resume / Cancel, cross-reload & server-restart checkpoint recovery, and seamless traversal of 100 MB CDN/proxy request caps); supports multi-file and **whole-folder recursive drag-and-drop uploads**, **selective checkbox batch ZIP download**, and full streaming ZIP archives with SHA-256 digests, TTL, burn-after-read, and passwords. |
 | **Image Gallery (`/img`)** | Multi-image drag-and-drop plus **`Ctrl + V` direct clipboard screenshot pasting** with instant grid thumbnails; built-in HD gallery, full-screen zoomable lightbox, and 1-click original ZIP download; **burn-after-viewing protection** issues a **one-time viewing lease token** so the active recipient loads all thumbnails and lightbox originals while immediately blocking any second extraction. |
 | **Burn-After-Read Text (`/txt`)** | Purpose-built scratchpad for temporary code snippets, long credentials, API tokens, and config files; stores and returns **raw byte streams verbatim** so Unicode characters, indentation, escape sequences, and line endings round-trip with 100% fidelity; supports burn-after-read and optional password protection. |
-| **LAN P2P Drop (`/p2p`)** | Built-in lightweight WebSocket signaling with **automatic same-subnet peer discovery** (zero reliance on external PeerJS cloud servers — works offline on air-gapped LANs); supports **6-digit device IDs**, direct pairing URLs, mobile QR scan pairing, and 1-click LAN peer connection; prioritizes **WebRTC `RTCDataChannel` peer-to-peer streaming** with automatic fallback to paired in-memory relay streams, receive-confirmation toggles, broadcast / 1-on-1 chat, large file drag-and-drop, and clipboard image pasting — **zero bytes written to server disk**. |
+| **LAN P2P Drop (`/p2p`)** | Built-in lightweight WebSocket signaling with **opt-in same-LAN auto-discovery & zero-QR/zero-ID automatic P2P pairing** (opted-in devices on the same network auto-discover and connect via P2P automatically while unchecked devices stay invisible; zero reliance on external PeerJS cloud servers); supports **6-digit device IDs**, direct pairing URLs, and mobile QR scan pairing; powered by a **native binary `ArrayBuffer` WebRTC `RTCDataChannel` wire-speed engine with W3C Perfect Negotiation** (plus automatic zero-disk memory relay fallback), **mobile screen-off Wake Lock + wake-up chunk-level auto-resume**, receive-confirmation toggles, broadcast / 1-on-1 direct send, large file drag-and-drop, and clipboard image pasting — **zero bytes written to server disk**. |
 | **6-in-1 Cloud Storage** | Built-in drivers for `local` (local disk with zero-byte physical overwrite erasure), `s3` (AWS S3 / MinIO / S3-compatible with Path-Style & Virtual-Hosted modes), `r2` (Cloudflare R2 auto-endpoint from Account ID), `oss` (Alibaba Cloud OSS region auto-endpoint), `cos` (Tencent Cloud COS `BucketName-AppID` auto-endpoint), and `sftp` (SSH password & RSA/Ed25519/ECDSA PEM private key auth with connection pooling and recursive mkdir); **1-click live write-read-delete probe testing and runtime hot-switching** in the Admin Console. |
 | **Dual SQL Hot-Switch** | Defaults to pure-Go embedded **SQLite WAL** (`<DataDir>/drop-relay.db`, `busy_timeout=5000ms`, foreign keys, zero external dependencies); optional **MySQL 8.0+** engine (auto-enforces `parseTime=true&charset=utf8mb4&loc=Local` with a `25/10/30m` connection pool); automatic schema migrations on boot, live connection testing, `db_config.json` bootstrap persistence, and **zero-downtime runtime hot-switching** in the Admin Console. |
 | **Tri-Mode Native MCP** | Simultaneously serves modern **Streamable HTTP** (`POST/GET/DELETE /mcp` with automatic `2025-03-26` / `2024-11-05` negotiation and `Mcp-Session-Id` management), legacy **HTTP + SSE** (`/mcp/sse` + `/mcp/messages`), and **local CLI Stdio proxy** (`./drop-relay -mcp-stdio`, isolating `stdout` strictly to newline-delimited JSON-RPC frames); ships 7 tools, 2 resources, and 2 workflow prompts. |
@@ -145,7 +145,7 @@ flowchart LR
 Official OCI images natively support `linux/amd64` and `linux/arm64` (cloud VMs, WSL2, Apple Silicon, Raspberry Pi) with embedded pure-Go SQLite enabled out of the box:
 
 ```bash
-# Pull the latest stable release (or pin an exact version tag such as :v1.2.3)
+# Pull the latest stable release (or pin an exact version tag such as :v1.2.4)
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # Start a single container (persists state in ./data, runs as non-root user droprelay:10001)
@@ -171,7 +171,7 @@ Once running, open:
 **Linux (`amd64` / `arm64`)**
 
 ```bash
-VERSION="v1.2.3"
+VERSION="v1.2.4"
 ARCH="amd64"   # Use arm64 on ARM64 servers or Raspberry Pi
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS (Apple Silicon `arm64` / Intel `amd64`)**
 
 ```bash
-VERSION="v1.2.3"
+VERSION="v1.2.4"
 ARCH="arm64"   # Use amd64 on Intel Macs
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows (PowerShell `amd64` / `arm64`)**
 
 ```powershell
-$Version = "v1.2.3"
+$Version = "v1.2.4"
 $Arch = "amd64"   # Use arm64 on Windows on ARM
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.3"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.4"}}}'
 ```
 
 ## Client Integration

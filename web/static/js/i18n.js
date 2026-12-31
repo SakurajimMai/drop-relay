@@ -2162,6 +2162,54 @@
         fr: `Relâchez pour envoyer uniquement à ${m[1]}`,
         de: `Loslassen, um direkt an ${m[1]} zu senden`
       })
+    },
+    {
+      re: /^同网自动发现：已与\s+(.+)\s+\((\d{6})\)\s+自动建立连接$/,
+      fn: (m, l) => pick(l, {
+        en: `LAN Auto-Discovery: Connected automatically with ${m[1]} (${m[2]})`,
+        ja: `同一LAN自動検出：${m[1]} (${m[2]}) と自動接続しました`,
+        ko: `동일 네트워크 자동 탐색: ${m[1]} (${m[2]}) 기기와 자동 연결됨`,
+        'zh-TW': `同網自動發現：已與 ${m[1]} (${m[2]}) 自動建立連線`,
+        es: `Autodescubrimiento LAN: Conectado automáticamente con ${m[1]} (${m[2]})`,
+        fr: `Découverte auto LAN : Connecté automatiquement à ${m[1]} (${m[2]})`,
+        de: `LAN-Auto-Erkennung: Automatisch verbunden mit ${m[1]} (${m[2]})`
+      })
+    },
+    {
+      re: /^同网自动发现：已连接\s+(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `LAN Auto-Discovery: Connected to ${m[1]}`,
+        ja: `同一LAN自動検出：${m[1]} と接続しました`,
+        ko: `동일 네트워크 자동 탐색: ${m[1]} 연결됨`,
+        'zh-TW': `同網自動發現：已連線 ${m[1]}`,
+        es: `Autodescubrimiento LAN: Conectado a ${m[1]}`,
+        fr: `Découverte auto LAN : Connecté à ${m[1]}`,
+        de: `LAN-Auto-Erkennung: Verbunden mit ${m[1]}`
+      })
+    },
+    {
+      re: /^暂停发送\s+(\d+)%\s*·\s*亮屏或重连后自动续传\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Paused at ${m[1]}% · Auto-resumes when screen wakes or reconnects...`,
+        ja: `送信一時停止 ${m[1]}% · 画面復帰または再接続で自動再開...`,
+        ko: `전송 일시정지 ${m[1]}% · 화면 켜짐 또는 재연결 시 자동 이어전송...`,
+        'zh-TW': `暫停傳送 ${m[1]}% · 亮屏或重連後自動續傳...`,
+        es: `Pausado al ${m[1]}% · Se reanudará al encender pantalla o reconectar...`,
+        fr: `Envoi en pause (${m[1]}%) · Reprise auto au réveil de l’écran...`,
+        de: `Pausiert bei ${m[1]}% · Automatische Fortsetzung nach Aufwachen...`
+      })
+    },
+    {
+      re: /^暂停接收\s+(\d+)%\s*·\s*等待发送方亮屏重连续传\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Receive paused at ${m[1]}% · Waiting for sender to wake & resume...`,
+        ja: `受信一時停止 ${m[1]}% · 送信側の復帰・自動再送を待機中...`,
+        ko: `수신 일시정지 ${m[1]}% · 발신 기기 화면 복귀 및 이어전송 대기 중...`,
+        'zh-TW': `暫停接收 ${m[1]}% · 等待傳送方亮屏重連續傳...`,
+        es: `Recepción en pausa (${m[1]}%) · Esperando reconexión del emisor...`,
+        fr: `Réception en pause (${m[1]}%) · En attente du réveil de l’expéditeur...`,
+        de: `Empfang pausiert (${m[1]}%) · Warte auf Fortsetzung durch Sender...`
+      })
     }
   ];
 

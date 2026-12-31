@@ -21,8 +21,8 @@ const (
 	pongWait           = 55 * time.Second
 	pingPeriod         = 25 * time.Second
 	enqueueWait        = 2 * time.Second
-	defaultGracePeriod = 45 * time.Second
-	maxGraceQueueLen   = 64
+	defaultGracePeriod = 180 * time.Second // 3-minute mobile screen-off / Wi-Fi sleep grace window
+	maxGraceQueueLen   = 96
 	sendBufferCap      = 512
 	maxMessageSize     = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
 )
@@ -34,19 +34,21 @@ type PeerInfo struct {
 }
 
 type wsMessage struct {
-	Type     string          `json:"type"`
-	ID       string          `json:"id,omitempty"`
-	To       string          `json:"to,omitempty"`
-	From     string          `json:"from,omitempty"`
-	Via      string          `json:"via,omitempty"`
-	Silent   bool            `json:"silent,omitempty"`
-	Nickname    string          `json:"nickname,omitempty"`
-	LANPeers    []PeerInfo      `json:"lan_peers,omitempty"`
-	PairedPeers []PeerInfo      `json:"paired_peers,omitempty"`
-	LANIPs      []string        `json:"lan_ips,omitempty"`
-	Signal   json.RawMessage `json:"signal,omitempty"`
-	Payload  json.RawMessage `json:"payload,omitempty"`
-	Error    string          `json:"error,omitempty"`
+	Type         string          `json:"type"`
+	ID           string          `json:"id,omitempty"`
+	To           string          `json:"to,omitempty"`
+	From         string          `json:"from,omitempty"`
+	Via          string          `json:"via,omitempty"`
+	Silent       bool            `json:"silent,omitempty"`
+	Discoverable *bool           `json:"discoverable,omitempty"`
+	AutoPair     *bool           `json:"auto_pair,omitempty"`
+	Nickname     string          `json:"nickname,omitempty"`
+	LANPeers     []PeerInfo      `json:"lan_peers,omitempty"`
+	PairedPeers  []PeerInfo      `json:"paired_peers,omitempty"`
+	LANIPs       []string        `json:"lan_ips,omitempty"`
+	Signal       json.RawMessage `json:"signal,omitempty"`
+	Payload      json.RawMessage `json:"payload,omitempty"`
+	Error        string          `json:"error,omitempty"`
 }
 
 type client struct {
@@ -59,18 +61,30 @@ type client struct {
 	token         string
 	nickname      string
 	lanGroup      string
+	discoverable  bool
+	autoPair      bool
 	paired        map[string]bool
+	autoPaired    map[string]bool
 	explicitLeave bool
 }
 
 type graceSession struct {
-	id       string
-	token    string
-	nickname string
-	lanGroup string
-	paired   map[string]bool
-	queued   []wsMessage
-	timer    *time.Timer
+	id           string
+	token        string
+	nickname     string
+	lanGroup     string
+	discoverable bool
+	autoPair     bool
+	paired       map[string]bool
+	autoPaired   map[string]bool
+	queued       []wsMessage
+	timer        *time.Timer
+}
+
+type autoPairNotice struct {
+	peer     *client
+	peerID   string
+	peerName string
 }
 
 // Hub coordinates 6-digit device IDs, same-LAN discovery, WebRTC SDP/ICE signaling,
@@ -128,6 +142,17 @@ func sanitizeToken(raw string) string {
 	return s
 }
 
+func parseBoolQuery(raw string, defaultVal bool) (val bool, explicit bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true, true
+	case "0", "false", "no", "off":
+		return false, true
+	default:
+		return defaultVal, false
+	}
+}
+
 // HandleWS upgrades HTTP requests to WebSocket for P2P signaling.
 func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := h.upgrader.Upgrade(w, r, nil)
@@ -138,6 +163,8 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	reqID := strings.TrimSpace(r.URL.Query().Get("id"))
 	reqToken := sanitizeToken(r.URL.Query().Get("token"))
 	nickname := sanitizeNickname(r.URL.Query().Get("nickname"))
+	discoverable, hasExplicitDiscover := parseBoolQuery(r.URL.Query().Get("discover"), true)
+	autoPair, hasExplicitAutoPair := parseBoolQuery(r.URL.Query().Get("autopair"), false)
 	lanGroup := deriveLANGroup(r)
 	lanIPs := discoverLocalLANIPs()
 
@@ -147,6 +174,7 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	assignedID := ""
 	restoredPaired := make(map[string]bool)
+	restoredAutoPaired := make(map[string]bool)
 
 	if isSixDigits(reqID) {
 		if gs, inGrace := h.grace[reqID]; inGrace && constantTimeTokenMatch(gs.token, reqToken) {
@@ -159,13 +187,27 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			if nickname == "" {
 				nickname = gs.nickname
 			}
+			if !hasExplicitDiscover {
+				discoverable = gs.discoverable
+			}
+			if !hasExplicitAutoPair {
+				autoPair = gs.autoPair
+			}
 			for pid := range gs.paired {
 				if peer, ok := h.clients[pid]; ok {
 					restoredPaired[pid] = true
 					peer.paired[assignedID] = true
+					if gs.autoPaired[pid] {
+						restoredAutoPaired[pid] = true
+						peer.autoPaired[assignedID] = true
+					}
 				} else if peerGrace, ok := h.grace[pid]; ok {
 					restoredPaired[pid] = true
 					peerGrace.paired[assignedID] = true
+					if gs.autoPaired[pid] {
+						restoredAutoPaired[pid] = true
+						peerGrace.autoPaired[assignedID] = true
+					}
 				}
 			}
 			queuedMsgs = gs.queued
@@ -175,6 +217,12 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			if nickname == "" {
 				nickname = old.nickname
 			}
+			if !hasExplicitDiscover {
+				discoverable = old.discoverable
+			}
+			if !hasExplicitAutoPair {
+				autoPair = old.autoPair
+			}
 			for pid := range old.paired {
 				if pid == assignedID {
 					continue
@@ -182,15 +230,27 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				if peer, ok := h.clients[pid]; ok {
 					restoredPaired[pid] = true
 					peer.paired[assignedID] = true
+					if old.autoPaired[pid] {
+						restoredAutoPaired[pid] = true
+						peer.autoPaired[assignedID] = true
+					}
 				} else if peerGrace, ok := h.grace[pid]; ok {
 					restoredPaired[pid] = true
 					peerGrace.paired[assignedID] = true
+					if old.autoPaired[pid] {
+						restoredAutoPaired[pid] = true
+						peerGrace.autoPaired[assignedID] = true
+					}
 				}
 			}
 			evictedOld = old
 		} else if h.clients[reqID] == nil && h.grace[reqID] == nil {
 			assignedID = reqID
 		}
+	}
+
+	if !discoverable {
+		autoPair = false
 	}
 
 	if assignedID == "" {
@@ -201,18 +261,20 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := &client{
-		hub:      h,
-		conn:     conn,
-		done:     make(chan struct{}),
-		send:     make(chan []byte, sendBufferCap),
-		id:       assignedID,
-		token:    reqToken,
-		nickname: nickname,
-		lanGroup: lanGroup,
-		paired:   restoredPaired,
+		hub:          h,
+		conn:         conn,
+		done:         make(chan struct{}),
+		send:         make(chan []byte, sendBufferCap),
+		id:           assignedID,
+		token:        reqToken,
+		nickname:     nickname,
+		lanGroup:     lanGroup,
+		discoverable: discoverable,
+		autoPair:     autoPair,
+		paired:       restoredPaired,
+		autoPaired:   restoredAutoPaired,
 	}
 	h.clients[assignedID] = c
-	lanPeers := h.lanPeersForLocked(c)
 	pairedPeers := make([]PeerInfo, 0, len(restoredPaired))
 	reconnectedNotify := make([]*client, 0, len(restoredPaired))
 	for pid := range restoredPaired {
@@ -226,6 +288,10 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(pairedPeers, func(i, j int) bool {
 		return pairedPeers[i].ID < pairedPeers[j].ID
 	})
+
+	autoNotices := h.autoPairLANLocked(c)
+	lanPeers := h.lanPeersForLocked(c)
+	myName := c.nickname
 	h.mu.Unlock()
 
 	if evictedOld != nil {
@@ -243,6 +309,22 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	})
 	for _, qm := range queuedMsgs {
 		c.enqueue(qm)
+	}
+	for _, ap := range autoNotices {
+		c.enqueue(wsMessage{
+			Type:     "pair-ready",
+			From:     ap.peerID,
+			Nickname: ap.peerName,
+			Via:      "auto-lan",
+		})
+		if ap.peer != nil {
+			ap.peer.enqueue(wsMessage{
+				Type:     "pair-incoming",
+				From:     assignedID,
+				Nickname: myName,
+				Via:      "auto-lan",
+			})
+		}
 	}
 	for _, peer := range reconnectedNotify {
 		peer.enqueue(wsMessage{
@@ -276,10 +358,71 @@ func (h *Hub) allocateSixDigitLocked() string {
 	return fmt.Sprintf("%06d", time.Now().UnixNano()%900000+100000)
 }
 
+// autoPairLANLocked automatically pairs self with all other online/grace devices in the same LAN group
+// that have BOTH opted into discoverable + autoPair. Caller must hold h.mu.Lock().
+func (h *Hub) autoPairLANLocked(self *client) []autoPairNotice {
+	if !self.discoverable || !self.autoPair {
+		return nil
+	}
+	notices := make([]autoPairNotice, 0, 4)
+	for _, other := range h.clients {
+		if other.id == self.id || other.lanGroup != self.lanGroup || !other.discoverable || !other.autoPair {
+			continue
+		}
+		if self.paired[other.id] {
+			continue
+		}
+		self.paired[other.id] = true
+		self.autoPaired[other.id] = true
+		other.paired[self.id] = true
+		other.autoPaired[self.id] = true
+		notices = append(notices, autoPairNotice{
+			peer:     other,
+			peerID:   other.id,
+			peerName: other.nickname,
+		})
+	}
+	for _, gs := range h.grace {
+		if gs.id == self.id || gs.lanGroup != self.lanGroup || !gs.discoverable || !gs.autoPair {
+			continue
+		}
+		if self.paired[gs.id] {
+			continue
+		}
+		self.paired[gs.id] = true
+		self.autoPaired[gs.id] = true
+		gs.paired[self.id] = true
+		if gs.autoPaired == nil {
+			gs.autoPaired = make(map[string]bool)
+		}
+		gs.autoPaired[self.id] = true
+		if len(gs.queued) < maxGraceQueueLen {
+			gs.queued = append(gs.queued, wsMessage{
+				Type:     "pair-incoming",
+				From:     self.id,
+				Nickname: self.nickname,
+				Via:      "auto-lan",
+			})
+		}
+		notices = append(notices, autoPairNotice{
+			peer:     nil,
+			peerID:   gs.id,
+			peerName: gs.nickname,
+		})
+	}
+	sort.Slice(notices, func(i, j int) bool {
+		return notices[i].peerID < notices[j].peerID
+	})
+	return notices
+}
+
 func (h *Hub) lanPeersForLocked(self *client) []PeerInfo {
+	if !self.discoverable {
+		return []PeerInfo{}
+	}
 	peers := make([]PeerInfo, 0, 8)
 	for _, other := range h.clients {
-		if other.id == self.id || other.lanGroup != self.lanGroup {
+		if other.id == self.id || !other.discoverable || other.lanGroup != self.lanGroup {
 			continue
 		}
 		peers = append(peers, PeerInfo{
@@ -288,7 +431,7 @@ func (h *Hub) lanPeersForLocked(self *client) []PeerInfo {
 		})
 	}
 	for _, gs := range h.grace {
-		if gs.id == self.id || gs.lanGroup != self.lanGroup {
+		if gs.id == self.id || !gs.discoverable || gs.lanGroup != self.lanGroup {
 			continue
 		}
 		peers = append(peers, PeerInfo{
@@ -339,12 +482,19 @@ func (h *Hub) removeClient(c *client) {
 			for pid := range c.paired {
 				pairedCopy[pid] = true
 			}
+			autoPairedCopy := make(map[string]bool, len(c.autoPaired))
+			for pid := range c.autoPaired {
+				autoPairedCopy[pid] = true
+			}
 			gs := &graceSession{
-				id:       c.id,
-				token:    c.token,
-				nickname: c.nickname,
-				lanGroup: c.lanGroup,
-				paired:   pairedCopy,
+				id:           c.id,
+				token:        c.token,
+				nickname:     c.nickname,
+				lanGroup:     c.lanGroup,
+				discoverable: c.discoverable,
+				autoPair:     c.autoPair,
+				paired:       pairedCopy,
+				autoPaired:   autoPairedCopy,
 			}
 			gs.timer = time.AfterFunc(h.reconnectGrace, func() {
 				h.expireGrace(c.id, gs)
@@ -355,9 +505,11 @@ func (h *Hub) removeClient(c *client) {
 			for pid := range c.paired {
 				if peerClient, exists := h.clients[pid]; exists {
 					delete(peerClient.paired, c.id)
+					delete(peerClient.autoPaired, c.id)
 					notifyPeers = append(notifyPeers, peerClient)
 				} else if peerGrace, exists := h.grace[pid]; exists {
 					delete(peerGrace.paired, c.id)
+					delete(peerGrace.autoPaired, c.id)
 				}
 			}
 		}
@@ -390,9 +542,11 @@ func (h *Hub) expireGrace(id string, gs *graceSession) {
 	for pid := range gs.paired {
 		if peerClient, exists := h.clients[pid]; exists {
 			delete(peerClient.paired, id)
+			delete(peerClient.autoPaired, id)
 			notifyPeers = append(notifyPeers, peerClient)
 		} else if peerGrace, exists := h.grace[pid]; exists {
 			delete(peerGrace.paired, id)
+			delete(peerGrace.autoPaired, id)
 		}
 	}
 	h.mu.Unlock()
@@ -487,6 +641,75 @@ func (c *client) handleMessage(msg wsMessage) {
 		c.hub.mu.Unlock()
 		_ = c.conn.Close()
 
+	case "set-discoverable":
+		nextDisc := msg.Discoverable != nil && *msg.Discoverable
+		nextAuto := nextDisc
+		if msg.AutoPair != nil {
+			nextAuto = nextDisc && *msg.AutoPair
+		}
+
+		type unpairNotice struct {
+			peer   *client
+			peerID string
+		}
+		var autoNotices []autoPairNotice
+		var unpairNotices []unpairNotice
+
+		c.hub.mu.Lock()
+		c.discoverable = nextDisc
+		c.autoPair = nextAuto
+		myName := c.nickname
+		if nextDisc && nextAuto {
+			autoNotices = c.hub.autoPairLANLocked(c)
+		} else if !nextDisc {
+			for pid := range c.autoPaired {
+				delete(c.autoPaired, pid)
+				delete(c.paired, pid)
+				if peer, ok := c.hub.clients[pid]; ok {
+					delete(peer.paired, c.id)
+					delete(peer.autoPaired, c.id)
+					unpairNotices = append(unpairNotices, unpairNotice{peer: peer, peerID: pid})
+				} else if gs, ok := c.hub.grace[pid]; ok {
+					delete(gs.paired, c.id)
+					delete(gs.autoPaired, c.id)
+					unpairNotices = append(unpairNotices, unpairNotice{peer: nil, peerID: pid})
+				}
+			}
+		}
+		c.hub.mu.Unlock()
+
+		for _, ap := range autoNotices {
+			c.enqueue(wsMessage{
+				Type:     "pair-ready",
+				From:     ap.peerID,
+				Nickname: ap.peerName,
+				Via:      "auto-lan",
+			})
+			if ap.peer != nil {
+				ap.peer.enqueue(wsMessage{
+					Type:     "pair-incoming",
+					From:     c.id,
+					Nickname: myName,
+					Via:      "auto-lan",
+				})
+			}
+		}
+		for _, up := range unpairNotices {
+			c.enqueue(wsMessage{
+				Type: "peer-unpaired",
+				From: up.peerID,
+				Via:  "auto-lan",
+			})
+			if up.peer != nil {
+				up.peer.enqueue(wsMessage{
+					Type: "peer-unpaired",
+					From: c.id,
+					Via:  "auto-lan",
+				})
+			}
+		}
+		c.hub.broadcastLANGroup(c.lanGroup)
+
 	case "update-profile":
 		newName := sanitizeNickname(msg.Nickname)
 		if newName == "" {
@@ -527,6 +750,13 @@ func (c *client) handleMessage(msg wsMessage) {
 		if ok {
 			c.paired[targetID] = true
 			target.paired[c.id] = true
+			if via == "qr" || via == "manual" || via == "lan" {
+				delete(c.autoPaired, targetID)
+				delete(target.autoPaired, c.id)
+			} else if via == "auto-lan" {
+				c.autoPaired[targetID] = true
+				target.autoPaired[c.id] = true
+			}
 			myName := c.nickname
 			targetName := target.nickname
 			c.hub.mu.Unlock()
@@ -553,6 +783,16 @@ func (c *client) handleMessage(msg wsMessage) {
 		if gs, inGrace := c.hub.grace[targetID]; inGrace {
 			c.paired[targetID] = true
 			gs.paired[c.id] = true
+			if via == "qr" || via == "manual" || via == "lan" {
+				delete(c.autoPaired, targetID)
+				delete(gs.autoPaired, c.id)
+			} else if via == "auto-lan" {
+				c.autoPaired[targetID] = true
+				if gs.autoPaired == nil {
+					gs.autoPaired = make(map[string]bool)
+				}
+				gs.autoPaired[c.id] = true
+			}
 			myName := c.nickname
 			targetName := gs.nickname
 			if len(gs.queued) < maxGraceQueueLen {
@@ -780,7 +1020,7 @@ func isSixDigits(s string) bool {
 
 func sanitizeVia(s string) string {
 	switch strings.TrimSpace(s) {
-	case "qr", "lan", "manual", "resume":
+	case "qr", "lan", "auto-lan", "manual", "resume":
 		return strings.TrimSpace(s)
 	default:
 		return ""
@@ -797,17 +1037,26 @@ func sanitizeNickname(s string) string {
 }
 
 func deriveLANGroup(r *http.Request) string {
-	ipStr := ""
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = h
 	}
-	if ipStr == "" {
-		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-			ipStr = xri
+	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
+	trustForwarded := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
+
+	ipStr := ""
+	if trustForwarded {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
+		}
+		if ipStr == "" {
+			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+				ipStr = xri
+			}
 		}
 	}
 	if ipStr == "" {
-		ipStr = r.RemoteAddr
+		ipStr = remoteHost
 	}
 	if host, _, err := net.SplitHostPort(ipStr); err == nil {
 		ipStr = host
@@ -820,7 +1069,7 @@ func deriveLANGroup(r *http.Request) string {
 		return "local-lan"
 	}
 	if v4 := ip.To4(); v4 != nil {
-		return fmt.Sprintf("pub-%d.%d.%d", v4[0], v4[1], v4[2])
+		return "pub-" + v4.String()
 	}
 	return "pub6-" + ip.Mask(net.CIDRMask(64, 128)).String()
 }

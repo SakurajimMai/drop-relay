@@ -3621,6 +3621,186 @@
       'WAN Directo',
       'WAN Direct',
       'WAN-Direkt'
+    ],
+    '同网自动发现并直连': [
+      'LAN Auto-Discover & Direct P2P',
+      '同一LAN自動検出＆P2P直結',
+      '동일 네트워크 자동 탐색 및 P2P 직결',
+      '同網自動發現並直連',
+      'Autodescubrimiento y P2P LAN',
+      'Découverte auto & P2P LAN',
+      'LAN-Auto-Erkennung & Direkt-P2P'
+    ],
+    '勾选后同网同样勾选该项的设备将自动互相发现并建立 P2P 直连，免扫码免输 ID；未勾选设备互相不可见': [
+      'When checked, devices on the same network with this checked auto-discover and connect via P2P without QR or ID; unchecked devices remain invisible',
+      'オンにすると同一ネットワーク内で同じくオンにした端末同士がQRやID不要で自動P2P直結します（オフの端末は互いに非表示）',
+      '체크하면 같은 네트워크에서 함께 체크한 기기끼리 QR이나 ID 없이 자동으로 P2P 직결되며, 체크하지 않은 기기는 서로 보이지 않습니다',
+      '勾選後同網同樣勾選該項的裝置將自動互相發現並建立 P2P 直連，免掃碼免輸 ID；未勾選裝置互相不可見',
+      'Al marcarlo, los dispositivos de la misma red que también lo marquen se conectan por P2P sin QR ni ID; los no marcados permanecen invisibles',
+      'Une fois coché, les appareils du même réseau ayant coché cette option se connectent en P2P sans QR ni ID ; les autres restent invisibles',
+      'Wenn aktiviert, verbinden sich Geräte im selben Netzwerk mit aktivierter Option automatisch per P2P ohne QR/ID; andere bleiben unsichtbar'
+    ],
+    '已勾选：同网已勾选设备自动互连，免扫码免 ID': [
+      'Checked: Auto-pairs with opted-in LAN peers (no QR or ID needed)',
+      'オン：同一LANのオン端末とQR・ID不要で自動直結',
+      '체크됨: 같은 네트워크의 체크된 기기와 QR·ID 없이 자동 연결',
+      '已勾選：同網已勾選裝置自動互連，免掃碼免 ID',
+      'Marcado: Conexión automática con equipos LAN marcados (sin QR/ID)',
+      'Coché : Connexion auto aux appareils LAN cochés (sans QR ni ID)',
+      'Aktiv: Automatische Kopplung mit aktiven LAN-Geräten ohne QR/ID'
+    ],
+    '未勾选：对同网隐身，勾选后免扫码自动互连': [
+      'Unchecked: Hidden on LAN — check to auto-connect without QR/ID',
+      'オフ：LAN内で非表示（オンにするとQR不要で自動接続）',
+      '미체크: 네트워크 내 숨김 — 체크 시 QR 없이 자동 연결',
+      '未勾選：對同網隱身，勾選後免掃碼自動互連',
+      'Sin marcar: Invisible en LAN — márcalo para conectar sin QR/ID',
+      'Décoché : Invisible sur le LAN — cochez pour connecter sans QR',
+      'Inaktiv: Im LAN unsichtbar — aktivieren für Auto-Kopplung ohne QR'
+    ],
+    '已开启同网自动发现：同网已勾选设备将自动建立 P2P 直连': [
+      'LAN auto-discovery enabled: Opted-in peers on this network will auto-connect via P2P',
+      '同一LAN自動検出をオンにしました：オンにした同網端末と自動でP2P直結します',
+      '동일 네트워크 자동 탐색 켜짐: 함께 체크한 기기와 자동으로 P2P 직결됩니다',
+      '已開啟同網自動發現：同網已勾選裝置將自動建立 P2P 直連',
+      'Autodescubrimiento LAN activado: conexión P2P automática entre equipos marcados',
+      'Découverte LAN activée : connexion P2P auto avec les appareils cochés',
+      'LAN-Auto-Erkennung aktiviert: Automatische P2P-Verbindung mit aktiven Geräten'
+    ],
+    '已关闭同网自动发现：本机已对同网设备隐身': [
+      'LAN auto-discovery disabled: This device is now hidden from nearby LAN peers',
+      '同一LAN自動検出をオフにしました：この端末はLAN内で非表示になります',
+      '동일 네트워크 자동 탐색 꺼짐: 이 기기는 주변 네트워크에서 숨겨집니다',
+      '已關閉同網自動發現：本機已對同網裝置隱身',
+      'Autodescubrimiento LAN desactivado: este dispositivo ahora es invisible en la red',
+      'Découverte LAN désactivée : cet appareil est désormais invisible sur le réseau',
+      'LAN-Auto-Erkennung deaktiviert: Gerät ist im lokalen Netzwerk jetzt unsichtbar'
+    ],
+    '1. 同网免扫码自动互连：': [
+      '1. Zero-QR LAN Auto-Connect: ',
+      '1. QR不要の同一LAN自動接続：',
+      '1. QR 없는 동일 네트워크 자동 연결: ',
+      '1. 同網免掃碼自動互連：',
+      '1. Autoconexión LAN sin QR: ',
+      '1. Connexion auto LAN sans QR : ',
+      '1. LAN-Autoverbindung ohne QR: '
+    ],
+    '两台同网设备勾选左侧': [
+      'Check ',
+      '同じネットワークの端末で左側の',
+      '같은 네트워크 기기에서 왼쪽 ',
+      '兩台同網裝置勾選左側',
+      'Marca ',
+      'Cochez ',
+      'Aktivieren Sie links '
+    ],
+    '「同网自动发现并直连」': [
+      '“LAN Auto-Discover & Direct P2P”',
+      '「同一LAN自動検出＆P2P直結」',
+      '「동일 네트워크 자동 탐색 및 P2P 직결」',
+      '「同網自動發現並直連」',
+      '«Autodescubrimiento y P2P LAN»',
+      '« Découverte auto & P2P LAN »',
+      '„LAN-Auto-Erkennung & Direkt-P2P“'
+    ],
+    '即可自动配对直连，未勾选设备互相隐身。': [
+      ' on nearby devices to auto-pair instantly; unchecked devices stay invisible.',
+      'にチェックを入れると自動でP2P直結し、未チェック端末は互いに非表示のまま保護されます。',
+      '을 체크하면 즉시 자동 연결되며, 체크하지 않은 기기는 서로 숨겨집니다.',
+      '即可自動配對直連，未勾選裝置互相隱身。',
+      ' en tus equipos cercanos para conectar al instante; los no marcados quedan ocultos.',
+      ' sur vos appareils pour les connecter automatiquement ; les autres restent invisibles.',
+      ' auf Ihren Geräten für sofortige Kopplung; andere Geräte bleiben unsichtbar.'
+    ],
+    '2. 单独发送与跨网连接：': [
+      '2. 1-on-1 & Cross-Network: ',
+      '2. 個別送信＆別ネットワーク接続：',
+      '2. 개별 전송 및 외부망 연결: ',
+      '2. 單獨傳送與跨網連線：',
+      '2. Envío 1 a 1 y redes externas: ',
+      '2. Envoi 1-à-1 & hors réseau : ',
+      '2. Einzelversand & Fernverbindung: '
+    ],
+    '点击左侧设备进入': [
+      'Click a device on the left for ',
+      '左の端末をクリックして',
+      '왼쪽 기기를 클릭해 ',
+      '點擊左側裝置進入',
+      'Haz clic en un equipo a la izquierda para ',
+      'Cliquez sur un appareil à gauche pour ',
+      'Links ein Gerät anklicken für '
+    ],
+    '，跨网可扫码或输入对方 6 位数字 ID。': [
+      ', or scan QR / enter a 6-digit ID across networks.',
+      'へ切替。別ネットワーク間はQRスキャンまたは6桁IDで接続できます。',
+      '으로 전환하고, 다른 네트워크에서는 QR 스캔이나 6자리 ID를 입력하세요.',
+      '，跨網可掃碼或輸入對方 6 位數字 ID。',
+      ', o escanea el QR / ingresa el ID de 6 dígitos entre distintas redes.',
+      ', ou scannez le QR / entrez l’ID à 6 chiffres hors du réseau local.',
+      ', oder netzübergreifend QR scannen bzw. 6-stellige ID eingeben.'
+    ],
+    '3. 防熄屏断传与贴图：': [
+      '3. Screen-Off Resume & Paste: ',
+      '3. 画面消灯レジューム＆スクショ貼付：',
+      '3. 화면 꺼짐 자동 이어받기 및 붙여넣기: ',
+      '3. 防熄屏斷傳與貼圖：',
+      '3. Reanudación tras bloqueo y pegado: ',
+      '3. Reprise après veille & capture : ',
+      '3. Display-Aus-Fortsetzung & Einfügen: '
+    ],
+    '支持手机熄屏亮屏': [
+      'Supports mobile screen-sleep ',
+      'スマホの画面消灯・復帰時の',
+      '모바일 화면 꺼짐·켜짐 시 ',
+      '支援手機熄屏亮屏',
+      'Admite ',
+      'Prend en charge la ',
+      'Unterstützt '
+    ],
+    '自动断点续传': [
+      'auto chunk-resume',
+      '自動レジューム再送',
+      '자동 이어전송',
+      '自動斷點續傳',
+      'reanudación automática',
+      'reprise automatique après mise en veille',
+      'automatische Fortsetzung nach Display-Ruhezustand'
+    ],
+    '、拖拽超大文件或按': [
+      ', drag & drop huge files, or press ',
+      '、大容量ファイルのドロップ、',
+      ', 대용량 파일 드래그 및 ',
+      '、拖曳超大檔案或按',
+      ', arrastrar archivos enormes o pulsar ',
+      ', le glisser-déposer de gros fichiers ou ',
+      ', große Dateien per Drag & Drop oder '
+    ],
+    'Ctrl + V 发送截图': [
+      'Ctrl + V to send screenshots',
+      'Ctrl + V でスクショ送信に対応',
+      'Ctrl + V 스크린샷 전송 지원',
+      'Ctrl + V 傳送截圖',
+      'Ctrl + V para enviar capturas',
+      'Ctrl + V pour coller une capture',
+      'Strg + V für Screenshots'
+    ],
+    '当前走服务器内存极速中转，点击可立即重新尝试建立 P2P 直连': [
+      'Currently using zero-disk memory relay — click to retry direct P2P connection now',
+      '現在メモリ中継モードです。クリックするとP2P直結の再確立を試行します',
+      '현재 서버 메모리 릴레이 중입니다. 클릭하면 즉시 P2P 직결 재연결을 시도합니다',
+      '目前走伺服器記憶體極速中轉，點擊可立即重新嘗試建立 P2P 直連',
+      'Usando relé en memoria sin disco — haz clic para reintentar conexión P2P directa',
+      'Relais mémoire actif — cliquez pour retenter une connexion P2P directe',
+      'Aktuell Speicher-Relay — klicken, um P2P-Direktverbindung erneut aufzubauen'
+    ],
+    '正在重新尝试建立 P2P 直连通道...': [
+      'Retrying direct WebRTC P2P connection...',
+      'P2P直結チャンネルの再接続を試行中...',
+      'P2P 직결 채널 재연결을 시도하는 중...',
+      '正在重新嘗試建立 P2P 直連通道...',
+      'Reintentando establecer canal P2P directo...',
+      'Nouvelle tentative de connexion P2P directe...',
+      'P2P-Direktverbindung wird erneut aufgebaut...'
     ]
   };
 

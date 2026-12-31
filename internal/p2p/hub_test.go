@@ -229,3 +229,114 @@ func TestHub_TokenSessionResume_ZombieSocketAndGraceQueue(t *testing.T) {
 		t.Fatalf("expected 1-on-1 relay-data delivered after auto-heal, got %+v", gotDirect)
 	}
 }
+
+func boolPtr(v bool) *bool { return &v }
+
+func TestHub_ThreeDevicesOptInAutoDiscoverAndAutoPair(t *testing.T) {
+	hub := NewHub()
+	srv := httptest.NewServer(http.HandlerFunc(hub.HandleWS))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	sameNetHdr := http.Header{"X-Forwarded-For": []string{"203.0.113.50"}}
+	neighborNetHdr := http.Header{"X-Forwarded-For": []string{"203.0.113.51"}}
+
+	// Device 1 checks auto-discovery (discover=1&autopair=1)
+	d1, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=111111&nickname=Dev1&token=tok_dev1_00000001&discover=1&autopair=1", sameNetHdr)
+	if err != nil {
+		t.Fatalf("dial d1: %v", err)
+	}
+	defer d1.Close()
+	w1 := readMsgType(t, d1, "welcome")
+	if len(w1.LANPeers) != 0 {
+		t.Fatalf("expected 0 peers initially, got %+v", w1.LANPeers)
+	}
+
+	// Device 2 on SAME network checks auto-discovery -> must auto-discover AND auto-pair with Device 1 without QR/ID!
+	d2, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=222222&nickname=Dev2&token=tok_dev2_00000002&discover=1&autopair=1", sameNetHdr)
+	if err != nil {
+		t.Fatalf("dial d2: %v", err)
+	}
+	defer d2.Close()
+	w2 := readMsgType(t, d2, "welcome")
+	if len(w2.LANPeers) != 1 || w2.LANPeers[0].ID != "111111" {
+		t.Fatalf("expected d2 to discover d1, got %+v", w2.LANPeers)
+	}
+	ready2 := readMsgType(t, d2, "pair-ready")
+	if ready2.From != "111111" || ready2.Via != "auto-lan" {
+		t.Fatalf("expected d2 auto-lan pair-ready with 111111, got %+v", ready2)
+	}
+	inc1 := readMsgType(t, d1, "pair-incoming")
+	if inc1.From != "222222" || inc1.Via != "auto-lan" {
+		t.Fatalf("expected d1 auto-lan pair-incoming from 222222, got %+v", inc1)
+	}
+
+	// Device 3 on SAME network does NOT check auto-discovery (discover=0&autopair=0) -> invisible in both directions!
+	d3, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=333333&nickname=Dev3&token=tok_dev3_00000003&discover=0&autopair=0", sameNetHdr)
+	if err != nil {
+		t.Fatalf("dial d3: %v", err)
+	}
+	defer d3.Close()
+	w3 := readMsgType(t, d3, "welcome")
+	if len(w3.LANPeers) != 0 || len(w3.PairedPeers) != 0 {
+		t.Fatalf("expected unchecked d3 to neither discover nor auto-pair, got %+v", w3)
+	}
+	lp1 := readMsgType(t, d1, "lan-peers")
+	for _, p := range lp1.LANPeers {
+		if p.ID == "333333" {
+			t.Fatalf("unchecked d3 must NOT appear in d1 lan-peers: %+v", lp1.LANPeers)
+		}
+	}
+
+	// Device 4 on adjacent /24 IP (203.0.113.51) even with discover=1 must NOT be treated as same network
+	d4, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=444444&nickname=Neighbor&token=tok_dev4_00000004&discover=1&autopair=1", neighborNetHdr)
+	if err != nil {
+		t.Fatalf("dial d4: %v", err)
+	}
+	defer d4.Close()
+	w4 := readMsgType(t, d4, "welcome")
+	if len(w4.LANPeers) != 0 {
+		t.Fatalf("adjacent public IP must be isolated from 203.0.113.50 LAN group, got %+v", w4.LANPeers)
+	}
+
+	// Now Device 3 checks the box live -> immediately auto-pairs with d1 and d2!
+	if err := d3.WriteJSON(wsMessage{
+		Type:         "set-discoverable",
+		Discoverable: boolPtr(true),
+		AutoPair:     boolPtr(true),
+	}); err != nil {
+		t.Fatalf("d3 set-discoverable true: %v", err)
+	}
+	r3a := readMsgType(t, d3, "pair-ready")
+	r3b := readMsgType(t, d3, "pair-ready")
+	if r3a.From != "111111" || r3b.From != "222222" {
+		t.Fatalf("expected d3 to auto-pair with 111111 and 222222, got %+v / %+v", r3a, r3b)
+	}
+	inc1From3 := readMsgType(t, d1, "pair-incoming")
+	if inc1From3.From != "333333" || inc1From3.Via != "auto-lan" {
+		t.Fatalf("expected d1 pair-incoming from 333333, got %+v", inc1From3)
+	}
+
+	// Now Device 2 unchecks auto-discovery -> cleanly unpairs its auto-lan sessions and goes hidden
+	if err := d2.WriteJSON(wsMessage{
+		Type:         "set-discoverable",
+		Discoverable: boolPtr(false),
+		AutoPair:     boolPtr(false),
+	}); err != nil {
+		t.Fatalf("d2 set-discoverable false: %v", err)
+	}
+	unp1 := readMsgType(t, d1, "peer-unpaired")
+	if unp1.From != "222222" || unp1.Via != "auto-lan" {
+		t.Fatalf("expected d1 to receive peer-unpaired for 222222, got %+v", unp1)
+	}
+}
+
+func TestDeriveLANGroup_SpoofProtection(t *testing.T) {
+	reqSpoof, _ := http.NewRequest(http.MethodGet, "http://example.com/api/p2p/ws", nil)
+	reqSpoof.RemoteAddr = "198.51.100.99:54321"
+	reqSpoof.Header.Set("X-Forwarded-For", "203.0.113.50")
+
+	if got := deriveLANGroup(reqSpoof); got != "pub-198.51.100.99" {
+		t.Fatalf("expected untrusted public RemoteAddr to ignore forged XFF, got %s", got)
+	}
+}

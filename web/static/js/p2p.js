@@ -8,8 +8,11 @@
   const SAVED_CHAT_KEY = 'droprelay_p2p_saved_chat_v2';
   const CLOSED_SNAP_KEY = 'droprelay_p2p_closed_snap_v2';
   const CONFIRM_RECV_KEY = 'vitoolbox_p2p_confirm_recv_v1';
+  const AUTO_DISCOVER_KEY = 'droprelay_p2p_auto_discover_v1';
 
   const SESSION_TTL_MS = 12 * 3600 * 1000; // 12 hours pairing & tab identity retention
+  const MOBILE_SLEEP_RESUME_MS = 180 * 1000; // 3-minute mobile screen-off pause & chunk-resume window
+  const WS_HEARTBEAT_MS = 22 * 1000; // Client keepalive ping while visible
   // 60 KB raw binary chunk:
   // - WebRTC binary frame: 61,440 B + ~26 B binary header = 61,466 B (< 65,536 B cross-browser 64 KB SCTP maxMessageSize)
   // - WebSocket relay fallback: 61,440 B (divisible by 3) -> 81,920 B base64 (~82 KB JSON, well below 256 KB WS maxMessageSize)
@@ -27,9 +30,9 @@
 
   const ICE_CONFIG = {
     iceServers: [
-      { urls: 'stun:stun.qq.com:3478' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
       { urls: 'stun:stun.miwifi.com:3478' },
-      { urls: 'stun:stun.aliyun.com:3478' }
+      { urls: 'stun:stun.l.google.com:19302' }
     ]
   };
 
@@ -150,6 +153,12 @@
     const raw = safeLocalGet(CONFIRM_RECV_KEY);
     if (raw === null) return true;
     return raw !== 'false' && raw !== '0';
+  }
+
+  // Opt-in same-LAN auto-discovery & zero-QR/zero-ID P2P auto-pairing (unchecked by default for public-network privacy)
+  function loadAutoDiscover() {
+    const raw = safeLocalGet(AUTO_DISCOVER_KEY);
+    return raw === 'true' || raw === '1';
   }
 
   function sanitizeTransferId(raw) {
@@ -361,6 +370,7 @@
     let myNick = ident.nick;
     const myToken = ident.token;
     let confirmBeforeReceive = loadConfirmBeforeReceive();
+    let autoDiscover = loadAutoDiscover();
 
     if (initialConnectId) {
       stripConnectParamsFromUrl();
@@ -371,8 +381,13 @@
 
     let ws = null;
     let wsReadyWaiters = [];
+    let resumeWaiters = [];
     const pendingWsMessages = [];
     let reconnectTimer = null;
+    let wsHeartbeatTimer = null;
+    let wsPongProbeTimer = null;
+    let lastWsActivityAt = 0;
+    let wakeLockSentinel = null;
     let unmounted = false;
     let serverLanIps = [];
     let selectedLanIp = '';
@@ -403,6 +418,9 @@
     const incomingTransfers = new Map();
     // Map<transferId, OutgoingTransfer>
     const outgoingTransfers = new Map();
+    // Recently finalized incoming transfer IDs so a waking mobile sender can confirm completion without re-sending
+    const completedIncomingIds = new Set();
+    const completedIncomingOrder = [];
     const blobUrls = [];
 
     container.innerHTML = `
@@ -453,6 +471,26 @@
                 >
                 <button type="submit" class="pair-btn">连接</button>
               </form>
+
+              <div
+                class="toggle-pill p2p-confirm-pill p2p-check-pill ${autoDiscover ? 'active' : ''}"
+                id="p2pAutoDiscoverToggle"
+                role="checkbox"
+                aria-checked="${autoDiscover}"
+                tabindex="0"
+                title="勾选后同网同样勾选该项的设备将自动互相发现并建立 P2P 直连，免扫码免输 ID；未勾选设备互相不可见"
+              >
+                <span class="p2p-checkbox-box" aria-hidden="true">${viIcon('check', 12)}</span>
+                <div class="p2p-confirm-pill-info">
+                  <span class="p2p-confirm-pill-title">
+                    ${viIcon('wifi', 14)}
+                    <span>同网自动发现并直连</span>
+                  </span>
+                  <span class="p2p-confirm-pill-sub" id="p2pAutoDiscoverSub">
+                    ${autoDiscover ? '已勾选：同网已勾选设备自动互连，免扫码免 ID' : '未勾选：对同网隐身，勾选后免扫码自动互连'}
+                  </span>
+                </div>
+              </div>
 
               <div
                 class="toggle-pill p2p-confirm-pill ${confirmBeforeReceive ? 'active' : ''}"
@@ -531,9 +569,9 @@
                   内置本地信令与同网自动发现，页面刷新自动保持配对，文件与文字<strong>绝不落盘服务器</strong>：
                 </p>
                 <div style="display:flex;flex-direction:column;gap:6px;color:var(--text-main);font-size:0.82rem;">
-                  <div><strong>1. 同网直连与单独发送：</strong>左侧点击具体设备即可进入<strong>单独发送</strong>，或直接点击设备右侧「发文件」定向投递。</div>
-                  <div><strong>2. 跨网 6 位码 / 扫码：</strong>输入对方 6 位数字 ID，或手机扫描右上角「扫码配对」二维码自动直连。</div>
-                  <div><strong>3. 拖拽与贴图：</strong>支持发送文字、<strong>拖拽任意大文件</strong>，或按 <strong>Ctrl + V 发送剪贴板截图</strong>。</div>
+                  <div><strong>1. 同网免扫码自动互连：</strong>两台同网设备勾选左侧<strong>「同网自动发现并直连」</strong>即可自动配对直连，未勾选设备互相隐身。</div>
+                  <div><strong>2. 单独发送与跨网连接：</strong>点击左侧设备进入<strong>单独发送</strong>，跨网可扫码或输入对方 6 位数字 ID。</div>
+                  <div><strong>3. 防熄屏断传与贴图：</strong>支持手机熄屏亮屏<strong>自动断点续传</strong>、拖拽超大文件或按 <strong>Ctrl + V 发送截图</strong>。</div>
                 </div>
               </div>
             </div>
@@ -1004,6 +1042,85 @@
       list.forEach((fn) => fn(ok));
     }
 
+    function wakeAllResumeWaiters() {
+      if (!resumeWaiters.length) return;
+      const list = resumeWaiters;
+      resumeWaiters = [];
+      list.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+    }
+
+    function hasActiveTransfers() {
+      if (outgoingTransfers.size > 0) return true;
+      for (const tr of incomingTransfers.values()) {
+        if (tr && tr.state === 'accepted' && !tr.finalized) return true;
+      }
+      return false;
+    }
+
+    function hasActiveTransferWithPeer(peerId) {
+      if (!peerId) return false;
+      for (const tx of outgoingTransfers.values()) {
+        if (tx.cancelled) continue;
+        const ps = tx.peerStates.get(peerId);
+        if (ps && (ps.status === 'streaming' || ps.status === 'awaiting-complete')) return true;
+      }
+      for (const tr of incomingTransfers.values()) {
+        if (tr.fromId === peerId && tr.state === 'accepted' && !tr.finalized && tr.receivedChunks > 0) return true;
+      }
+      return false;
+    }
+
+    function rememberCompletedIncoming(transferId) {
+      if (!transferId || completedIncomingIds.has(transferId)) return;
+      completedIncomingIds.add(transferId);
+      completedIncomingOrder.push(transferId);
+      if (completedIncomingOrder.length > 200) {
+        const old = completedIncomingOrder.shift();
+        completedIncomingIds.delete(old);
+      }
+    }
+
+    function computeContiguousChunks(tr) {
+      if (!tr || !tr.chunks) return 0;
+      let k = 0;
+      while (k < tr.totalChunks && (tr.chunks[k] instanceof Uint8Array)) {
+        k++;
+      }
+      return k;
+    }
+
+    // Acquire Screen Wake Lock during active P2P file transfers (supported on HTTPS & localhost mobile browsers)
+    async function syncTransferWakeLock() {
+      const needLock = !unmounted &&
+        (typeof document === 'undefined' || document.visibilityState !== 'hidden') &&
+        hasActiveTransfers();
+
+      if (needLock) {
+        if (wakeLockSentinel) return;
+        try {
+          if (typeof navigator !== 'undefined' && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+            const sentinel = await navigator.wakeLock.request('screen');
+            if (unmounted || !hasActiveTransfers()) {
+              try { await sentinel.release(); } catch (_) {}
+              return;
+            }
+            wakeLockSentinel = sentinel;
+            if (typeof sentinel.addEventListener === 'function') {
+              sentinel.addEventListener('release', () => {
+                if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+              });
+            }
+          }
+        } catch (_) {}
+      } else if (wakeLockSentinel) {
+        const cur = wakeLockSentinel;
+        wakeLockSentinel = null;
+        try { await cur.release(); } catch (_) {}
+      }
+    }
+
     function waitForWsOpen(timeoutMs = 5000) {
       if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve(true);
       if (unmounted) return Promise.resolve(false);
@@ -1020,33 +1137,118 @@
       });
     }
 
+    function startWsHeartbeat() {
+      if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+      wsHeartbeatTimer = setInterval(() => {
+        if (unmounted) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          wsSend({ type: 'ping' }, false);
+        }
+      }, WS_HEARTBEAT_MS);
+    }
+
     function connectSignaling() {
       if (unmounted) return;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (wsPongProbeTimer) {
+        clearTimeout(wsPongProbeTimer);
+        wsPongProbeTimer = null;
+      }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${proto}//${window.location.host}/api/p2p/ws?id=${encodeURIComponent(myId)}&nickname=${encodeURIComponent(myNick)}&token=${encodeURIComponent(myToken)}`;
-      ws = new WebSocket(url);
+      const discFlag = autoDiscover ? '1' : '0';
+      const url = `${proto}//${window.location.host}/api/p2p/ws?id=${encodeURIComponent(myId)}&nickname=${encodeURIComponent(myNick)}&token=${encodeURIComponent(myToken)}&discover=${discFlag}&autopair=${discFlag}`;
+      const sock = new WebSocket(url);
+      ws = sock;
 
-      ws.onopen = () => {
+      sock.onopen = () => {
+        if (ws !== sock) return;
+        lastWsActivityAt = Date.now();
         setWsStatus('信令网络已就绪', true);
+        startWsHeartbeat();
         resolveWsWaiters(true);
+        wakeAllResumeWaiters();
       };
 
-      ws.onmessage = (ev) => {
+      sock.onmessage = (ev) => {
+        if (ws !== sock) return;
+        lastWsActivityAt = Date.now();
         let msg = null;
         try { msg = JSON.parse(ev.data); } catch (_) { return; }
         handleSignalingMessage(msg);
       };
 
-      ws.onclose = () => {
-        if (unmounted) return;
+      sock.onclose = () => {
+        if (ws !== sock || unmounted) return;
         setWsStatus('连接已断开，正在重连...', false);
         if (reconnectTimer) clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(connectSignaling, 1500);
+        reconnectTimer = setTimeout(connectSignaling, 1200);
       };
 
-      ws.onerror = () => {
+      sock.onerror = () => {
+        if (ws !== sock || unmounted) return;
         setWsStatus('网络异常', false);
       };
+    }
+
+    // Immediate liveness probe & auto-recovery when a mobile phone screen turns back on or Wi-Fi wakes up
+    function handleDeviceWakeOrOnline() {
+      if (unmounted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+
+      syncTransferWakeLock();
+      wakeAllResumeWaiters();
+
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        connectSignaling();
+        return;
+      }
+
+      if (ws.readyState === WebSocket.OPEN) {
+        const beforePingTs = lastWsActivityAt;
+        const probedSock = ws;
+        const sent = wsSend({ type: 'ping' }, false);
+        if (!sent) {
+          try { probedSock.close(); } catch (_) {}
+          connectSignaling();
+          return;
+        }
+        if (wsPongProbeTimer) clearTimeout(wsPongProbeTimer);
+        wsPongProbeTimer = setTimeout(() => {
+          wsPongProbeTimer = null;
+          if (unmounted || ws !== probedSock) return;
+          if (lastWsActivityAt <= beforePingTs) {
+            // Mobile OS left a dead half-open TCP socket during screen sleep -> reconnect immediately!
+            try { probedSock.close(); } catch (_) {}
+            connectSignaling();
+          }
+        }, 1600);
+
+        // Nudge any relay-mode peers back onto direct WebRTC P2P and notify sender of active incoming resume offsets
+        peers.forEach((p) => {
+          p.rtcRetryCount = 0;
+          if (p.mode !== 'webrtc') {
+            ensureWebRTCConnected(p, String(myId) < String(p.id));
+          }
+        });
+        incomingTransfers.forEach((tr) => {
+          if (tr && tr.state === 'accepted' && !tr.finalized) {
+            tr.nackRounds = 0;
+            const senderPeer = peers.get(tr.fromId);
+            if (senderPeer) {
+              sendControlToPeer(senderPeer, {
+                kind: 'file-resume-state',
+                transferId: tr.transferId,
+                contiguousChunks: computeContiguousChunks(tr),
+                receivedChunks: tr.receivedChunks
+              });
+            }
+          }
+        });
+      }
     }
 
     function wsSend(obj, queueIfOffline = false) {
@@ -1092,23 +1294,22 @@
             refreshPairModalShowPane();
           }
 
-          lanPeers = msg.lan_peers || [];
+          lanPeers = autoDiscover ? (msg.lan_peers || []) : [];
 
-          // 1. Hydrate server-confirmed active pairings immediately (survives page refresh F5 / pull-to-refresh)
+          // 1. Hydrate server-confirmed active pairings immediately (survives page refresh F5 / mobile screen-off)
           const serverPairedSet = new Set();
           if (Array.isArray(msg.paired_peers)) {
             msg.paired_peers.forEach((pp) => {
               if (pp && /^\d{6}$/.test(pp.id) && pp.id !== myId) {
                 serverPairedSet.add(pp.id);
                 const ps = ensurePeerSession(pp.id, pp.nickname);
-                if (!ps.dc || ps.dc.readyState !== 'open') {
-                  startWebRTC(ps, true);
-                }
+                ps.rtcRetryCount = 0;
+                ensureWebRTCConnected(ps, true);
               }
             });
           }
 
-          // 2. Re-verify any locally persisted peers (e.g. page refreshed after >45s grace while peer is still online)
+          // 2. Re-verify any locally persisted peers (e.g. page refreshed or mobile woke after server grace expired)
           peers.forEach((p) => {
             if (!serverPairedSet.has(p.id)) {
               wsSend({ type: 'pair-request', to: p.id, via: 'resume', silent: true });
@@ -1137,6 +1338,23 @@
           syncMessagesVisibility();
           ViApp.refreshStats();
           flushPendingWsMessages();
+          wakeAllResumeWaiters();
+
+          // Notify senders of our exact contiguous chunk progress for any accepted incoming transfer after sleep
+          incomingTransfers.forEach((tr) => {
+            if (tr && tr.state === 'accepted' && !tr.finalized) {
+              tr.nackRounds = 0;
+              const senderPeer = peers.get(tr.fromId);
+              if (senderPeer) {
+                sendControlToPeer(senderPeer, {
+                  kind: 'file-resume-state',
+                  transferId: tr.transferId,
+                  contiguousChunks: computeContiguousChunks(tr),
+                  receivedChunks: tr.receivedChunks
+                });
+              }
+            }
+          });
 
           // Trigger QR / magic-link auto-pairing immediately once signaling is ready
           if (pendingAutoPair) {
@@ -1146,7 +1364,7 @@
         }
 
         case 'lan-peers': {
-          lanPeers = msg.lan_peers || [];
+          lanPeers = autoDiscover ? (msg.lan_peers || []) : [];
           renderPeerLists();
           if (pendingAutoPair && lanPeers.some((lp) => lp.id === pendingAutoPair.id)) {
             if (pendingAutoPair.retryTimer) {
@@ -1159,13 +1377,16 @@
         }
 
         case 'peer-reconnected': {
-          // Remote peer refreshed its page: tear down our stale pre-refresh RTCPeerConnection immediately
-          // so subsequent 1-on-1 messages/files never enter a dead DataChannel!
+          // Remote peer refreshed or woke up from mobile screen-off: tear down stale pre-sleep RTCPeerConnection
+          // and schedule clean WebRTC re-upgrade if their fresh offer hasn't arrived within 1.1s.
           const p = ensurePeerSession(msg.from, msg.nickname);
           closePeerWebRTC(p);
+          p.rtcRetryCount = 0;
+          scheduleWebRTCUpgradeRetry(p, 1100);
           persistSessionState(false);
           renderPeerLists();
           updateChatHeader();
+          wakeAllResumeWaiters();
           break;
         }
 
@@ -1204,44 +1425,62 @@
         case 'pair-ready': {
           const alreadyExisted = peers.has(msg.from);
           const peerSession = ensurePeerSession(msg.from, msg.nickname);
+          if (msg.via === 'qr' || msg.via === 'manual' || msg.via === 'lan') {
+            peerSession.pairedVia = msg.via;
+          } else if (!peerSession.pairedVia) {
+            peerSession.pairedVia = msg.via || 'manual';
+          }
           const isAutoQr = Boolean((pendingAutoPair && pendingAutoPair.id === msg.from && pendingAutoPair.via === 'qr') || msg.via === 'qr');
+          const isAutoLan = msg.via === 'auto-lan';
           if (pendingAutoPair && pendingAutoPair.id === msg.from) {
             clearPendingAutoPair();
           }
-          if (isPairModalOpen()) {
+          if (isPairModalOpen() && !isAutoLan) {
             closePairModal();
           }
 
           persistSessionState(false);
 
           if (!msg.silent && !alreadyExisted) {
-            selectChat(msg.from);
+            if (!isAutoLan || peers.size === 1) {
+              selectChat(msg.from);
+            }
             appendSysMsg(
               msg.from,
               isAutoQr
                 ? `扫码自动配对成功：已与 ${peerSession.nickname} (${msg.from}) 建立连接`
-                : `已与 ${peerSession.nickname} (${msg.from}) 建立会话`
+                : (isAutoLan
+                  ? `同网自动发现：已与 ${peerSession.nickname} (${msg.from}) 自动建立连接`
+                  : `已与 ${peerSession.nickname} (${msg.from}) 建立会话`)
             );
             ViApp.toast(
-              isAutoQr ? `已自动配对 ${peerSession.nickname}` : `已连接 ${peerSession.nickname}`,
+              isAutoQr
+                ? `已自动配对 ${peerSession.nickname}`
+                : (isAutoLan ? `同网自动发现：已连接 ${peerSession.nickname}` : `已连接 ${peerSession.nickname}`),
               'success'
             );
-          } else if (!msg.silent) {
+          } else if (!msg.silent && !isAutoLan) {
             selectChat(msg.from);
           }
 
-          if (!peerSession.dc || peerSession.dc.readyState !== 'open') {
-            startWebRTC(peerSession, true);
-          }
+          peerSession.rtcRetryCount = 0;
+          ensureWebRTCConnected(peerSession, true);
           renderPeerLists();
           flushQueuedDirectPayloads(msg.from);
+          wakeAllResumeWaiters();
           break;
         }
 
         case 'pair-incoming': {
           const alreadyExisted = peers.has(msg.from);
           const peerSession = ensurePeerSession(msg.from, msg.nickname);
-          const modalWasOpen = isPairModalOpen();
+          if (msg.via === 'qr' || msg.via === 'manual' || msg.via === 'lan') {
+            peerSession.pairedVia = msg.via;
+          } else if (!peerSession.pairedVia) {
+            peerSession.pairedVia = msg.via || 'manual';
+          }
+          const isAutoLan = msg.via === 'auto-lan';
+          const modalWasOpen = isPairModalOpen() && !isAutoLan;
           if (modalWasOpen) {
             closePairModal();
           }
@@ -1260,19 +1499,47 @@
               msg.from,
               isQrScan
                 ? `${peerSession.nickname} (${msg.from}) 已扫码与您自动配对`
-                : `${peerSession.nickname} (${msg.from}) 已与您建立连接`
+                : (isAutoLan
+                  ? `同网自动发现：已与 ${peerSession.nickname} (${msg.from}) 自动建立连接`
+                  : `${peerSession.nickname} (${msg.from}) 已与您建立连接`)
             );
             ViApp.toast(
-              isQrScan ? `${peerSession.nickname} 已扫码自动配对` : `${peerSession.nickname} 已连接`,
+              isQrScan
+                ? `${peerSession.nickname} 已扫码自动配对`
+                : (isAutoLan ? `同网自动发现：已连接 ${peerSession.nickname}` : `${peerSession.nickname} 已连接`),
               'success'
             );
           }
 
-          if (!peerSession.dc || peerSession.dc.readyState !== 'open') {
-            startWebRTC(peerSession, false);
+          // Do NOT clobber an already-connecting RTCPeerConnection (fixes dual-reconnect & simultaneous resume deadlock!);
+          // instead arm a backup upgrade check in case the initiator's offer was lost.
+          peerSession.rtcRetryCount = 0;
+          if (!isWebRTCHealthyOrConnecting(peerSession)) {
+            scheduleWebRTCUpgradeRetry(peerSession, 2800);
           }
           renderPeerLists();
           flushQueuedDirectPayloads(msg.from);
+          wakeAllResumeWaiters();
+          break;
+        }
+
+        case 'peer-unpaired': {
+          const p = peers.get(msg.from);
+          if (!p) break;
+          if (hasActiveTransferWithPeer(msg.from)) {
+            // Preserve session until active file transfer finishes
+            break;
+          }
+          queuedDirectPayloads.delete(msg.from);
+          handlePeerDisconnectTransfers(msg.from, true);
+          closePeerWebRTC(p, true);
+          peers.delete(msg.from);
+          persistSessionState(false);
+          if (currentChat === msg.from) {
+            selectChat(peers.size === 1 ? peers.keys().next().value : 'all');
+          } else {
+            renderPeerLists();
+          }
           break;
         }
 
@@ -1290,10 +1557,21 @@
 
         case 'peer-left': {
           const p = peers.get(msg.from);
+          if (hasActiveTransferWithPeer(msg.from)) {
+            // Hold mid-flight transfers in sleep-pause mode so if the peer's phone screen was turned off,
+            // unlocking and reconnecting resumes from the exact saved chunk offset!
+            pauseTransfersForPeerSleep(msg.from);
+            if (p) {
+              closePeerWebRTC(p, true);
+              peers.delete(msg.from);
+              renderPeerLists();
+            }
+            break;
+          }
           queuedDirectPayloads.delete(msg.from);
-          handlePeerDisconnectTransfers(msg.from);
+          handlePeerDisconnectTransfers(msg.from, true);
           if (p) {
-            closePeerWebRTC(p);
+            closePeerWebRTC(p, true);
             peers.delete(msg.from);
             persistSessionState(false);
             appendSysMsg(msg.from, `${p.nickname} (${msg.from}) 已断开连接`);
@@ -1327,10 +1605,17 @@
         p = {
           id: peerId,
           nickname: nickname || (lanMatch ? lanMatch.nickname : `设备 ${peerId}`),
+          pairedVia: '',
           pc: null,
           dc: null,
           mode: 'relay',
           rtcRoute: '', // '' | 'lan' | 'wan'
+          rtcConnectStartedAt: 0,
+          rtcRetryCount: 0,
+          rtcRetryTimer: null,
+          makingOffer: false,
+          ignoreOffer: false,
+          isSettingRemoteAnswerPending: false,
           unread: 0,
           remoteDescSet: false,
           pendingCandidates: [],
@@ -1343,15 +1628,78 @@
       return p;
     }
 
-    function closePeerWebRTC(p) {
+    function clearWebRTCRetryTimer(p) {
+      if (p && p.rtcRetryTimer) {
+        clearTimeout(p.rtcRetryTimer);
+        p.rtcRetryTimer = null;
+      }
+    }
+
+    function closePeerWebRTC(p, stopRetry = false) {
+      if (stopRetry) {
+        clearWebRTCRetryTimer(p);
+      }
       try { if (p.dc) p.dc.close(); } catch (_) {}
       try { if (p.pc) p.pc.close(); } catch (_) {}
       p.dc = null;
       p.pc = null;
       p.mode = 'relay';
       p.rtcRoute = '';
+      p.rtcConnectStartedAt = 0;
+      p.makingOffer = false;
+      p.ignoreOffer = false;
+      p.isSettingRemoteAnswerPending = false;
       p.remoteDescSet = false;
       p.pendingCandidates = [];
+    }
+
+    function isWebRTCHealthyOrConnecting(p) {
+      if (!p) return false;
+      if (p.dc && p.dc.readyState === 'open') return true;
+      if (!p.pc) return false;
+      const st = p.pc.connectionState || p.pc.iceConnectionState || 'new';
+      if (st === 'connected' || st === 'completed') {
+        return Boolean(p.dc && (p.dc.readyState === 'open' || p.dc.readyState === 'connecting'));
+      }
+      if (st === 'failed' || st === 'closed' || st === 'disconnected') return false;
+      const ageMs = Date.now() - (p.rtcConnectStartedAt || 0);
+      return ageMs >= 0 && ageMs < 8500;
+    }
+
+    function ensureWebRTCConnected(peerSession, preferInitiator = true) {
+      if (unmounted || !peerSession || typeof RTCPeerConnection === 'undefined') return;
+      if (isWebRTCHealthyOrConnecting(peerSession)) return;
+      if (preferInitiator) {
+        startWebRTC(peerSession, true);
+      } else {
+        scheduleWebRTCUpgradeRetry(peerSession, 2500);
+      }
+    }
+
+    function scheduleWebRTCUpgradeRetry(peerSession, customDelayMs = 0) {
+      if (unmounted || !peerSession || typeof RTCPeerConnection === 'undefined') return;
+      if (peerSession.mode === 'webrtc' && peerSession.dc && peerSession.dc.readyState === 'open') return;
+      if (peerSession.rtcRetryTimer) return;
+      if ((peerSession.rtcRetryCount || 0) >= 6 && !customDelayMs) return;
+
+      const baseDelay = customDelayMs > 0
+        ? customDelayMs
+        : Math.min(25000, 3800 * Math.pow(1.7, peerSession.rtcRetryCount || 0));
+      // Add deterministic asymmetry so smaller-ID peer probes slightly earlier than larger-ID peer
+      const roleJitter = String(myId) < String(peerSession.id) ? 0 : 900;
+
+      peerSession.rtcRetryTimer = setTimeout(() => {
+        peerSession.rtcRetryTimer = null;
+        if (unmounted || !peers.has(peerSession.id)) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          scheduleWebRTCUpgradeRetry(peerSession, 3000);
+          return;
+        }
+        if (isWebRTCHealthyOrConnecting(peerSession)) return;
+        peerSession.rtcRetryCount = (peerSession.rtcRetryCount || 0) + 1;
+        startWebRTC(peerSession, true);
+      }, Math.round(baseDelay + roleJitter));
     }
 
     function formatPeerWebRTCBadge(p, compact = false) {
@@ -1397,7 +1745,7 @@
 
     function startWebRTC(peerSession, isInitiator) {
       if (typeof RTCPeerConnection === 'undefined') return;
-      closePeerWebRTC(peerSession);
+      closePeerWebRTC(peerSession, false);
 
       let pc;
       try {
@@ -1406,6 +1754,10 @@
         return;
       }
       peerSession.pc = pc;
+      peerSession.rtcConnectStartedAt = Date.now();
+      peerSession.makingOffer = false;
+      peerSession.ignoreOffer = false;
+      peerSession.isSettingRemoteAnswerPending = false;
       peerSession.remoteDescSet = false;
       peerSession.pendingCandidates = [];
 
@@ -1426,6 +1778,9 @@
             renderPeerLists();
             updateChatHeader();
           }
+          if (st === 'failed' || st === 'disconnected') {
+            scheduleWebRTCUpgradeRetry(peerSession);
+          }
         }
       };
       pc.onconnectionstatechange = checkConnFallback;
@@ -1440,9 +1795,12 @@
           if (peerSession.dc !== dc) return;
           try { dc.binaryType = 'arraybuffer'; } catch (_) {}
           try { dc.bufferedAmountLowThreshold = WEBRTC_LOW_WATER; } catch (_) {}
+          clearWebRTCRetryTimer(peerSession);
+          peerSession.rtcRetryCount = 0;
           peerSession.mode = 'webrtc';
           renderPeerLists();
           updateChatHeader();
+          wakeAllResumeWaiters();
           probeWebRTCRoute(peerSession, pc);
           setTimeout(() => probeWebRTCRoute(peerSession, pc), 700);
         };
@@ -1452,6 +1810,7 @@
           peerSession.rtcRoute = '';
           renderPeerLists();
           updateChatHeader();
+          scheduleWebRTCUpgradeRetry(peerSession);
         };
         dc.onerror = () => {
           if (peerSession.dc !== dc) return;
@@ -1459,6 +1818,7 @@
           peerSession.rtcRoute = '';
           renderPeerLists();
           updateChatHeader();
+          scheduleWebRTCUpgradeRetry(peerSession);
         };
         dc.onmessage = (ev) => {
           const raw = ev.data;
@@ -1489,6 +1849,7 @@
         try {
           const dc = pc.createDataChannel('vitoolbox-p2p', { ordered: true });
           bindChannel(dc);
+          peerSession.makingOffer = true;
           pc.createOffer()
             .then((offer) => {
               if (peerSession.pc !== pc) return null;
@@ -1498,57 +1859,104 @@
               if (peerSession.pc !== pc || !pc.localDescription) return;
               wsSend({ type: 'signal', to: peerSession.id, signal: { sdp: pc.localDescription } });
             })
-            .catch(() => {});
-        } catch (_) {}
+            .catch(() => {
+              scheduleWebRTCUpgradeRetry(peerSession);
+            })
+            .finally(() => {
+              if (peerSession.pc === pc) {
+                peerSession.makingOffer = false;
+              }
+            });
+          // Schedule automatic background retry if initial ICE handshake does not open within retry window
+          scheduleWebRTCUpgradeRetry(peerSession, 9500);
+        } catch (_) {
+          peerSession.makingOffer = false;
+        }
       } else {
         pc.ondatachannel = (ev) => bindChannel(ev.channel);
       }
     }
 
+    // W3C Perfect Negotiation signaling handler: deterministically resolves simultaneous offer glare without deadlock
     function handleWebRTCSignal(fromId, sig) {
       const p = ensurePeerSession(fromId);
       if (!sig) return;
+      const polite = String(myId) > String(fromId);
 
       p.sigQueue = p.sigQueue.then(async () => {
-        if (!p.pc && sig.sdp && sig.sdp.type === 'offer') {
-          startWebRTC(p, false);
-        }
-        const pc = p.pc;
-        if (!pc) return;
-
         try {
           if (sig.sdp) {
-            if (sig.sdp.type === 'offer' && pc.signalingState !== 'stable') {
-              if (myId < fromId) return;
-              startWebRTC(p, false);
-            }
-            const activePc = p.pc;
-            if (!activePc) return;
-            await activePc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
-            p.remoteDescSet = true;
+            const isOffer = sig.sdp.type === 'offer';
+            if (isOffer) {
+              if (!p.pc || p.pc.signalingState === 'closed') {
+                startWebRTC(p, false);
+              } else {
+                const readyForOffer = !p.makingOffer &&
+                  (p.pc.signalingState === 'stable' || p.isSettingRemoteAnswerPending);
+                const offerCollision = !readyForOffer;
+                p.ignoreOffer = !polite && offerCollision;
+                if (p.ignoreOffer) {
+                  return;
+                }
+                if (offerCollision) {
+                  // Polite peer cleanly replaces colliding outgoing PC with a clean responder PC
+                  startWebRTC(p, false);
+                }
+              }
 
-            while (p.pendingCandidates.length > 0) {
-              const cand = p.pendingCandidates.shift();
-              try {
-                await activePc.addIceCandidate(new RTCIceCandidate(cand));
-              } catch (_) {}
-            }
+              const activePc = p.pc;
+              if (!activePc) return;
+              await activePc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+              p.remoteDescSet = true;
 
-            if (sig.sdp.type === 'offer') {
+              while (p.pendingCandidates.length > 0) {
+                const cand = p.pendingCandidates.shift();
+                try {
+                  await activePc.addIceCandidate(new RTCIceCandidate(cand));
+                } catch (_) {}
+              }
+
               const answer = await activePc.createAnswer();
+              if (p.pc !== activePc) return;
               await activePc.setLocalDescription(answer);
-              wsSend({ type: 'signal', to: fromId, signal: { sdp: activePc.localDescription } });
+              if (p.pc === activePc && activePc.localDescription) {
+                wsSend({ type: 'signal', to: fromId, signal: { sdp: activePc.localDescription } });
+              }
+            } else {
+              // Answer received
+              p.ignoreOffer = false;
+              const activePc = p.pc;
+              if (!activePc || activePc.signalingState !== 'have-local-offer') return;
+              p.isSettingRemoteAnswerPending = true;
+              try {
+                await activePc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+              } finally {
+                p.isSettingRemoteAnswerPending = false;
+              }
+              p.remoteDescSet = true;
+
+              while (p.pendingCandidates.length > 0) {
+                const cand = p.pendingCandidates.shift();
+                try {
+                  await activePc.addIceCandidate(new RTCIceCandidate(cand));
+                } catch (_) {}
+              }
             }
           } else if (sig.candidate) {
-            if (!p.remoteDescSet || !pc.remoteDescription || !pc.remoteDescription.type) {
+            if (p.ignoreOffer) return;
+            const activePc = p.pc;
+            if (!activePc || !p.remoteDescSet || !activePc.remoteDescription || !activePc.remoteDescription.type) {
               if (p.pendingCandidates.length < 64) {
                 p.pendingCandidates.push(sig.candidate);
               }
             } else {
-              await pc.addIceCandidate(new RTCIceCandidate(sig.candidate));
+              await activePc.addIceCandidate(new RTCIceCandidate(sig.candidate));
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          p.isSettingRemoteAnswerPending = false;
+          scheduleWebRTCUpgradeRetry(p);
+        }
       });
     }
 
@@ -1611,7 +2019,10 @@
       }
 
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        const ready = await waitForWsOpen(5000);
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          throw new Error('signaling_disconnected');
+        }
+        const ready = await waitForWsOpen(220);
         if (!ready) throw new Error('signaling_disconnected');
       }
       const payloadObj = {
@@ -1699,6 +2110,7 @@
       if (currentChat === 'all') {
         titleEl.textContent = `当前频道：群发 (${peers.size} 台已连设备)`;
         badgeEl.style.display = 'none';
+        badgeEl.onclick = null;
         if (backAllBtn) backAllBtn.style.display = 'none';
         inputEl.placeholder = '群发给所有已连设备 (Enter 发送，点击左侧设备可单独发送)...';
       } else {
@@ -1706,8 +2118,21 @@
         const name = p ? `${p.nickname} (${p.id})` : currentChat;
         titleEl.textContent = `单独发送：${name}`;
         badgeEl.style.display = 'inline-flex';
-        badgeEl.className = p?.mode === 'webrtc' ? 'vi-badge ok' : 'vi-badge';
+        const isWebRTC = p?.mode === 'webrtc';
+        badgeEl.className = isWebRTC ? 'vi-badge ok' : 'vi-badge clickable-badge';
         badgeEl.textContent = formatPeerWebRTCBadge(p, false);
+        if (!isWebRTC && p) {
+          badgeEl.title = '当前走服务器内存极速中转，点击可立即重新尝试建立 P2P 直连';
+          badgeEl.onclick = () => {
+            p.rtcRetryCount = 0;
+            clearWebRTCRetryTimer(p);
+            startWebRTC(p, true);
+            ViApp.toast('正在重新尝试建立 P2P 直连通道...', 'info');
+          };
+        } else {
+          if (typeof badgeEl.removeAttribute === 'function') badgeEl.removeAttribute('title');
+          badgeEl.onclick = null;
+        }
         if (backAllBtn) backAllBtn.style.display = peers.size > 1 ? 'inline-flex' : 'none';
         inputEl.placeholder = `单独发送给 ${p ? p.nickname : currentChat} (Enter 发送，支持拖拽文件与 Ctrl+V 贴图)...`;
       }
@@ -2055,6 +2480,10 @@
         clearInterval(tr.nackTimer);
         tr.nackTimer = null;
       }
+      if (tr.sleepHoldTimer) {
+        clearTimeout(tr.sleepHoldTimer);
+        tr.sleepHoldTimer = null;
+      }
     }
 
     function clearPeerStateTimers(ps) {
@@ -2080,6 +2509,11 @@
         const fn = ps.wakeDrain;
         ps.wakeDrain = null;
         fn();
+      }
+      if (typeof ps.wakeResumeSync === 'function') {
+        const fn = ps.wakeResumeSync;
+        ps.wakeResumeSync = null;
+        fn(null);
       }
     }
 
@@ -2113,7 +2547,9 @@
       tr.finalized = true;
       clearIncomingTimers(tr);
       incomingTransfers.delete(tr.transferId);
+      rememberCompletedIncoming(tr.transferId);
       refreshPendingConfirmBar();
+      syncTransferWakeLock();
 
       try {
         let assembledBytes = 0;
@@ -2170,9 +2606,46 @@
       }
     }
 
+    function pauseIncomingForPeerSleep(tr) {
+      if (!tr || tr.finalized || tr.state !== 'accepted') return;
+      if (tr.nackTimer) {
+        clearInterval(tr.nackTimer);
+        tr.nackTimer = null;
+      }
+      const pct = tr.size > 0
+        ? Math.min(99, Math.round((tr.receivedBytes / tr.size) * 100))
+        : Math.min(99, Math.round((tr.receivedChunks / Math.max(1, tr.totalChunks)) * 100));
+      updateTransferCard(tr.transferId, {
+        pct,
+        label: `暂停接收 ${pct}% · 等待发送方亮屏重连续传...`,
+        statTone: 'pending',
+        sizeText: `${ViApp.formatBytes(tr.receivedBytes)} / ${ViApp.formatBytes(tr.size)}`,
+        speedText: ''
+      });
+      if (!tr.sleepHoldTimer) {
+        tr.sleepHoldTimer = setTimeout(() => {
+          tr.sleepHoldTimer = null;
+          if (unmounted || tr.finalized || !incomingTransfers.has(tr.transferId)) return;
+          clearIncomingTimers(tr);
+          tr.chunks = null;
+          incomingTransfers.delete(tr.transferId);
+          syncTransferWakeLock();
+          updateTransferCard(tr.transferId, {
+            barState: 'aborted',
+            label: '连接已断开，传输中断',
+            statTone: 'danger',
+            sizeText: ViApp.formatBytes(tr.size),
+            speedText: '',
+            showConfirm: false,
+            showCancel: false
+          });
+        }, MOBILE_SLEEP_RESUME_MS);
+      }
+    }
+
     function scheduleMissingChunksRecovery(tr) {
       if (!tr || tr.finalized || tr.nackTimer) return;
-      let rounds = 0;
+      tr.nackRounds = 0;
       const checkMissing = () => {
         if (unmounted || tr.finalized || !incomingTransfers.has(tr.transferId) || !tr.chunks) {
           if (tr.nackTimer) {
@@ -2186,10 +2659,16 @@
           return;
         }
         const peerSession = peers.get(tr.fromId);
-        if (!peerSession || rounds >= 8) {
+        if (!peerSession || (tr.nackRounds || 0) >= 12) {
+          // Hold partial chunks in sleep-resume buffer instead of nuking them immediately when mobile peer sleeps
+          if (tr.receivedChunks > 0) {
+            pauseIncomingForPeerSleep(tr);
+            return;
+          }
           clearIncomingTimers(tr);
           tr.chunks = null;
           incomingTransfers.delete(tr.transferId);
+          syncTransferWakeLock();
           updateTransferCard(tr.transferId, {
             barState: 'aborted',
             label: '连接已断开，传输中断',
@@ -2201,7 +2680,7 @@
           });
           return;
         }
-        rounds++;
+        tr.nackRounds = (tr.nackRounds || 0) + 1;
         const missing = [];
         for (let i = 0; i < tr.totalChunks && missing.length < 24; i++) {
           if (!(tr.chunks[i] instanceof Uint8Array)) {
@@ -2218,7 +2697,7 @@
           missing
         });
       };
-      tr.nackTimer = setInterval(checkMissing, 650);
+      tr.nackTimer = setInterval(checkMissing, 750);
     }
 
     function acceptIncomingTransfer(transferId) {
@@ -2250,6 +2729,7 @@
       tr.lastUiAt = 0;
       tr.speedTracker = createSpeedTracker();
       refreshPendingConfirmBar();
+      syncTransferWakeLock();
 
       updateTransferCard(transferId, {
         pct: 0,
@@ -2292,6 +2772,7 @@
       tr.chunks = null;
       incomingTransfers.delete(transferId);
       refreshPendingConfirmBar();
+      syncTransferWakeLock();
 
       updateTransferCard(transferId, {
         label: '已取消接收',
@@ -2314,6 +2795,8 @@
       if (!tx || tx.cancelled) return;
       tx.cancelled = true;
       outgoingTransfers.delete(transferId);
+      wakeAllResumeWaiters();
+      syncTransferWakeLock();
 
       tx.peerStates.forEach((ps, peerId) => {
         clearPeerStateTimers(ps);
@@ -2377,6 +2860,17 @@
             : (tx.size > 0
               ? Math.min(99, Math.round((ps.sentBytes / tx.size) * 100))
               : Math.min(99, Math.round((ps.sentChunks / Math.max(1, tx.totalChunks)) * 100)));
+          if (ps.pausedForSleep) {
+            updateTransferCard(tx.transferId, {
+              pct,
+              label: `暂停发送 ${pct}% · 亮屏或重连后自动续传...`,
+              statTone: 'pending',
+              sizeText: `${ViApp.formatBytes(ps.sentBytes)} / ${ViApp.formatBytes(tx.size)}`,
+              speedText: '',
+              showCancel: true
+            });
+            return;
+          }
           updateTransferCard(tx.transferId, {
             pct,
             label: `发送中 ${pct}%`,
@@ -2389,6 +2883,7 @@
         }
         if (ps.status === 'done') {
           outgoingTransfers.delete(tx.transferId);
+          syncTransferWakeLock();
           const speedSummary = formatAvgSpeedLabel(tx.size, ps.rawElapsedSec);
           updateTransferCard(tx.transferId, {
             pct: 100,
@@ -2407,6 +2902,7 @@
         }
         if (ps.status === 'rejected') {
           outgoingTransfers.delete(tx.transferId);
+          syncTransferWakeLock();
           updateTransferCard(tx.transferId, {
             barState: 'aborted',
             label: ps.rejectedMidTransfer ? '对方已取消接收' : '对方已拒绝接收',
@@ -2419,6 +2915,7 @@
         }
         if (ps.status === 'disconnected') {
           outgoingTransfers.delete(tx.transferId);
+          syncTransferWakeLock();
           updateTransferCard(tx.transferId, {
             barState: 'aborted',
             label: '连接已断开，传输中断',
@@ -2513,6 +3010,7 @@
       }
 
       outgoingTransfers.delete(tx.transferId);
+      syncTransferWakeLock();
       if (doneCount > 0) {
         const avgRawSec = doneRawSecSum / doneCount;
         const speedSummary = formatAvgSpeedLabel(tx.size, avgRawSec);
@@ -2555,9 +3053,41 @@
       });
     }
 
-    function handlePeerDisconnectTransfers(peerId) {
+    function pauseTransfersForPeerSleep(peerId) {
+      incomingTransfers.forEach((tr) => {
+        if (tr.fromId === peerId) {
+          if (tr.state === 'accepted' && !tr.finalized && tr.receivedChunks > 0) {
+            pauseIncomingForPeerSleep(tr);
+          }
+        }
+      });
+      outgoingTransfers.forEach((tx) => {
+        if (tx.cancelled) return;
+        const ps = tx.peerStates.get(peerId);
+        if (ps && (ps.status === 'streaming' || ps.status === 'awaiting-complete')) {
+          ps.pausedForSleep = true;
+          if (typeof ps.wakeDrain === 'function') {
+            const fn = ps.wakeDrain;
+            ps.wakeDrain = null;
+            fn();
+          }
+          if (typeof ps.wakeAck === 'function') {
+            const fn = ps.wakeAck;
+            ps.wakeAck = null;
+            fn();
+          }
+          refreshOutgoingTransferUI(tx, true);
+        }
+      });
+    }
+
+    function handlePeerDisconnectTransfers(peerId, forceAbort = false) {
       Array.from(incomingTransfers.values()).forEach((tr) => {
         if (tr.fromId === peerId) {
+          if (!forceAbort && tr.state === 'accepted' && !tr.finalized && tr.receivedChunks > 0) {
+            pauseIncomingForPeerSleep(tr);
+            return;
+          }
           clearIncomingTimers(tr);
           tr.chunks = null;
           incomingTransfers.delete(tr.transferId);
@@ -2577,11 +3107,17 @@
       Array.from(outgoingTransfers.values()).forEach((tx) => {
         const ps = tx.peerStates.get(peerId);
         if (ps && (ps.status === 'pending' || ps.status === 'streaming' || ps.status === 'awaiting-complete')) {
+          if (!forceAbort && (ps.status === 'streaming' || ps.status === 'awaiting-complete')) {
+            ps.pausedForSleep = true;
+            refreshOutgoingTransferUI(tx, true);
+            return;
+          }
           clearPeerStateTimers(ps);
           ps.status = 'disconnected';
           refreshOutgoingTransferUI(tx, true);
         }
       });
+      syncTransferWakeLock();
     }
 
     function waitForReceiverWindow(peerState, timeoutMs = 2200) {
@@ -2695,7 +3231,88 @@
       });
     }
 
-    async function streamTransferToPeer(tx, peerSession, peerState) {
+    // Holds an in-flight sender loop paused during mobile screen-off / Wi-Fi blip and auto-resumes when online
+    function waitForPeerAndSignalingResume(tx, peerId, peerState, maxWaitMs = MOBILE_SLEEP_RESUME_MS) {
+      if (unmounted || tx.cancelled) return Promise.resolve(null);
+      const existing = peers.get(peerId);
+      if (existing && ws && ws.readyState === WebSocket.OPEN) {
+        return Promise.resolve(existing);
+      }
+      peerState.pausedForSleep = true;
+      refreshOutgoingTransferUI(tx, true);
+
+      return new Promise((resolve) => {
+        let settled = false;
+        const started = Date.now();
+        let lastRepairAt = 0;
+
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          clearInterval(poll);
+          resolve(val);
+        };
+
+        const check = () => {
+          if (settled) return;
+          if (unmounted || tx.cancelled || (peerState.status !== 'streaming' && peerState.status !== 'awaiting-complete')) {
+            finish(null);
+            return;
+          }
+          if (Date.now() - started >= maxWaitMs) {
+            finish(null);
+            return;
+          }
+          const wsOpen = Boolean(ws && ws.readyState === WebSocket.OPEN);
+          if (!wsOpen) {
+            if ((!ws || ws.readyState === WebSocket.CLOSED) && !reconnectTimer &&
+                (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+              connectSignaling();
+            }
+            return;
+          }
+          const livePeer = peers.get(peerId);
+          if (livePeer) {
+            finish(livePeer);
+            return;
+          }
+          if (Date.now() - lastRepairAt >= 2000) {
+            lastRepairAt = Date.now();
+            wsSend({ type: 'pair-request', to: peerId, via: 'resume', silent: true }, false);
+          }
+        };
+
+        resumeWaiters.push(check);
+        const poll = setInterval(check, 600);
+        check();
+      });
+    }
+
+    // Queries the receiver for its exact contiguous chunk offset so mobile wake-up never drops or re-sends early chunks
+    function syncReceiverResumeOffset(tx, peerSession, peerState, timeoutMs = 1500) {
+      if (unmounted || tx.cancelled || !peerSession) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (info) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (peerState.wakeResumeSync === finish) peerState.wakeResumeSync = null;
+          resolve(info);
+        };
+        peerState.wakeResumeSync = finish;
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        sendControlToPeer(peerSession, {
+          kind: 'file-resume-sync',
+          transferId: tx.transferId,
+          totalChunks: tx.totalChunks
+        });
+      });
+    }
+
+    async function streamTransferToPeer(tx, initialPeerSession, peerState) {
+      const peerId = initialPeerSession.id;
+      let peerSession = initialPeerSession;
       let forceRelay = false;
       let watchdogArmed = false;
       let blackholeTriggered = false;
@@ -2704,7 +3321,7 @@
       const armFirstAckWatchdog = () => {
         if (watchdogArmed || peerState.watchdogTimer) return;
         watchdogArmed = true;
-        // Parallel non-blocking watchdog: ZERO pause on healthy WebRTC, auto-falls back to WS relay in 1.8s if DataChannel is a blackhole
+        // Parallel non-blocking watchdog: ZERO pause on healthy WebRTC, auto-falls back to WS relay in 3.2s if DataChannel is a blackhole
         peerState.watchdogTimer = setTimeout(() => {
           peerState.watchdogTimer = null;
           if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
@@ -2720,16 +3337,64 @@
               fn();
             }
           }
-        }, 1800);
+        }, 3200);
+      };
+
+      // Handles mobile screen-off / network pause mid-transfer and rewinds to receiver's exact contiguous chunk offset
+      const recoverFromMobileSleepOrDrop = async () => {
+        if (peerState.watchdogTimer) {
+          clearTimeout(peerState.watchdogTimer);
+          peerState.watchdogTimer = null;
+        }
+        watchdogArmed = false;
+        const restoredPeer = await waitForPeerAndSignalingResume(tx, peerId, peerState);
+        if (!restoredPeer || unmounted || tx.cancelled || peerState.status !== 'streaming') {
+          if (!unmounted && !tx.cancelled && peerState.status === 'streaming') {
+            peerState.status = 'disconnected';
+            refreshOutgoingTransferUI(tx, true);
+          }
+          return null;
+        }
+        peerSession = restoredPeer;
+        peerSession.rtcRetryCount = 0;
+        ensureWebRTCConnected(peerSession, true);
+
+        const syncInfo = await syncReceiverResumeOffset(tx, peerSession, peerState, 1600);
+        if (unmounted || tx.cancelled || peerState.status !== 'streaming') return null;
+        if (syncInfo && syncInfo.completed) {
+          peerState.pausedForSleep = false;
+          markPeerTransferDone(tx, peerState);
+          return null;
+        }
+        if (syncInfo && syncInfo.aborted) {
+          peerState.pausedForSleep = false;
+          peerState.status = 'disconnected';
+          refreshOutgoingTransferUI(tx, true);
+          return null;
+        }
+
+        const resumeChunk = (syncInfo && Number.isInteger(syncInfo.contiguousChunks) && syncInfo.contiguousChunks >= 0)
+          ? Math.min(tx.totalChunks, syncInfo.contiguousChunks)
+          : Math.min(tx.totalChunks, Math.max(0, peerState.ackedChunks));
+
+        peerState.pausedForSleep = false;
+        peerState.ackedChunks = resumeChunk;
+        peerState.sentChunks = resumeChunk;
+        peerState.sentBytes = Math.min(tx.size, resumeChunk * tx.chunkSize);
+        forceRelay = false; // Re-allow upgraded WebRTC P2P binary channel as soon as it opens
+        refreshOutgoingTransferUI(tx, true);
+        return resumeChunk;
       };
 
       let chunkIdx = 0;
       while (chunkIdx < tx.totalChunks) {
         if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-        if (!peers.has(peerSession.id)) {
-          peerState.status = 'disconnected';
-          refreshOutgoingTransferUI(tx, true);
-          return;
+        peerSession = peers.get(peerId) || null;
+        if (!peerSession || (!peerSession.dc || peerSession.dc.readyState !== 'open') && (!ws || ws.readyState !== WebSocket.OPEN)) {
+          const resumedIdx = await recoverFromMobileSleepOrDrop();
+          if (resumedIdx === null) return;
+          chunkIdx = resumedIdx;
+          if (chunkIdx >= tx.totalChunks) break;
         }
 
         if (blackholeTriggered) {
@@ -2751,10 +3416,11 @@
           if (unmounted || tx.cancelled) return;
           clearPeerStateTimers(peerState);
           peerState.status = 'cancelled';
-          if (peers.has(peerSession.id)) {
-            sendControlToPeer(peerSession, { kind: 'file-cancel', transferId: tx.transferId });
+          if (peers.has(peerId)) {
+            sendControlToPeer(peers.get(peerId), { kind: 'file-cancel', transferId: tx.transferId });
           }
           outgoingTransfers.delete(tx.transferId);
+          syncTransferWakeLock();
           updateTransferCard(tx.transferId, {
             barState: 'aborted',
             label: '读取本地文件失败，已中止',
@@ -2766,12 +3432,13 @@
           return;
         }
 
+        let needSleepResume = false;
         for (let i = chunkIdx; i < blockEndChunk; i++) {
           if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-          if (!peers.has(peerSession.id)) {
-            peerState.status = 'disconnected';
-            refreshOutgoingTransferUI(tx, true);
-            return;
+          peerSession = peers.get(peerId) || null;
+          if (!peerSession) {
+            needSleepResume = true;
+            break;
           }
           if (blackholeTriggered) break;
 
@@ -2781,11 +3448,19 @@
               await waitForDataChannelDrain(peerSession, peerSession.dc, peerState);
               if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
               if (blackholeTriggered) break;
+              if (!peers.has(peerId)) {
+                needSleepResume = true;
+                break;
+              }
             }
           } else if (i - peerState.ackedChunks >= RELAY_WINDOW_CHUNKS) {
             // Sliding-window flow control needed only on WebSocket relay path
             await waitForReceiverWindow(peerState, 2200);
             if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+            if (!peers.has(peerId) || (!ws || ws.readyState !== WebSocket.OPEN)) {
+              needSleepResume = true;
+              break;
+            }
           }
 
           const relStart = (i - chunkIdx) * tx.chunkSize;
@@ -2797,11 +3472,13 @@
             usedTransport = await sendBinaryOrRelayChunk(peerSession, tx, i, chunkBytes, forceRelay);
           } catch (_) {
             if (unmounted || tx.cancelled) return;
-            peerState.status = 'disconnected';
-            refreshOutgoingTransferUI(tx, true);
-            return;
+            needSleepResume = true;
+            break;
           }
 
+          if (peerState.pausedForSleep) {
+            peerState.pausedForSleep = false;
+          }
           lastSentTransport = usedTransport;
           if (usedTransport === 'webrtc') {
             armFirstAckWatchdog();
@@ -2815,16 +3492,25 @@
           refreshOutgoingTransferUI(tx, i === 0 || i === tx.totalChunks - 1);
         }
 
+        if (needSleepResume) {
+          const resumedIdx = await recoverFromMobileSleepOrDrop();
+          if (resumedIdx === null) return;
+          chunkIdx = resumedIdx;
+          continue;
+        }
+
         if (!blackholeTriggered) {
           chunkIdx = blockEndChunk;
         }
       }
 
       if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-      if (!peers.has(peerSession.id)) {
-        peerState.status = 'disconnected';
-        refreshOutgoingTransferUI(tx, true);
-        return;
+      peerSession = peers.get(peerId) || null;
+      if (!peerSession) {
+        const resumedIdx = await recoverFromMobileSleepOrDrop();
+        if (resumedIdx === null) return;
+        peerSession = peers.get(peerId);
+        if (!peerSession) return;
       }
 
       // If WebRTC sent the payload but still has 0 ACKs at EOF (e.g. small <1.9MB file sent into a blackholed DataChannel),
@@ -2839,12 +3525,18 @@
           updateChatHeader();
           peerState.sentChunks = 0;
           peerState.sentBytes = 0;
-          // Re-stream small file cleanly over WebSocket relay
           for (let rIdx = 0; rIdx < tx.totalChunks; rIdx++) {
             if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
             const slice = tx.file.slice(rIdx * tx.chunkSize, (rIdx + 1) * tx.chunkSize);
             const bytes = await readBlobBytes(slice);
-            await sendBinaryOrRelayChunk(peerSession, tx, rIdx, bytes, true);
+            try {
+              await sendBinaryOrRelayChunk(peerSession, tx, rIdx, bytes, true);
+            } catch (_) {
+              const resumedIdx = await recoverFromMobileSleepOrDrop();
+              if (resumedIdx === null) return;
+              rIdx = resumedIdx - 1;
+              continue;
+            }
             peerState.sentChunks = rIdx + 1;
             peerState.sentBytes = Math.min(tx.size, peerState.sentBytes + bytes.byteLength);
             peerState.speedTracker.record(bytes.byteLength);
@@ -2901,6 +3593,11 @@
         clearInterval(tr.acceptRetryTimer);
         tr.acceptRetryTimer = null;
       }
+      if (tr.sleepHoldTimer) {
+        clearTimeout(tr.sleepHoldTimer);
+        tr.sleepHoldTimer = null;
+      }
+      tr.nackRounds = 0;
 
       if (!Number.isInteger(idx) || idx < 0 || idx >= tr.totalChunks) return;
       if (tr.chunks[idx] instanceof Uint8Array) return;
@@ -3015,13 +3712,16 @@
             receivedBytes: 0,
             eofReceived: false,
             finalized: false,
+            nackRounds: 0,
             acceptRetryTimer: null,
             nackTimer: null,
+            sleepHoldTimer: null,
             startedAt: performance.now(),
             lastUiAt: 0,
             speedTracker: createSpeedTracker()
           };
           incomingTransfers.set(transferId, tr);
+          syncTransferWakeLock();
           appendFileBubble({
             scope,
             peerId: fromId,
@@ -3055,8 +3755,10 @@
             receivedBytes: 0,
             eofReceived: false,
             finalized: false,
+            nackRounds: 0,
             acceptRetryTimer: null,
             nackTimer: null,
+            sleepHoldTimer: null,
             startedAt: 0,
             lastUiAt: 0,
             speedTracker: null
@@ -3099,13 +3801,75 @@
         if (peerState.status !== 'pending') return;
 
         peerState.status = 'streaming';
+        peerState.pausedForSleep = false;
         peerState.sentChunks = 0;
         peerState.sentBytes = 0;
         peerState.ackedChunks = 0;
         peerState.startedAt = performance.now();
         peerState.speedTracker = createSpeedTracker();
+        syncTransferWakeLock();
         refreshOutgoingTransferUI(tx, true);
         streamTransferToPeer(tx, p, peerState);
+        return;
+      }
+
+      if (data.kind === 'file-resume-sync') {
+        const transferId = sanitizeTransferId(data.transferId);
+        if (!transferId) return;
+        if (completedIncomingIds.has(transferId)) {
+          sendControlToPeer(p, {
+            kind: 'file-resume-state',
+            transferId,
+            completed: true
+          });
+          return;
+        }
+        const tr = incomingTransfers.get(transferId);
+        if (!tr || tr.fromId !== fromId) {
+          sendControlToPeer(p, {
+            kind: 'file-resume-state',
+            transferId,
+            aborted: true
+          });
+          return;
+        }
+        if (tr.sleepHoldTimer) {
+          clearTimeout(tr.sleepHoldTimer);
+          tr.sleepHoldTimer = null;
+        }
+        tr.nackRounds = 0;
+        sendControlToPeer(p, {
+          kind: 'file-resume-state',
+          transferId,
+          awaitingConfirm: tr.state === 'awaiting-confirm',
+          contiguousChunks: tr.state === 'accepted' ? computeContiguousChunks(tr) : 0,
+          receivedChunks: tr.receivedChunks
+        });
+        return;
+      }
+
+      if (data.kind === 'file-resume-state') {
+        const transferId = sanitizeTransferId(data.transferId);
+        const tx = outgoingTransfers.get(transferId);
+        if (!tx || tx.cancelled) return;
+        const peerState = tx.peerStates.get(fromId);
+        if (!peerState) return;
+        if (data.completed) {
+          markPeerTransferDone(tx, peerState);
+          return;
+        }
+        if (typeof peerState.wakeResumeSync === 'function') {
+          const fn = peerState.wakeResumeSync;
+          peerState.wakeResumeSync = null;
+          fn(data);
+        } else if (Number.isInteger(data.contiguousChunks) && data.contiguousChunks > peerState.ackedChunks) {
+          peerState.ackedChunks = data.contiguousChunks;
+          if (typeof peerState.wakeAck === 'function') {
+            const fn = peerState.wakeAck;
+            peerState.wakeAck = null;
+            fn();
+          }
+        }
         return;
       }
 
@@ -3175,6 +3939,7 @@
           tr.chunks = null;
           incomingTransfers.delete(transferId);
           refreshPendingConfirmBar();
+          syncTransferWakeLock();
         }
         if (tr || document.getElementById(`p2pCard_${transferId}`)) {
           updateTransferCard(transferId, {
@@ -3247,11 +4012,13 @@
           peerStates.set(t.id, {
             peerId: t.id,
             status: 'pending',
+            pausedForSleep: false,
             sentChunks: 0,
             sentBytes: 0,
             ackedChunks: 0,
             wakeAck: null,
             wakeDrain: null,
+            wakeResumeSync: null,
             watchdogTimer: null,
             dcBackupEndTimer: null,
             completeFallbackTimer: null,
@@ -3280,6 +4047,7 @@
           peerStates
         };
         outgoingTransfers.set(transferId, tx);
+        syncTransferWakeLock();
 
         const initialLabel = targets.length > 1
           ? `等待对方确认接收... (${targets.length} 台待确认)`
@@ -3312,7 +4080,13 @@
           totalChunks,
           isPrivate
         };
-        targets.forEach((t) => sendControlToPeer(t, offerPkt));
+        targets.forEach((t) => {
+          if (t.mode !== 'webrtc') {
+            t.rtcRetryCount = 0;
+            ensureWebRTCConnected(t, true);
+          }
+          sendControlToPeer(t, offerPkt);
+        });
       }
     }
 
@@ -3483,6 +4257,41 @@
 
     document.getElementById('p2pAcceptAllBtn').onclick = acceptAllPendingTransfers;
     document.getElementById('p2pRejectAllBtn').onclick = rejectAllPendingTransfers;
+
+    const autoDiscoverToggleEl = document.getElementById('p2pAutoDiscoverToggle');
+    const autoDiscoverSubEl = document.getElementById('p2pAutoDiscoverSub');
+    const toggleAutoDiscoverMode = () => {
+      autoDiscover = !autoDiscover;
+      safeLocalSet(AUTO_DISCOVER_KEY, autoDiscover ? 'true' : 'false');
+      autoDiscoverToggleEl.classList.toggle('active', autoDiscover);
+      autoDiscoverToggleEl.setAttribute('aria-checked', String(autoDiscover));
+      autoDiscoverSubEl.textContent = autoDiscover
+        ? '已勾选：同网已勾选设备自动互连，免扫码免 ID'
+        : '未勾选：对同网隐身，勾选后免扫码自动互连';
+
+      if (!autoDiscover) {
+        lanPeers = [];
+        renderPeerLists();
+      }
+      wsSend({
+        type: 'set-discoverable',
+        discoverable: autoDiscover,
+        auto_pair: autoDiscover
+      }, true);
+      ViApp.toast(
+        autoDiscover
+          ? '已开启同网自动发现：同网已勾选设备将自动建立 P2P 直连'
+          : '已关闭同网自动发现：本机已对同网设备隐身',
+        'info'
+      );
+    };
+    autoDiscoverToggleEl.addEventListener('click', toggleAutoDiscoverMode);
+    autoDiscoverToggleEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleAutoDiscoverMode();
+      }
+    });
 
     const confirmToggleEl = document.getElementById('p2pConfirmRecvToggle');
     const confirmSubEl = document.getElementById('p2pConfirmRecvSub');
@@ -3671,6 +4480,17 @@
     const onPageHide = () => {
       persistSessionState(true);
     };
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleDeviceWakeOrOnline();
+      }
+    };
+    const onOnline = () => {
+      handleDeviceWakeOrOnline();
+    };
+    const onPageShow = () => {
+      handleDeviceWakeOrOnline();
+    };
 
     window.addEventListener('dragenter', onDragEnter);
     window.addEventListener('dragover', onDragOver);
@@ -3680,6 +4500,11 @@
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', onPageHide);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onPageShow);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
 
     updateAutoPairBanner();
     renderPeerLists();
@@ -3692,7 +4517,15 @@
       clearPendingAutoPair();
       queuedDirectPayloads.clear();
       resolveWsWaiters(false);
+      wakeAllResumeWaiters();
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+      if (wsPongProbeTimer) clearTimeout(wsPongProbeTimer);
+      if (wakeLockSentinel) {
+        const cur = wakeLockSentinel;
+        wakeLockSentinel = null;
+        try { cur.release(); } catch (_) {}
+      }
       outgoingTransfers.forEach((tx) => {
         tx.cancelled = true;
         tx.peerStates.forEach((ps) => clearPeerStateTimers(ps));
@@ -3703,7 +4536,7 @@
         tr.chunks = null;
       });
       incomingTransfers.clear();
-      peers.forEach((p) => closePeerWebRTC(p));
+      peers.forEach((p) => closePeerWebRTC(p, true));
       peers.clear();
       // Do NOT send { type: 'leave' } on SPA route switch so pairings stay warm in server grace period!
       try {
@@ -3718,6 +4551,11 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onPageHide);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       document.body.classList.remove('global-dragging');
     };
   }

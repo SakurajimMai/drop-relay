@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.3-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.3"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.4-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.4"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -100,7 +100,7 @@ flowchart LR
 | **文件中转站 (`/pan`)** | **不限制任何文件格式类型**（安装包、系统镜像、压缩包、音视频、设计工程文件均可），**默认单文件上限 2 GB（`2048 MB`）**、单批总上限 **6 GB（`6144 MB`）**（管理员可在后台最高调整至 100 GB）；内置 **8 MB 分片断点续传引擎**（弱网断线指数退避自动重连、中途已落盘字节零浪费保留、手动暂停 / 继续、跨刷新与服务端重启后原文件断点秒级匹配续传，且可无感穿透 Cloudflare 100 MB 单请求限制）；支持多文件与**整个文件夹全屏拖拽递归批量流式直传**、**多文件勾选批量 ZIP 打包**及一键全量流式 ZIP 下载，内置增量 SHA-256 校验、自定义 TTL、次数限制、阅后即焚与密码保护。 |
 | **贴图画廊 (`/img`)** | 支持多图拖拽上传与 **`Ctrl + V` 直接粘贴剪贴板截图**，实时网格缩略图预览；内置高清在线画廊、全屏灯箱缩放切换与原图 ZIP 一键打包；开启**阅后自毁**后自动签发**一次性浏览租约令牌**，保证当前提取者完整加载全部缩略图与灯箱大图，同时立即阻断后续任何二次提取。 |
 | **即焚文本 (`/txt`)** | 面向临时代码片段、长密码、API Key 与配置文件的纯文本暂存区；底层按**原始字节流原样存取**，多语言字符、缩进、特殊转义符与换行符 100% 零损还原；支持阅后即焚与独立访问密码保护。 |
-| **局域网飞传 (`/p2p`)** | 内置轻量 WebSocket 信令与**同网段在线设备自动发现**，不依赖外网第三方 PeerJS 服务，纯内网离线环境开箱可用；支持 **6 位数字配对码**、直连链接、手机扫码配对与同网设备一键互连；优先建立 **WebRTC `RTCDataChannel` 点对点直连**，受限网段自动无缝回退内存配对流通道，支持接收前确认开关、群发广播 / 单聊私发、大文件拖拽与剪贴板贴图，**文件全程零落盘服务器**。 |
+| **局域网飞传 (`/p2p`)** | 内置轻量 WebSocket 信令与**按需勾选同网自动发现与免扫码自动直连**（同网勾选设备自动互相发现并建立 P2P 直连，未勾选设备互相隐身防打扰），不依赖外网第三方 PeerJS 服务，纯内网离线环境开箱可用；支持 **6 位数字配对码**、直连链接与手机扫码配对；采用 **原生二进制 `ArrayBuffer` 满速 WebRTC `RTCDataChannel` 引擎 + W3C Perfect Negotiation 防冲突握手**，受限网段自动无缝回退内存极速流通道，并支持 **手机熄屏 Screen Wake Lock 防休眠与亮屏精确分片断点续传**、接收前确认开关、群发广播 / 单独发送、大文件拖拽与剪贴板贴图，**文件全程零落盘服务器**。 |
 | **六合一多云存储** | 内置 `local`（本地磁盘零字节覆写物理擦除）、`s3`（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）、`r2`（Cloudflare R2，填 Account ID 自动推导端点）、`oss`（阿里云 OSS 地域自动拼装）、`cos`（腾讯云 COS `BucketName-AppID` 推导）与 `sftp`（SSH 密码 / PEM 私钥双认证、连接复用与递归建目录）；后台支持**一键真实读写探针测试与在线热切换**。 |
 | **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在管理后台测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
 | **三模式原生 MCP** | 同时支持现代 **Streamable HTTP**（`POST/GET/DELETE /mcp`，自动协商 `2025-03-26` / `2024-11-05` 协议与 `Mcp-Session-Id`）、传统 **HTTP + SSE**（`/mcp/sse` + `/mcp/messages`）以及 **本地 CLI Stdio 代理**（`./drop-relay -mcp-stdio`，`stdout` 严格隔离为纯 JSON-RPC 行帧）；内置 7 大工具、2 项资源与 2 套提示词模板。 |
@@ -145,7 +145,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.3）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.4）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -171,7 +171,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.2.3"
+VERSION="v1.2.4"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.2.3"
+VERSION="v1.2.4"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.2.3"
+$Version = "v1.2.4"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.3"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.4"}}}'
 ```
 
 ## 客户端接入
