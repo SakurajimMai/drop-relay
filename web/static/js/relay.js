@@ -33,6 +33,76 @@
     }
   };
 
+  const CHUNK_UPLOAD_THRESHOLD = 4 * 1024 * 1024; // >= 4 MiB automatically uses chunked resumable upload
+  const DEFAULT_CLIENT_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB per chunk (256 chunks for 2 GB)
+  const MAX_AUTO_CHUNK_RETRIES = 5;
+  const UPLOAD_SESSIONS_STORAGE_KEY = 'droprelay_upload_sessions_v1';
+
+  function getFileUploadName(f) {
+    return f.customDisplayName || (f.webkitRelativePath ? f.webkitRelativePath.replace(/\//g, '_') : f.name);
+  }
+
+  function computeQueueFingerprint(kind, files) {
+    return `${kind}::` + files.map((f) => `${getFileUploadName(f)}:${f.size}:${Number(f.lastModified || 0)}`).join('||');
+  }
+
+  function loadSavedUploadSessions() {
+    try {
+      const raw = localStorage.getItem(UPLOAD_SESSIONS_STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      const now = Date.now();
+      return arr.filter((x) => x && x.uploadId && x.uploadToken && (!x.expiresAtMs || x.expiresAtMs > now));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function persistUploadSessions(list) {
+    try {
+      localStorage.setItem(UPLOAD_SESSIONS_STORAGE_KEY, JSON.stringify(list.slice(0, 15)));
+    } catch (_) {}
+  }
+
+  function saveUploadSessionRecord(rec) {
+    const list = loadSavedUploadSessions().filter((x) => x.uploadId !== rec.uploadId && x.fingerprint !== rec.fingerprint);
+    list.unshift({
+      ...rec,
+      updatedAtMs: Date.now()
+    });
+    persistUploadSessions(list);
+  }
+
+  function updateSavedUploadProgress(uploadId, receivedBytes, expiresAtIso) {
+    const list = loadSavedUploadSessions();
+    let changed = false;
+    for (const item of list) {
+      if (item.uploadId === uploadId) {
+        item.receivedBytes = Number(receivedBytes || 0);
+        if (expiresAtIso) {
+          const ms = Date.parse(expiresAtIso);
+          if (!Number.isNaN(ms)) item.expiresAtMs = ms;
+        }
+        item.updatedAtMs = Date.now();
+        changed = true;
+        break;
+      }
+    }
+    if (changed) persistUploadSessions(list);
+  }
+
+  function removeSavedUploadSession(uploadId) {
+    if (!uploadId) return;
+    const list = loadSavedUploadSessions().filter((x) => x.uploadId !== uploadId);
+    persistUploadSessions(list);
+  }
+
+  function findSavedSessionByFingerprint(fp) {
+    if (!fp) return null;
+    return loadSavedUploadSessions().find((x) => x.fingerprint === fp) || null;
+  }
+
   function mount(container, kind) {
     const cfg = META[kind] || META.pan;
     let activeTab = 'create';
@@ -43,6 +113,8 @@
     let countdownTimer = null;
     let currentExtracted = null; // { item, token, content }
     let dragDepth = 0;
+    let activeUploadCtrl = null;
+    let pendingResumeSession = null;
 
     function revokeThumbs() {
       thumbUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -74,6 +146,7 @@
         <!-- Tab 1: Create / Upload -->
         <section id="secCreate">
           <div id="relayQuotaSpecsBar" class="quota-specs-bar"></div>
+          <div id="resumeHintMount"></div>
           ${renderCreateBody(kind, cfg)}
           <div id="uploadProgressMount"></div>
           <div id="createErrorMount"></div>
@@ -180,6 +253,7 @@
       const pills = [];
       if (kind === 'pan') {
         pills.push('不限文件格式类型');
+        pills.push('分片断点续传');
         pills.push(`单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`);
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
         pills.push(`单批最多 ${st.max_files_per_batch || 50} 个`);
@@ -308,6 +382,10 @@
       }
 
       const addIncomingFiles = (fileList) => {
+        if (activeUploadCtrl) {
+          ViApp.toast('上传进行中，请先暂停或取消当前任务后再修改队列', 'info');
+          return;
+        }
         const arr = Array.from(fileList || []);
         if (!arr.length) return;
         const maxSingle = kind === 'img'
@@ -393,14 +471,109 @@
         }
       };
 
+      function renderResumeHintBanner() {
+        const hintEl = document.getElementById('resumeHintMount');
+        if (!hintEl) return;
+        if (!pendingResumeSession || activeUploadCtrl) {
+          hintEl.innerHTML = '';
+          return;
+        }
+        const curFp = selectedFiles.length ? computeQueueFingerprint(kind, selectedFiles) : '';
+        if (curFp && curFp === pendingResumeSession.fingerprint) {
+          hintEl.innerHTML = '';
+          return;
+        }
+        const pct = Math.min(99, Math.max(1, Math.round((pendingResumeSession.receivedBytes / Math.max(1, pendingResumeSession.totalSize)) * 100)));
+        hintEl.innerHTML = `
+          <div class="resume-hint-banner">
+            <div class="resume-hint-main">
+              <div class="resume-hint-title">${viIcon('bolt', 15)}<span>检测到未完成的分片上传任务</span></div>
+              <div class="resume-hint-sub">
+                <strong data-no-i18n="1" style="color:#e2e8f0;">${ViApp.escapeHtml(pendingResumeSession.label)}</strong>
+                <span> · </span>
+                <span>已保存进度 ${ViApp.formatBytes(pendingResumeSession.receivedBytes)} / ${ViApp.formatBytes(pendingResumeSession.totalSize)} (${pct}%)</span>
+              </div>
+              <div class="resume-hint-sub" style="margin-top:2px;">重新选择或拖入原文件即可从已保存断点继续续传，无需重头上传</div>
+            </div>
+            <div class="resume-hint-actions">
+              <button type="button" class="chip-btn" id="btnPickResumeFiles" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+                ${viIcon('cloudUpload', 13)}<span>选择原文件续传</span>
+              </button>
+              <button type="button" class="chip-btn" id="btnDiscardResumeSession" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);">
+                ${viIcon('x', 12)}<span>放弃断点</span>
+              </button>
+            </div>
+          </div>
+        `;
+        document.getElementById('btnPickResumeFiles').onclick = () => fileInput.click();
+        document.getElementById('btnDiscardResumeSession').onclick = async () => {
+          const target = pendingResumeSession;
+          pendingResumeSession = null;
+          removeSavedUploadSession(target.uploadId);
+          renderResumeHintBanner();
+          try {
+            await fetch(`/api/upload/${encodeURIComponent(target.uploadId)}`, {
+              method: 'DELETE',
+              headers: { 'X-Upload-Token': target.uploadToken }
+            });
+            ViApp.refreshStats();
+          } catch (_) {}
+          ViApp.toast('已放弃并清理未完成的分片上传记录', 'info');
+        };
+      }
+
+      async function probePendingResumeSessions() {
+        const candidates = loadSavedUploadSessions().filter((x) => x.kind === kind && x.receivedBytes > 0);
+        for (const rec of candidates) {
+          try {
+            const res = await fetch(`/api/upload/${encodeURIComponent(rec.uploadId)}`, {
+              headers: { 'X-Upload-Token': rec.uploadToken }
+            });
+            if (res.status === 404 || res.status === 403) {
+              removeSavedUploadSession(rec.uploadId);
+              continue;
+            }
+            const data = await res.json();
+            if (!res.ok || !data.ok || data.committed) {
+              removeSavedUploadSession(rec.uploadId);
+              continue;
+            }
+            if (Number(data.received_bytes || 0) > 0 && Number(data.received_bytes || 0) < Number(data.total_size || 0)) {
+              rec.receivedBytes = Number(data.received_bytes);
+              updateSavedUploadProgress(rec.uploadId, rec.receivedBytes, data.expires_at);
+              pendingResumeSession = rec;
+              renderResumeHintBanner();
+              renderSelectedFiles();
+              return;
+            }
+          } catch (_) {
+            // Keep record on transient offline probe failure
+          }
+        }
+      }
+
       function renderSelectedFiles() {
         const mountEl = document.getElementById('selectedQueueMount');
         revokeThumbs();
+        renderResumeHintBanner();
         if (!selectedFiles.length) {
           mountEl.innerHTML = '';
           return;
         }
         const totalBytes = selectedFiles.reduce((acc, f) => acc + f.size, 0);
+        const curFp = computeQueueFingerprint(kind, selectedFiles);
+        const matchedResume = findSavedSessionByFingerprint(curFp);
+        let resumeMatchHtml = '';
+        if (matchedResume && matchedResume.receivedBytes > 0 && matchedResume.receivedBytes < totalBytes) {
+          const pct = Math.min(99, Math.max(1, Math.round((matchedResume.receivedBytes / totalBytes) * 100)));
+          const remBytes = Math.max(0, totalBytes - matchedResume.receivedBytes);
+          resumeMatchHtml = `
+            <div class="queue-resume-match">
+              ${viIcon('bolt', 15)}
+              <span>已匹配云端断点：已上传 ${ViApp.formatBytes(matchedResume.receivedBytes)} / ${ViApp.formatBytes(totalBytes)} (${pct}%)，点击上传将直接续传剩余 ${ViApp.formatBytes(remBytes)}</span>
+            </div>
+          `;
+        }
 
         if (kind === 'img') {
           const cards = selectedFiles.map((f, idx) => {
@@ -421,6 +594,7 @@
                 <span>已选 <strong>${selectedFiles.length}</strong> 张图片 · 共 ${ViApp.formatBytes(totalBytes)}</span>
                 <button type="button" class="link-danger" id="clearQueueBtn">清空全部</button>
               </div>
+              ${resumeMatchHtml}
               <div class="thumb-grid">${cards}</div>
             </div>
           `;
@@ -448,12 +622,17 @@
                   <button type="button" class="link-danger" id="clearQueueBtn">清空队列</button>
                 </div>
               </div>
+              ${resumeMatchHtml}
               <div class="file-queue-list">${rows}</div>
             </div>
           `;
         }
 
         document.getElementById('clearQueueBtn').onclick = () => {
+          if (activeUploadCtrl) {
+            ViApp.toast('上传进行中，请先暂停或取消当前任务后再修改队列', 'info');
+            return;
+          }
           selectedFiles = [];
           fileInput.value = '';
           if (folderInput) folderInput.value = '';
@@ -461,14 +640,30 @@
         };
         const addMoreBtn = document.getElementById('addMoreFilesBtn');
         if (addMoreBtn) {
-          addMoreBtn.onclick = () => fileInput.click();
+          addMoreBtn.onclick = () => {
+            if (activeUploadCtrl) {
+              ViApp.toast('上传进行中，请先暂停或取消当前任务后再修改队列', 'info');
+              return;
+            }
+            fileInput.click();
+          };
         }
         const addFolderBtn = document.getElementById('addMoreFolderBtn');
         if (addFolderBtn && folderInput) {
-          addFolderBtn.onclick = () => folderInput.click();
+          addFolderBtn.onclick = () => {
+            if (activeUploadCtrl) {
+              ViApp.toast('上传进行中，请先暂停或取消当前任务后再修改队列', 'info');
+              return;
+            }
+            folderInput.click();
+          };
         }
         mountEl.querySelectorAll('[data-rm]').forEach((btn) => {
           btn.onclick = () => {
+            if (activeUploadCtrl) {
+              ViApp.toast('上传进行中，请先暂停或取消当前任务后再修改队列', 'info');
+              return;
+            }
             const idx = Number(btn.getAttribute('data-rm'));
             selectedFiles.splice(idx, 1);
             renderSelectedFiles();
@@ -566,7 +761,15 @@
       window.addEventListener('drop', onWinDrop);
       window.addEventListener('paste', onWinPaste);
 
+      probePendingResumeSessions();
+
       document.getElementById('submitUploadBtn').addEventListener('click', () => {
+        if (activeUploadCtrl) {
+          if (activeUploadCtrl.paused && typeof activeUploadCtrl.resumeFn === 'function') {
+            activeUploadCtrl.resumeFn();
+          }
+          return;
+        }
         if (!selectedFiles.length) {
           ViApp.toast(kind === 'img' ? '请先选择或粘贴至少一张图片' : '请先选择或拖入需要中转的文件', 'error');
           return;
@@ -576,8 +779,626 @@
           pwdInput.focus();
           return;
         }
-        doMultipartUpload();
+        const totalBytes = selectedFiles.reduce((a, b) => a + b.size, 0);
+        const fp = computeQueueFingerprint(kind, selectedFiles);
+        const hasSavedResume = Boolean(findSavedSessionByFingerprint(fp));
+        if (totalBytes >= CHUNK_UPLOAD_THRESHOLD || hasSavedResume) {
+          doChunkedResumableUpload();
+        } else {
+          doMultipartUpload();
+        }
       });
+
+      function finalizeUploadSuccessUI(item, manageToken) {
+        const titleEl = document.getElementById('batchTitleInput');
+        const label = selectedFiles.length === 1
+          ? selectedFiles[0].name
+          : `${selectedFiles[0].name} 等 ${selectedFiles.length} 个文件`;
+        selectedFiles = [];
+        renderSelectedFiles();
+        if (titleEl) titleEl.value = '';
+        ViApp.saveRecentUpload(item, manageToken, label);
+        renderUploadSuccess(item);
+        renderRecentSection();
+        ViApp.refreshStats();
+        ViApp.toast('上传成功，已生成 4 位提取码与二维码！', 'success');
+      }
+
+      async function doChunkedResumableUpload() {
+        const btn = document.getElementById('submitUploadBtn');
+        const progMount = document.getElementById('uploadProgressMount');
+        const resMount = document.getElementById('createResultMount');
+        resMount.innerHTML = '';
+        renderInlineApiError('createErrorMount', null);
+
+        const filesSnapshot = selectedFiles.slice();
+        const totalBytes = filesSnapshot.reduce((a, b) => a + b.size, 0);
+        const fp = computeQueueFingerprint(kind, filesSnapshot);
+        const batchLabel = filesSnapshot.length === 1
+          ? filesSnapshot[0].name
+          : `${filesSnapshot[0].name} 等 ${filesSnapshot.length} 个文件`;
+
+        const ctrl = {
+          paused: false,
+          cancelled: false,
+          disposed: false,
+          activeXhr: null,
+          uploadId: '',
+          uploadToken: '',
+          wakeWaiter: null,
+          onOnline: null,
+          pauseFn: null,
+          resumeFn: null,
+          cancelFn: null
+        };
+        activeUploadCtrl = ctrl;
+        btn.disabled = true;
+        renderResumeHintBanner();
+
+        progMount.innerHTML = `
+          <div class="progress-box chunked" id="chunkProgressCard">
+            <div class="progress-meta">
+              <span id="upPctTxt">正在初始化分片续传会话...</span>
+              <span id="upBytesTxt">0 B / ${ViApp.formatBytes(totalBytes)}</span>
+            </div>
+            <div class="cap-track" style="height: 8px;"><div class="cap-fill" id="upFillBar" style="width: 0%"></div></div>
+            <div class="chunk-progress-foot">
+              <div class="chunk-status-left">
+                <span class="chunk-mode-pill">${viIcon('bolt', 12)}<span>分片断点续传已启用</span></span>
+                <span class="chunk-sub-hint" id="upSubHintTxt">弱网断线将自动从已落盘字节断点重连</span>
+              </div>
+              <div class="chunk-ctrl-btns">
+                <button type="button" class="chunk-ctrl-btn" id="btnPauseResumeUpload" disabled>
+                  ${viIcon('pause', 13)}<span>暂停上传</span>
+                </button>
+                <button type="button" class="chunk-ctrl-btn danger" id="btnCancelUpload">
+                  ${viIcon('x', 13)}<span>取消上传</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const cardEl = () => document.getElementById('chunkProgressCard');
+        const pctEl = () => document.getElementById('upPctTxt');
+        const bytesEl = () => document.getElementById('upBytesTxt');
+        const barEl = () => document.getElementById('upFillBar');
+        const subHintEl = () => document.getElementById('upSubHintTxt');
+        const pauseBtnEl = () => document.getElementById('btnPauseResumeUpload');
+        const cancelBtnEl = () => document.getElementById('btnCancelUpload');
+
+        const cleanupController = (clearProgressDOM) => {
+          if (ctrl.onOnline) {
+            window.removeEventListener('online', ctrl.onOnline);
+            ctrl.onOnline = null;
+          }
+          if (activeUploadCtrl === ctrl) {
+            activeUploadCtrl = null;
+          }
+          btn.disabled = false;
+          if (clearProgressDOM && !ctrl.disposed && progMount) {
+            progMount.innerHTML = '';
+          }
+          if (!ctrl.disposed) {
+            renderResumeHintBanner();
+            renderSelectedFiles();
+          }
+        };
+
+        const setPauseButtonVisual = (isPaused, disabled = false) => {
+          const pBtn = pauseBtnEl();
+          if (!pBtn) return;
+          pBtn.disabled = disabled;
+          pBtn.classList.toggle('resume', isPaused);
+          pBtn.innerHTML = isPaused
+            ? `${viIcon('play', 13)}<span>继续续传</span>`
+            : `${viIcon('pause', 13)}<span>暂停上传</span>`;
+        };
+
+        let speedBaselineBytes = 0;
+        let speedStartedAt = Date.now();
+        const resetSpeedWindow = (currentBytes) => {
+          speedBaselineBytes = currentBytes;
+          speedStartedAt = Date.now();
+        };
+
+        let session = null;
+
+        const computeConfirmedBytes = (exceptIdx = -1, overrideFileBytes = 0) => {
+          if (!session || !Array.isArray(session.files)) return 0;
+          return session.files.reduce((sum, st, idx) => {
+            if (idx === exceptIdx) return sum + overrideFileBytes;
+            return sum + Number(st.received_bytes || 0);
+          }, 0);
+        };
+
+        const computeChunkCounters = (chunkSize, currentUploaded) => {
+          const totalChunks = filesSnapshot.reduce((sum, f) => sum + Math.max(1, Math.ceil(f.size / chunkSize)), 0);
+          const doneChunks = Math.min(totalChunks, Math.max(1, Math.ceil(Math.max(1, currentUploaded) / chunkSize)));
+          return { doneChunks, totalChunks };
+        };
+
+        const renderProgressState = (uploadedBytes, chunkSize, mode = 'uploading', extraInfo = '') => {
+          const clamped = Math.min(totalBytes, Math.max(0, uploadedBytes));
+          const pct = Math.min(100, Math.floor((clamped / Math.max(1, totalBytes)) * 100));
+          const { doneChunks, totalChunks } = computeChunkCounters(chunkSize, clamped);
+
+          const cEl = cardEl();
+          const bEl = barEl();
+          if (cEl) cEl.classList.toggle('paused', mode === 'paused');
+          if (bEl) {
+            bEl.style.width = `${pct}%`;
+            bEl.classList.toggle('paused', mode === 'paused');
+            bEl.classList.toggle('retrying', mode === 'retrying');
+            bEl.classList.toggle('finalizing', mode === 'finalizing');
+          }
+          if (bytesEl()) {
+            bytesEl().textContent = `分片 ${doneChunks} / ${totalChunks} · ${ViApp.formatBytes(clamped)} / ${ViApp.formatBytes(totalBytes)}`;
+          }
+
+          if (!pctEl()) return;
+          if (mode === 'paused') {
+            pctEl().textContent = extraInfo || `已暂停断点续传 · 已保存 ${ViApp.formatBytes(clamped)} (${pct}%)`;
+          } else if (mode === 'retrying') {
+            pctEl().textContent = extraInfo;
+          } else if (mode === 'finalizing') {
+            pctEl().textContent = '分片传输完成，正在校验 SHA-256 并生成提取码...';
+            if (bEl) bEl.style.width = '100%';
+          } else {
+            const elapsedSec = Math.max(0.15, (Date.now() - speedStartedAt) / 1000);
+            const deltaBytes = Math.max(0, clamped - speedBaselineBytes);
+            const bps = deltaBytes / elapsedSec;
+            const speedStr = ViApp.formatBytes(bps);
+            const remBytes = Math.max(0, totalBytes - clamped);
+            if (bps > 16 * 1024 && remBytes > 0 && elapsedSec >= 0.6) {
+              const etaSec = Math.max(1, Math.ceil(remBytes / bps));
+              pctEl().textContent = `正在分片上传... ${pct}% (${speedStr}/s · 剩余约 ${ViApp.formatDuration(etaSec)})`;
+            } else {
+              pctEl().textContent = `正在分片上传... ${pct}% (${speedStr}/s)`;
+            }
+          }
+        };
+
+        ctrl.pauseFn = (autoPausedMsg = '') => {
+          if (ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
+          ctrl.paused = true;
+          if (ctrl.activeXhr) {
+            try { ctrl.activeXhr.abort(); } catch (_) {}
+            ctrl.activeXhr = null;
+          }
+          setPauseButtonVisual(true, false);
+          if (session) {
+            renderProgressState(computeConfirmedBytes(), session.chunkSize, 'paused', autoPausedMsg);
+          }
+        };
+
+        ctrl.resumeFn = () => {
+          if (!ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
+          ctrl.paused = false;
+          setPauseButtonVisual(false, false);
+          if (session) {
+            resetSpeedWindow(computeConfirmedBytes());
+            if (subHintEl()) {
+              subHintEl().textContent = `每片 ${ViApp.formatBytes(session.chunkSize)} · 弱网断线自动从断点重连`;
+            }
+          }
+          if (typeof ctrl.wakeWaiter === 'function') {
+            const wake = ctrl.wakeWaiter;
+            ctrl.wakeWaiter = null;
+            wake();
+          }
+        };
+
+        ctrl.cancelFn = async () => {
+          if (ctrl.cancelled) return;
+          ctrl.cancelled = true;
+          ctrl.paused = false;
+          if (ctrl.activeXhr) {
+            try { ctrl.activeXhr.abort(); } catch (_) {}
+            ctrl.activeXhr = null;
+          }
+          if (typeof ctrl.wakeWaiter === 'function') {
+            const wake = ctrl.wakeWaiter;
+            ctrl.wakeWaiter = null;
+            wake();
+          }
+          const uid = ctrl.uploadId;
+          const utok = ctrl.uploadToken;
+          if (uid) {
+            removeSavedUploadSession(uid);
+            if (pendingResumeSession && pendingResumeSession.uploadId === uid) {
+              pendingResumeSession = null;
+            }
+            try {
+              await fetch(`/api/upload/${encodeURIComponent(uid)}`, {
+                method: 'DELETE',
+                headers: { 'X-Upload-Token': utok }
+              });
+              ViApp.refreshStats();
+            } catch (_) {}
+          }
+          cleanupController(true);
+          ViApp.toast('已取消上传并清理云端分片暂存', 'info');
+        };
+
+        ctrl.onOnline = () => {
+          if (ctrl.disposed || ctrl.cancelled) return;
+          if (ctrl.paused) {
+            if (subHintEl()) {
+              subHintEl().textContent = '网络已恢复，点击「继续续传」即可从断点继续';
+            }
+          } else if (typeof ctrl.wakeWaiter === 'function') {
+            const wake = ctrl.wakeWaiter;
+            ctrl.wakeWaiter = null;
+            wake();
+          }
+        };
+        window.addEventListener('online', ctrl.onOnline);
+
+        if (pauseBtnEl()) {
+          pauseBtnEl().onclick = () => {
+            if (ctrl.paused) ctrl.resumeFn();
+            else ctrl.pauseFn();
+          };
+        }
+        if (cancelBtnEl()) {
+          cancelBtnEl().onclick = () => ctrl.cancelFn();
+        }
+
+        const waitUntilUnpausedOrDelay = (ms = 0) => new Promise((resolve) => {
+          if (ctrl.cancelled || ctrl.disposed) {
+            resolve();
+            return;
+          }
+          if (ms > 0) {
+            let timer = null;
+            const finish = () => {
+              if (timer) clearTimeout(timer);
+              if (ctrl.wakeWaiter === finish) ctrl.wakeWaiter = null;
+              resolve();
+            };
+            ctrl.wakeWaiter = finish;
+            timer = setTimeout(finish, ms);
+            return;
+          }
+          if (!ctrl.paused) {
+            resolve();
+            return;
+          }
+          ctrl.wakeWaiter = resolve;
+        });
+
+        const syncSessionStatusFromServer = async () => {
+          if (!session) return false;
+          try {
+            const res = await fetch(`/api/upload/${encodeURIComponent(session.uploadId)}`, {
+              headers: { 'X-Upload-Token': session.uploadToken }
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && Array.isArray(data.files)) {
+              session.files = data.files;
+              session.receivedBytes = Number(data.received_bytes || 0);
+              updateSavedUploadProgress(session.uploadId, session.receivedBytes, data.expires_at);
+              return true;
+            }
+            if (res.status === 404 || res.status === 403) {
+              removeSavedUploadSession(session.uploadId);
+            }
+          } catch (_) {}
+          return false;
+        };
+
+        try {
+          // 1. Check if we already have an active resumable session for this exact file queue
+          const saved = findSavedSessionByFingerprint(fp);
+          if (saved) {
+            try {
+              const sRes = await fetch(`/api/upload/${encodeURIComponent(saved.uploadId)}`, {
+                headers: { 'X-Upload-Token': saved.uploadToken }
+              });
+              const sData = await sRes.json().catch(() => null);
+              if (sRes.ok && sData && sData.ok && !sData.committed && Array.isArray(sData.files) && sData.files.length === filesSnapshot.length) {
+                session = {
+                  uploadId: saved.uploadId,
+                  uploadToken: saved.uploadToken,
+                  chunkSize: Number(sData.chunk_size || DEFAULT_CLIENT_CHUNK_SIZE),
+                  totalSize: Number(sData.total_size || totalBytes),
+                  receivedBytes: Number(sData.received_bytes || 0),
+                  expiresAt: sData.expires_at,
+                  files: sData.files
+                };
+              } else {
+                removeSavedUploadSession(saved.uploadId);
+              }
+            } catch (_) {
+              // Fall through; if offline, init will report network state cleanly
+            }
+          }
+
+          // 2. Initialize a new resumable session if none matched
+          if (!session) {
+            const titleEl = document.getElementById('batchTitleInput');
+            const maxDl = document.getElementById('maxDlSelect')
+              ? Number(document.getElementById('maxDlSelect').value || 0)
+              : (burnEnabled ? 1 : 0);
+            const initRes = await fetch('/api/upload/init', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                kind,
+                title: titleEl ? titleEl.value.trim() : '',
+                ttl: Number(document.getElementById('ttlSelect').value || cfg.defaultTTL),
+                max_downloads: maxDl,
+                burn: burnEnabled,
+                password: pwdEnabled ? pwdInput.value.trim() : '',
+                files: filesSnapshot.map((f) => ({
+                  name: getFileUploadName(f),
+                  size: f.size,
+                  mime_type: f.type || 'application/octet-stream',
+                  last_modified: Number(f.lastModified || 0)
+                }))
+              })
+            });
+            const initData = await initRes.json().catch(() => null);
+            if (!initRes.ok || !initData || !initData.ok) {
+              const errPayload = initData || { error_code: 'UPLOAD_FAILED', error: `初始化分片上传失败 (HTTP ${initRes.status})` };
+              cleanupController(true);
+              renderInlineApiError('createErrorMount', errPayload, '上传初始化失败');
+              ViApp.toastApiError(errPayload, '上传初始化失败');
+              return;
+            }
+            session = {
+              uploadId: initData.upload_id,
+              uploadToken: initData.upload_token,
+              chunkSize: Number(initData.chunk_size || DEFAULT_CLIENT_CHUNK_SIZE),
+              totalSize: Number(initData.total_size || totalBytes),
+              receivedBytes: Number(initData.received_bytes || 0),
+              expiresAt: initData.expires_at,
+              files: initData.files || []
+            };
+          }
+
+          if (ctrl.cancelled || ctrl.disposed) return;
+
+          ctrl.uploadId = session.uploadId;
+          ctrl.uploadToken = session.uploadToken;
+          saveUploadSessionRecord({
+            uploadId: session.uploadId,
+            uploadToken: session.uploadToken,
+            kind,
+            fingerprint: fp,
+            label: batchLabel,
+            totalSize,
+            receivedBytes: computeConfirmedBytes(),
+            fileCount: filesSnapshot.length,
+            expiresAtMs: Date.parse(session.expiresAt) || (Date.now() + 2 * 3600 * 1000)
+          });
+
+          setPauseButtonVisual(false, false);
+          if (subHintEl()) {
+            subHintEl().textContent = `每片 ${ViApp.formatBytes(session.chunkSize)} · 弱网断线自动从断点重连`;
+          }
+          resetSpeedWindow(computeConfirmedBytes());
+          renderProgressState(computeConfirmedBytes(), session.chunkSize, 'uploading');
+
+          // 3. Stream chunks sequentially with instant mid-chunk resume & exponential backoff retry
+          const uploadSingleChunk = (fileIdx, fileObj, offset, end) => new Promise((resolve) => {
+            const slice = fileObj.slice(offset, end);
+            const xhr = new XMLHttpRequest();
+            ctrl.activeXhr = xhr;
+            xhr.open('POST', `/api/upload/${encodeURIComponent(session.uploadId)}/chunk?file=${fileIdx}&offset=${offset}`, true);
+            xhr.setRequestHeader('X-Upload-Token', session.uploadToken);
+            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+            xhr.upload.onprogress = (e) => {
+              if (!e.lengthComputable || ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
+              const liveTotal = computeConfirmedBytes(fileIdx, offset + e.loaded);
+              renderProgressState(liveTotal, session.chunkSize, 'uploading');
+            };
+
+            xhr.onload = () => {
+              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+              let body = null;
+              try { body = JSON.parse(xhr.responseText); } catch (_) {}
+              resolve({ status: xhr.status, body, networkErr: false, aborted: false });
+            };
+            xhr.onerror = () => {
+              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+              resolve({ status: 0, body: null, networkErr: true, aborted: false });
+            };
+            xhr.onabort = () => {
+              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+              resolve({ status: 0, body: null, networkErr: false, aborted: true });
+            };
+            xhr.send(slice);
+          });
+
+          const uploadAllMissingChunks = async () => {
+            let retryAttempt = 0;
+            for (let fileIdx = 0; fileIdx < filesSnapshot.length; fileIdx++) {
+              const fileObj = filesSnapshot[fileIdx];
+              if (!session.files[fileIdx]) {
+                session.files[fileIdx] = { index: fileIdx, size: fileObj.size, received_bytes: 0 };
+              }
+
+              while (Number(session.files[fileIdx].received_bytes || 0) < fileObj.size) {
+                if (ctrl.cancelled || ctrl.disposed) return false;
+                if (ctrl.paused) {
+                  await waitUntilUnpausedOrDelay(0);
+                  if (ctrl.cancelled || ctrl.disposed) return false;
+                  await syncSessionStatusFromServer();
+                  resetSpeedWindow(computeConfirmedBytes());
+                  continue;
+                }
+
+                const offset = Number(session.files[fileIdx].received_bytes || 0);
+                if (offset >= fileObj.size) break;
+                const end = Math.min(fileObj.size, offset + session.chunkSize);
+
+                const res = await uploadSingleChunk(fileIdx, fileObj, offset, end);
+                if (ctrl.cancelled || ctrl.disposed) return false;
+
+                if (res.aborted) {
+                  // Triggered by user Pause; loop top will wait on pause gate
+                  continue;
+                }
+
+                if (res.status >= 200 && res.status < 300 && res.body && res.body.ok) {
+                  retryAttempt = 0;
+                  const newFileOffset = Number(res.body.file_received_bytes ?? end);
+                  session.files[fileIdx].received_bytes = newFileOffset;
+                  session.receivedBytes = computeConfirmedBytes();
+                  updateSavedUploadProgress(session.uploadId, session.receivedBytes, res.body.expires_at);
+                  renderProgressState(session.receivedBytes, session.chunkSize, 'uploading');
+                  continue;
+                }
+
+                // Server already has a different offset (e.g. previous chunk succeeded before response dropped)
+                if (res.status === 409 && res.body && res.body.error_code === 'UPLOAD_OFFSET_MISMATCH') {
+                  const expected = Number(res.body.details?.expected_offset ?? res.body.details?.received_bytes ?? -1);
+                  if (expected >= 0 && expected <= fileObj.size) {
+                    retryAttempt = 0;
+                    session.files[fileIdx].received_bytes = expected;
+                    session.receivedBytes = computeConfirmedBytes();
+                    updateSavedUploadProgress(session.uploadId, session.receivedBytes);
+                    continue;
+                  }
+                }
+
+                // Partial bytes saved by server before mid-chunk TCP reset
+                if (res.body && res.body.error_code === 'UPLOAD_INTERRUPTED') {
+                  const savedOffset = Number(res.body.details?.received_bytes ?? -1);
+                  if (savedOffset > offset && savedOffset <= fileObj.size) {
+                    session.files[fileIdx].received_bytes = savedOffset;
+                    session.receivedBytes = computeConfirmedBytes();
+                    updateSavedUploadProgress(session.uploadId, session.receivedBytes);
+                  }
+                }
+
+                const isTransient = res.networkErr ||
+                  res.status === 0 ||
+                  res.status === 408 ||
+                  res.status === 502 ||
+                  res.status === 503 ||
+                  res.status === 504 ||
+                  (res.body && (res.body.error_code === 'UPLOAD_INTERRUPTED' || res.body.error_code === 'UPLOAD_CHECKSUM_MISMATCH'));
+
+                if (!isTransient) {
+                  if (res.status === 404 || res.status === 403) {
+                    removeSavedUploadSession(session.uploadId);
+                  }
+                  const errPayload = res.body || {
+                    error_code: res.status === 413 ? 'UPLOAD_CHUNK_TOO_LARGE' : res.status === 429 ? 'RATE_LIMITED' : 'UPLOAD_FAILED',
+                    error: `分片上传失败 (HTTP ${res.status})`
+                  };
+                  cleanupController(true);
+                  renderInlineApiError('createErrorMount', errPayload, '上传失败，请稍后重试');
+                  ViApp.toastApiError(errPayload, '上传失败，请稍后重试');
+                  return false;
+                }
+
+                retryAttempt++;
+                if (retryAttempt <= MAX_AUTO_CHUNK_RETRIES) {
+                  const backoffMs = [1000, 2000, 4000, 8000, 12000][retryAttempt - 1] || 10000;
+                  renderProgressState(
+                    computeConfirmedBytes(),
+                    session.chunkSize,
+                    'retrying',
+                    `网络波动，正在自动重连续传 (第 ${retryAttempt}/${MAX_AUTO_CHUNK_RETRIES} 次)...`
+                  );
+                  await waitUntilUnpausedOrDelay(backoffMs);
+                  if (ctrl.cancelled || ctrl.disposed) return false;
+                  await syncSessionStatusFromServer();
+                  resetSpeedWindow(computeConfirmedBytes());
+                } else {
+                  retryAttempt = 0;
+                  await syncSessionStatusFromServer();
+                  const confirmed = computeConfirmedBytes();
+                  const pct = Math.min(99, Math.floor((confirmed / Math.max(1, totalBytes)) * 100));
+                  ctrl.pauseFn(`网络持续中断，已自动暂停并保存进度 ${ViApp.formatBytes(confirmed)} (${pct}%)`);
+                }
+              }
+            }
+            return true;
+          };
+
+          let chunksDone = await uploadAllMissingChunks();
+          if (!chunksDone || ctrl.cancelled || ctrl.disposed) return;
+
+          // 4. Finalize & commit to active storage (idempotent across weak-network retries)
+          setPauseButtonVisual(false, true);
+          if (cancelBtnEl()) cancelBtnEl().disabled = true;
+          renderProgressState(totalBytes, session.chunkSize, 'finalizing');
+
+          let completeAttempt = 0;
+          while (!ctrl.cancelled && !ctrl.disposed) {
+            try {
+              const compRes = await fetch(`/api/upload/${encodeURIComponent(session.uploadId)}/complete`, {
+                method: 'POST',
+                headers: { 'X-Upload-Token': session.uploadToken }
+              });
+              const compData = await compRes.json().catch(() => null);
+              if (compRes.ok && compData && compData.ok) {
+                removeSavedUploadSession(session.uploadId);
+                if (pendingResumeSession && pendingResumeSession.uploadId === session.uploadId) {
+                  pendingResumeSession = null;
+                }
+                cleanupController(true);
+                finalizeUploadSuccessUI(compData.item, compData.manage_token);
+                return;
+              }
+
+              // If server reports missing tail bytes, sync and upload them automatically
+              if (compRes.status === 400 && compData && compData.error_code === 'UPLOAD_INCOMPLETE' && Array.isArray(compData.details?.files)) {
+                session.files = compData.details.files;
+                setPauseButtonVisual(false, false);
+                if (cancelBtnEl()) cancelBtnEl().disabled = false;
+                chunksDone = await uploadAllMissingChunks();
+                if (!chunksDone) return;
+                setPauseButtonVisual(false, true);
+                if (cancelBtnEl()) cancelBtnEl().disabled = true;
+                renderProgressState(totalBytes, session.chunkSize, 'finalizing');
+                continue;
+              }
+
+              if (compRes.status >= 500 && completeAttempt < 3) {
+                completeAttempt++;
+                await waitUntilUnpausedOrDelay(1500 * completeAttempt);
+                continue;
+              }
+
+              const errPayload = compData || { error_code: 'UPLOAD_FAILED', error: `合并提交失败 (HTTP ${compRes.status})` };
+              cleanupController(true);
+              renderInlineApiError('createErrorMount', errPayload, '合并提交失败');
+              ViApp.toastApiError(errPayload, '合并提交失败');
+              return;
+            } catch (_) {
+              if (completeAttempt < 3) {
+                completeAttempt++;
+                await waitUntilUnpausedOrDelay(1500 * completeAttempt);
+                continue;
+              }
+              setPauseButtonVisual(true, false);
+              if (cancelBtnEl()) cancelBtnEl().disabled = false;
+              ctrl.paused = true;
+              renderProgressState(
+                totalBytes,
+                session.chunkSize,
+                'paused',
+                `网络持续中断，已自动暂停并保存进度 ${ViApp.formatBytes(totalBytes)} (99%)`
+              );
+              await waitUntilUnpausedOrDelay(0);
+              completeAttempt = 0;
+              setPauseButtonVisual(false, true);
+              if (cancelBtnEl()) cancelBtnEl().disabled = true;
+              renderProgressState(totalBytes, session.chunkSize, 'finalizing');
+            }
+          }
+        } catch (_) {
+          cleanupController(true);
+          ViApp.toast('网络连接中断，分片断点已保留，重新点击上传即可继续续传', 'error');
+        }
+      }
 
       function doMultipartUpload() {
         const btn = document.getElementById('submitUploadBtn');
@@ -637,17 +1458,7 @@
           let resp = null;
           try { resp = JSON.parse(xhr.responseText); } catch (_) {}
           if (xhr.status >= 200 && xhr.status < 300 && resp && resp.ok) {
-            const label = selectedFiles.length === 1
-              ? selectedFiles[0].name
-              : `${selectedFiles[0].name} 等 ${selectedFiles.length} 个文件`;
-            selectedFiles = [];
-            renderSelectedFiles();
-            if (titleEl) titleEl.value = '';
-            ViApp.saveRecentUpload(resp.item, resp.manage_token, label);
-            renderUploadSuccess(resp.item);
-            renderRecentSection();
-            ViApp.refreshStats();
-            ViApp.toast('上传成功，已生成 4 位提取码与二维码！', 'success');
+            finalizeUploadSuccessUI(resp.item, resp.manage_token);
           } else {
             const errPayload = resp || {
               error_code: xhr.status === 413 ? 'BATCH_TOO_LARGE' : xhr.status === 429 ? 'RATE_LIMITED' : 'UPLOAD_FAILED',
@@ -1311,6 +2122,19 @@
     }
 
     return function cleanup() {
+      if (activeUploadCtrl) {
+        activeUploadCtrl.disposed = true;
+        if (activeUploadCtrl.onOnline) {
+          window.removeEventListener('online', activeUploadCtrl.onOnline);
+        }
+        if (activeUploadCtrl.activeXhr) {
+          try { activeUploadCtrl.activeXhr.abort(); } catch (_) {}
+        }
+        if (typeof activeUploadCtrl.wakeWaiter === 'function') {
+          activeUploadCtrl.wakeWaiter();
+        }
+        activeUploadCtrl = null;
+      }
       revokeThumbs();
       window.removeEventListener('vi-stats-updated', onStatsEvent);
       if (countdownTimer) clearInterval(countdownTimer);

@@ -3291,3 +3291,168 @@ body.global-dragging .global-drag-overlay { display: flex; }
   flex-shrink: 0;
   margin-right: 4px;
 }
+
+/* ================= Chunked Resumable Upload Controls & Resume Banner ================= */
+.resume-hint-banner {
+  margin-bottom: 0.9rem;
+  padding: 0.78rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(59, 130, 246, 0.08));
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.resume-hint-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.resume-hint-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin-bottom: 3px;
+}
+
+.resume-hint-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.resume-hint-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.queue-resume-match {
+  margin: 0.45rem 0 0.6rem;
+  padding: 0.5rem 0.72rem;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  color: #6ee7b7;
+  font-size: 0.79rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress-box.chunked {
+  padding: 0.85rem 1rem;
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(15, 23, 42, 0.82);
+}
+
+.progress-box.chunked.paused {
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.progress-box.chunked .cap-fill.paused {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.38);
+}
+
+.progress-box.chunked .cap-fill.retrying {
+  background: linear-gradient(90deg, #ea580c, #fb923c);
+}
+
+.progress-box.chunked .cap-fill.finalizing {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+
+.chunk-progress-foot {
+  margin-top: 0.62rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chunk-status-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.chunk-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.chunk-sub-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.chunk-ctrl-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chunk-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+  transition: all 0.16s ease;
+}
+
+.chunk-ctrl-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.24);
+  color: #fff;
+}
+
+.chunk-ctrl-btn.resume {
+  background: linear-gradient(135deg, #0284c7, #06b6d4);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #fff;
+}
+
+.chunk-ctrl-btn.danger {
+  background: rgba(239, 68, 68, 0.11);
+  border-color: rgba(239, 68, 68, 0.34);
+  color: #fca5a5;
+}
+
+.chunk-ctrl-btn.danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.chunk-ctrl-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

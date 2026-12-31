@@ -10,10 +10,11 @@ import (
 
 // RateLimitReason classifies why a per-IP creation request was rejected.
 const (
-	RateLimitReasonWindowFrequency = "ip_window_limit"
-	RateLimitReasonWindowTraffic   = "ip_window_traffic"
-	RateLimitReasonActiveItemsCap  = "ip_active_cap"
-	RateLimitReasonActiveBytesCap  = "ip_active_bytes"
+	RateLimitReasonWindowFrequency    = "ip_window_limit"
+	RateLimitReasonWindowTraffic      = "ip_window_traffic"
+	RateLimitReasonActiveItemsCap     = "ip_active_cap"
+	RateLimitReasonActiveBytesCap     = "ip_active_bytes"
+	RateLimitReasonConcurrentSessions = "ip_upload_sessions"
 )
 
 // QuotaReason classifies why a node-wide capacity check rejected a creation request.
@@ -146,6 +147,10 @@ func (s *Store) CheckIPCreateWithBytes(clientIP string, incomingBytes int64) err
 }
 
 func (s *Store) checkIPCreateLocked(ip string, incomingBytes int64, now time.Time, pol admin.PolicyConfig) error {
+	return s.checkIPCreateWithExcludeLocked(ip, incomingBytes, now, pol, "")
+}
+
+func (s *Store) checkIPCreateWithExcludeLocked(ip string, incomingBytes int64, now time.Time, pol admin.PolicyConfig, excludeUploadID string) error {
 	if ip == "" || !hasAnyIPLimit(pol) {
 		return nil
 	}
@@ -159,6 +164,15 @@ func (s *Store) checkIPCreateLocked(ip string, incomingBytes int64, now time.Tim
 		if r.clientIP == ip {
 			inFlightCount++
 			inFlightBytes += r.size
+		}
+	}
+	for id, sess := range s.uploadSessions {
+		if id == excludeUploadID || sess.aborted || sess.committed || sess.committing || !now.Before(sess.expiresAt) {
+			continue
+		}
+		if sess.clientIP == ip {
+			inFlightCount++
+			inFlightBytes += sess.totalSize
 		}
 	}
 

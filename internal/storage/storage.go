@@ -192,6 +192,12 @@ type Driver interface {
 	Close() error
 }
 
+// LocalFileMover is an optional fast-path interface implemented by local filesystem drivers
+// so already-staged files on the same filesystem can be atomically renamed in O(1) without copying multi-GB payloads twice.
+type LocalFileMover interface {
+	MoveLocalFile(ctx context.Context, objectKey string, srcPath string) error
+}
+
 // NewDriver constructs and validates a Driver for cfg.
 // When cfg.Type is BackendLocal and cfg.LocalDir is empty, fallbackLocalDir is used.
 func NewDriver(cfg StorageConfig, fallbackLocalDir string) (Driver, error) {

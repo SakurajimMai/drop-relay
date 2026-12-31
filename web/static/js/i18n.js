@@ -1795,6 +1795,130 @@
     {
       re: /^每窗口最多累计上传\s*(.+)$/,
       fn: (m, l) => pick(l, { en: `Max ${m[1]} cumulative upload per window`, ja: `時間枠あたり最大累計 ${m[1]}`, ko: `시간 창당 최대 누적 ${m[1]}`, 'zh-TW': `每視窗最多累計上傳 ${m[1]}`, es: `Máx. ${m[1]} acumulados por ventana`, fr: `Max ${m[1]} cumulés par fenêtre`, de: `Max. ${m[1]} kumuliert pro Zeitfenster` })
+    },
+    // Chunked resumable upload dynamic progress, retry, pause & resume templates
+    {
+      re: /^已保存进度\s+(.+)\s*\/\s*(.+)\s*\((\d+)%\)$/,
+      fn: (m, l) => pick(l, {
+        en: `Saved progress ${m[1]} / ${m[2]} (${m[3]}%)`,
+        ja: `保存済み進捗 ${m[1]} / ${m[2]} (${m[3]}%)`,
+        ko: `저장된 진행률 ${m[1]} / ${m[2]} (${m[3]}%)`,
+        'zh-TW': `已儲存進度 ${m[1]} / ${m[2]} (${m[3]}%)`,
+        es: `Progreso guardado ${m[1]} / ${m[2]} (${m[3]}%)`,
+        fr: `Progression enregistrée ${m[1]} / ${m[2]} (${m[3]}%)`,
+        de: `Gespeicherter Fortschritt ${m[1]} / ${m[2]} (${m[3]}%)`
+      })
+    },
+    {
+      re: /^已匹配云端断点：已上传\s+(.+)\s*\/\s*(.+)\s*\((\d+)%\)，点击上传将直接续传剩余\s+(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Server checkpoint matched: ${m[1]} / ${m[2]} (${m[3]}%) already uploaded — clicking Upload will resume remaining ${m[4]}`,
+        ja: `サーバー保存データと一致：${m[1]} / ${m[2]} (${m[3]}%) 転送済み · アップロードを押すと残り ${m[4]} から再開します`,
+        ko: `서버 이어올리기 지점 일치: ${m[1]} / ${m[2]} (${m[3]}%) 완료 · 업로드 클릭 시 남은 ${m[4]}부터 이어서 전송합니다`,
+        'zh-TW': `已匹配雲端斷點：已上傳 ${m[1]} / ${m[2]} (${m[3]}%)，點擊上傳將直接續傳剩餘 ${m[4]}`,
+        es: `Punto de reanudación detectado: ${m[1]} / ${m[2]} (${m[3]}%) ya subidos — al subir se reanudarán los ${m[4]} restantes`,
+        fr: `Point de reprise trouvé : ${m[1]} / ${m[2]} (${m[3]}%) déjà envoyés — cliquer sur Envoyer reprendra les ${m[4]} restants`,
+        de: `Server-Checkpoint erkannt: ${m[1]} / ${m[2]} (${m[3]}%) bereits geladen — Upload setzt die restlichen ${m[4]} fort`
+      })
+    },
+    {
+      re: /^正在分片上传\.\.\.\s*(\d+)%\s*\((.+)\/s\s*·\s*剩余约\s+(.+)\)$/,
+      fn: (m, l) => {
+        const eta = translateCore(m[3].trim(), l);
+        return pick(l, {
+          en: `Uploading chunks... ${m[1]}% (${m[2]}/s · ~${eta} left)`,
+          ja: `分割アップロード中... ${m[1]}% (${m[2]}/s · 残り約 ${eta})`,
+          ko: `청크 업로드 중... ${m[1]}% (${m[2]}/s · 약 ${eta} 남음)`,
+          'zh-TW': `正在分片上傳... ${m[1]}% (${m[2]}/s · 剩餘約 ${eta})`,
+          es: `Subiendo fragmentos... ${m[1]}% (${m[2]}/s · ~${eta} restantes)`,
+          fr: `Envoi par fragments... ${m[1]}% (${m[2]}/s · ~${eta} restant)`,
+          de: `Fragment-Upload... ${m[1]}% (${m[2]}/s · ca. ${eta} verbleibend)`
+        });
+      }
+    },
+    {
+      re: /^正在分片上传\.\.\.\s*(\d+)%\s*\((.+)\/s\)$/,
+      fn: (m, l) => pick(l, {
+        en: `Uploading chunks... ${m[1]}% (${m[2]}/s)`,
+        ja: `分割アップロード中... ${m[1]}% (${m[2]}/s)`,
+        ko: `청크 업로드 중... ${m[1]}% (${m[2]}/s)`,
+        'zh-TW': `正在分片上傳... ${m[1]}% (${m[2]}/s)`,
+        es: `Subiendo fragmentos... ${m[1]}% (${m[2]}/s)`,
+        fr: `Envoi par fragments... ${m[1]}% (${m[2]}/s)`,
+        de: `Fragment-Upload... ${m[1]}% (${m[2]}/s)`
+      })
+    },
+    {
+      re: /^分片\s+(\d+)\s*\/\s*(\d+)\s*·\s*(.+)\s*\/\s*(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Chunk ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        ja: `チャンク ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        ko: `청크 ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        'zh-TW': `分片 ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        es: `Fragmento ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        fr: `Fragment ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`,
+        de: `Fragment ${m[1]} / ${m[2]} · ${m[3]} / ${m[4]}`
+      })
+    },
+    {
+      re: /^每片\s+(.+)\s*·\s*弱网断线自动从断点重连$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / chunk · Auto-resumes from checkpoint on network drops`,
+        ja: `1チャンク ${m[1]} · 回線切断時は中断位置から自動再接続`,
+        ko: `청크당 ${m[1]} · 네트워크 끊김 시 중단 지점부터 자동 재연결`,
+        'zh-TW': `每片 ${m[1]} · 弱網斷線自動從斷點重連`,
+        es: `${m[1]} / fragmento · Reanudación automática ante cortes de red`,
+        fr: `${m[1]} / fragment · Reprise automatique en cas de coupure réseau`,
+        de: `${m[1]} / Fragment · Automatische Wiederaufnahme bei Netzabbruch`
+      })
+    },
+    {
+      re: /^网络波动，正在自动重连续传\s*\(第\s*(\d+)\/(\d+)\s*次\)\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Network unstable — auto-reconnecting from checkpoint (retry ${m[1]}/${m[2]})...`,
+        ja: `通信不安定 · 中断位置から自動再接続中 (${m[1]}/${m[2]} 回目)...`,
+        ko: `네트워크 불안정 · 중단 지점부터 자동 재연결 중 (${m[1]}/${m[2]}회)...`,
+        'zh-TW': `網路波動，正在自動重連續傳 (第 ${m[1]}/${m[2]} 次)...`,
+        es: `Red inestable — reconectando desde el punto guardado (intento ${m[1]}/${m[2]})...`,
+        fr: `Réseau instable — reconnexion depuis le point sauvegardé (essai ${m[1]}/${m[2]})...`,
+        de: `Netzwerk instabil — automatische Wiederaufnahme (Versuch ${m[1]}/${m[2]})...`
+      })
+    },
+    {
+      re: /^已暂停断点续传\s*·\s*已保存\s+(.+)\s*\((\d+)%\)$/,
+      fn: (m, l) => pick(l, {
+        en: `Upload paused · Saved ${m[1]} (${m[2]}%)`,
+        ja: `一時停止中 · ${m[1]} (${m[2]}%) 保存済み`,
+        ko: `업로드 일시정지됨 · ${m[1]} (${m[2]}%) 저장됨`,
+        'zh-TW': `已暫停斷點續傳 · 已儲存 ${m[1]} (${m[2]}%)`,
+        es: `Subida en pausa · Guardado ${m[1]} (${m[2]}%)`,
+        fr: `Envoi en pause · ${m[1]} (${m[2]}%) enregistrés`,
+        de: `Upload pausiert · ${m[1]} (${m[2]}%) gespeichert`
+      })
+    },
+    {
+      re: /^网络持续中断，已自动暂停并保存进度\s+(.+)\s*\((\d+)%\)$/,
+      fn: (m, l) => pick(l, {
+        en: `Connection lost — auto-paused with ${m[1]} (${m[2]}%) safely saved`,
+        ja: `通信切断が続くため自動一時停止しました · ${m[1]} (${m[2]}%) 保存済み`,
+        ko: `네트워크 끊김 지속으로 자동 일시정지됨 · ${m[1]} (${m[2]}%) 안전 저장`,
+        'zh-TW': `網路持續中斷，已自動暫停並儲存進度 ${m[1]} (${m[2]}%)`,
+        es: `Sin conexión: en pausa automática con ${m[1]} (${m[2]}%) guardados`,
+        fr: `Connexion perdue : mise en pause auto avec ${m[1]} (${m[2]}%) sauvegardés`,
+        de: `Verbindung unterbrochen — automatisch pausiert, ${m[1]} (${m[2]}%) gespeichert`
+      })
+    },
+    {
+      re: /^当前 IP 同时进行的未完成分片上传任务过多（上限\s*(\d+)\s*个），请继续完成或取消旧任务后再试$/,
+      fn: (m, l) => pick(l, {
+        en: `Too many concurrent unfinished uploads for this IP (max ${m[1]}). Finish or cancel an existing upload first.`,
+        ja: `同一IPの未完了アップロードが上限（${m[1]} 件）に達しました。既存タスクを完了または中止してください。`,
+        ko: `현재 IP의 동시 미완료 업로드가 상한(${m[1]}개)에 도달했습니다. 기존 작업을 완료하거나 취소하세요.`,
+        'zh-TW': `目前 IP 同時進行的未完成分片上傳任務過多（上限 ${m[1]} 個），請先完成或取消舊任務後再試`,
+        es: `Demasiadas subidas incompletas desde esta IP (máx. ${m[1]}). Finaliza o cancela una anterior.`,
+        fr: `Trop d’envois inachevés simultanés pour cette IP (max ${m[1]}). Terminez ou annulez une tâche existante.`,
+        de: `Zu viele gleichzeitige offene Uploads für diese IP (max. ${m[1]}). Bitte alte Aufgabe beenden oder abbrechen.`
+      })
     }
   ];
 

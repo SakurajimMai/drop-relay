@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -817,28 +816,7 @@ func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 }
 
 func detectMime(fileName, headerCT string, sniff []byte) string {
-	sn := http.DetectContentType(sniff)
-	// Trust extension for formats DetectContentType identifies generically as text/plain or application/octet-stream
-	ext := strings.ToLower(filepath.Ext(fileName))
-	if ext != "" {
-		if byExt := mime.TypeByExtension(ext); byExt != "" {
-			if sn == "application/octet-stream" || strings.HasPrefix(sn, "text/plain") {
-				return strings.Split(byExt, ";")[0]
-			}
-			// Keep image/svg+xml when uploaded file is .svg
-			if ext == ".svg" {
-				return "image/svg+xml"
-			}
-		}
-	}
-	if strings.HasPrefix(sn, "image/") {
-		return sn
-	}
-	cleanHeader := strings.TrimSpace(strings.Split(headerCT, ";")[0])
-	if cleanHeader != "" && cleanHeader != "application/octet-stream" && !strings.HasPrefix(cleanHeader, "image/") {
-		return cleanHeader
-	}
-	return strings.Split(sn, ";")[0]
+	return store.DetectMime(fileName, headerCT, sniff)
 }
 
 func formatContentDisposition(dispType, filename string) string {

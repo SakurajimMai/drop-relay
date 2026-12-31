@@ -108,6 +108,52 @@ func (d *localDriver) Put(ctx context.Context, objectKey string, r io.Reader, _ 
 	return nil
 }
 
+// MoveLocalFile atomically moves an existing staged local file to objectKey via os.Rename when on the
+// same filesystem, falling back to streaming Put + zero-wipe removal across mount points (EXDEV).
+func (d *localDriver) MoveLocalFile(ctx context.Context, objectKey string, srcPath string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	targetPath, err := d.resolveKeyPath(objectKey)
+	if err != nil {
+		return err
+	}
+	srcInfo, err := os.Lstat(srcPath)
+	if err != nil {
+		return fmt.Errorf("读取本地暂存文件失败: %w", err)
+	}
+	if !srcInfo.Mode().IsRegular() {
+		return errors.New("暂存源路径不是常规文件")
+	}
+	parentDir := filepath.Dir(targetPath)
+	if err := os.MkdirAll(parentDir, 0o750); err != nil {
+		return fmt.Errorf("创建本地目录失败: %w", err)
+	}
+	_ = os.Chmod(srcPath, 0o600)
+
+	// Zero-wipe any pre-existing file at targetPath before replacing.
+	if info, statErr := os.Lstat(targetPath); statErr == nil && info.Mode().IsRegular() {
+		_ = secureWipeAndRemoveFile(targetPath)
+	}
+
+	if err := os.Rename(srcPath, targetPath); err == nil {
+		return nil
+	}
+
+	// Cross-filesystem fallback: stream-copy via Put and zero-wipe srcPath.
+	f, openErr := os.Open(srcPath)
+	if openErr != nil {
+		return fmt.Errorf("打开跨分区暂存文件失败: %w", openErr)
+	}
+	putErr := d.Put(ctx, objectKey, f, srcInfo.Size(), "")
+	_ = f.Close()
+	if putErr != nil {
+		return putErr
+	}
+	_ = secureWipeAndRemoveFile(srcPath)
+	return nil
+}
+
 func (d *localDriver) Open(ctx context.Context, objectKey string) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -285,6 +331,12 @@ func (r *ctxFileReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.File.Read(p)
+}
+
+// SecureWipeAndRemoveFile overwrites regular file contents with zeros (full overwrite up to 4MB;
+// head+tail 512KB overwrite for >4MB files), syncs to disk, and unlinks the file.
+func SecureWipeAndRemoveFile(path string) error {
+	return secureWipeAndRemoveFile(path)
 }
 
 // secureWipeAndRemoveFile overwrites regular file contents with zeros (full overwrite up to 4MB;

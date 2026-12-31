@@ -62,12 +62,14 @@ type Store struct {
 	mu              sync.Mutex
 	items           map[string]*RelayItem
 	reserved        map[string]inFlightReservation
+	uploadSessions  map[string]*chunkedUploadSession
 	ipCreateHistory map[string][]ipCreateEvent
 	ipRateAudit     map[string]ipAuditDebounceState
 	totalProcessed  int64
 	secret         []byte
 	itemsDir       string
 	tmpDir         string
+	chunksDir      string
 	metaPath       string
 
 	lastPersisted      map[string]string
@@ -87,16 +89,23 @@ type Store struct {
 func New(cfg config.Config) (*Store, error) {
 	itemsDir := filepath.Join(cfg.DataDir, "items")
 	tmpDir := filepath.Join(cfg.DataDir, "tmp")
+	chunksDir := filepath.Join(tmpDir, "chunks")
 	if err := os.MkdirAll(itemsDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create items dir: %w", err)
 	}
 	if err := os.MkdirAll(tmpDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create tmp dir: %w", err)
 	}
+	if err := os.MkdirAll(chunksDir, 0o750); err != nil {
+		return nil, fmt.Errorf("create chunks dir: %w", err)
+	}
 
-	// Clean stale temp uploads from previous runs.
+	// Clean stale one-shot temp uploads from previous runs while preserving resumable chunks/ directory.
 	if entries, err := os.ReadDir(tmpDir); err == nil {
 		for _, e := range entries {
+			if e.Name() == "chunks" {
+				continue
+			}
 			_ = os.RemoveAll(filepath.Join(tmpDir, e.Name()))
 		}
 	}
@@ -135,11 +144,13 @@ func New(cfg config.Config) (*Store, error) {
 		audit:              audit.NewService(dbMgr),
 		items:              make(map[string]*RelayItem),
 		reserved:           make(map[string]inFlightReservation),
+		uploadSessions:     make(map[string]*chunkedUploadSession),
 		ipCreateHistory:    make(map[string][]ipCreateEvent),
 		ipRateAudit:        make(map[string]ipAuditDebounceState),
 		secret:             secret,
 		itemsDir:           itemsDir,
 		tmpDir:             tmpDir,
+		chunksDir:          chunksDir,
 		metaPath:           filepath.Join(cfg.DataDir, "metadata.json"),
 		lastPersisted:      make(map[string]string),
 		defaultLocalDriver: defaultLocalDrv,
@@ -180,6 +191,7 @@ func New(cfg config.Config) (*Store, error) {
 	}
 
 	s.loadSnapshot()
+	s.loadChunkedSessions()
 	s.CleanupExpired()
 
 	interval := cfg.CleanupInterval
@@ -598,9 +610,11 @@ func (s *Store) CleanupExpired() int {
 		winSec = 60
 	}
 	s.gcIPRateStateLocked(now, time.Duration(winSec)*time.Second)
+	expiredSessions := s.collectExpiredChunkedSessionsLocked(now)
 	s.mu.Unlock()
 
 	s.wipeTargets(toWipe)
+	s.wipeChunkedSessions(expiredSessions)
 	return len(toWipe)
 }
 
@@ -625,9 +639,11 @@ func (s *Store) PurgeAll() int {
 	if purged > 0 {
 		s.saveSnapshotLocked()
 	}
+	abortedSessions := s.collectAllChunkedSessionsLocked()
 	s.mu.Unlock()
 
 	s.wipeTargets(toWipe)
+	s.wipeChunkedSessions(abortedSessions)
 	return purged
 }
 
@@ -850,6 +866,10 @@ func (s *Store) allocateCodeLocked() (string, error) {
 }
 
 func (s *Store) countKindAndBytesLocked(now time.Time) (panCount, imgCount, txtCount int, totalBytes int64) {
+	return s.countKindAndBytesWithExcludeLocked(now, "")
+}
+
+func (s *Store) countKindAndBytesWithExcludeLocked(now time.Time, excludeUploadID string) (panCount, imgCount, txtCount int, totalBytes int64) {
 	for _, it := range s.items {
 		if !now.Before(it.ExpiresAt) {
 			continue
@@ -875,6 +895,18 @@ func (s *Store) countKindAndBytesLocked(now time.Time) (panCount, imgCount, txtC
 			txtCount++
 		}
 	}
+	for id, sess := range s.uploadSessions {
+		if id == excludeUploadID || sess.aborted || sess.committed || sess.committing || !now.Before(sess.expiresAt) {
+			continue
+		}
+		totalBytes += sess.totalSize
+		switch sess.kind {
+		case KindPan:
+			panCount++
+		case KindImg:
+			imgCount++
+		}
+	}
 	return
 }
 
@@ -886,6 +918,30 @@ func (s *Store) CreateFilesItem(opts CreateOptions, incoming []IncomingFile) (It
 
 // CreateFilesItemWithContext uploads staged files using ctx for driver operations.
 func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptions, incoming []IncomingFile) (ItemView, string, error) {
+	var saltHex, hashHex string
+	hasPwd := strings.TrimSpace(opts.Password) != ""
+	if hasPwd {
+		salt := make([]byte, 16)
+		if _, err := rand.Read(salt); err != nil {
+			return ItemView{}, "", err
+		}
+		saltHex = hex.EncodeToString(salt)
+		hashHex = hashPassword(saltHex, opts.Password)
+	}
+	return s.createFilesItemInternal(ctx, opts, incoming, hasPwd, saltHex, hashHex, "", nil, nil)
+}
+
+func (s *Store) createFilesItemInternal(
+	ctx context.Context,
+	opts CreateOptions,
+	incoming []IncomingFile,
+	hasPwd bool,
+	saltHex string,
+	hashHex string,
+	excludeUploadID string,
+	onReservedLocked func(),
+	onRollbackLocked func(),
+) (ItemView, string, error) {
 	if opts.Kind != KindPan && opts.Kind != KindImg {
 		return ItemView{}, "", ErrInvalidInput
 	}
@@ -909,16 +965,6 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		maxDL = 1
 	}
 
-	var saltHex, hashHex string
-	hasPwd := strings.TrimSpace(opts.Password) != ""
-	if hasPwd {
-		salt := make([]byte, 16)
-		if _, err := rand.Read(salt); err != nil {
-			return ItemView{}, "", err
-		}
-		saltHex = hex.EncodeToString(salt)
-		hashHex = hashPassword(saltHex, opts.Password)
-	}
 	manageToken := randomHex(24)
 
 	activeType := s.ActiveStorage()
@@ -931,11 +977,11 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 
 	s.mu.Lock()
 	now := s.nowFn()
-	if err := s.checkIPCreateLocked(clientIP, totalSize, now, pol); err != nil {
+	if err := s.checkIPCreateWithExcludeLocked(clientIP, totalSize, now, pol, excludeUploadID); err != nil {
 		s.mu.Unlock()
 		return ItemView{}, "", err
 	}
-	panCount, imgCount, _, usedBytes := s.countKindAndBytesLocked(now)
+	panCount, imgCount, _, usedBytes := s.countKindAndBytesWithExcludeLocked(now, excludeUploadID)
 	maxTotalBytes := pol.MaxTotalStorageMB * 1024 * 1024
 	if usedBytes+totalSize > maxTotalBytes {
 		s.mu.Unlock()
@@ -978,6 +1024,9 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		return ItemView{}, "", err
 	}
 	s.reserved[code] = inFlightReservation{kind: opts.Kind, size: totalSize, clientIP: clientIP}
+	if onReservedLocked != nil {
+		onReservedLocked()
+	}
 	s.mu.Unlock()
 
 	cleanupReservation := func(cleanUploaded bool) {
@@ -988,6 +1037,9 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		}
 		s.mu.Lock()
 		delete(s.reserved, code)
+		if onRollbackLocked != nil {
+			onRollbackLocked()
+		}
 		s.mu.Unlock()
 	}
 
@@ -1001,8 +1053,12 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		}
 
 		var putErr error
+		movedDirectly := false
 		if inc.Reader != nil {
 			putErr = drv.Put(ctx, objectKey, inc.Reader, inc.Size, contentType)
+		} else if mover, ok := drv.(storage.LocalFileMover); ok && inc.TempPath != "" {
+			putErr = mover.MoveLocalFile(ctx, objectKey, inc.TempPath)
+			movedDirectly = putErr == nil
 		} else {
 			f, openErr := os.Open(inc.TempPath)
 			if openErr != nil {
@@ -1017,7 +1073,7 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 			cleanupReservation(true)
 			return ItemView{}, "", fmt.Errorf("写入存储引擎 [%s] 失败: %w", activeType, putErr)
 		}
-		if inc.TempPath != "" {
+		if !movedDirectly && inc.TempPath != "" {
 			_ = os.Remove(inc.TempPath)
 		}
 

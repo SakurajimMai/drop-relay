@@ -15,9 +15,16 @@ const (
 	ErrCodeInvalidJSON       = "INVALID_JSON"
 	ErrCodeInvalidForm       = "INVALID_FORM"
 	ErrCodeInvalidMultipart  = "INVALID_MULTIPART"
-	ErrCodeInvalidParameter  = "INVALID_PARAMETER"
-	ErrCodeUploadInterrupted = "UPLOAD_INTERRUPTED"
-	ErrCodeInternalError     = "INTERNAL_ERROR"
+	ErrCodeInvalidParameter        = "INVALID_PARAMETER"
+	ErrCodeUploadInterrupted       = "UPLOAD_INTERRUPTED"
+	ErrCodeUploadSessionNotFound   = "UPLOAD_SESSION_NOT_FOUND"
+	ErrCodeUploadTokenInvalid      = "UPLOAD_TOKEN_INVALID"
+	ErrCodeUploadOffsetMismatch    = "UPLOAD_OFFSET_MISMATCH"
+	ErrCodeUploadChunkTooLarge     = "UPLOAD_CHUNK_TOO_LARGE"
+	ErrCodeUploadChecksumMismatch  = "UPLOAD_CHECKSUM_MISMATCH"
+	ErrCodeUploadIncomplete        = "UPLOAD_INCOMPLETE"
+	ErrCodeTooManyUploadSessions   = "TOO_MANY_UPLOAD_SESSIONS"
+	ErrCodeInternalError           = "INTERNAL_ERROR"
 
 	// Relay extraction & lifecycle errors
 	ErrCodeInvalidPinCode   = "INVALID_PIN_CODE"
@@ -100,6 +107,14 @@ func ErrorCodeCatalog() []ErrorCodeSpec {
 		{Code: ErrCodeEmptyFile, HTTPStatus: http.StatusBadRequest, Category: "size_limit", Summary: "不支持上传 0 字节空文件", Hint: "请移除空文件后重新上传"},
 		{Code: ErrCodeEmptyContent, HTTPStatus: http.StatusBadRequest, Category: "validation", Summary: "提交的文本或必填字段为空", Hint: "请填写有效内容后再提交"},
 		{Code: ErrCodeUnsupportedMediaType, HTTPStatus: http.StatusBadRequest, Category: "validation", Summary: "图片中转站仅支持 image/* 格式", Hint: "非图片文件请切换至 /pan 小文件中转站上传"},
+		{Code: ErrCodeUploadInterrupted, HTTPStatus: http.StatusBadRequest, Category: "chunked_upload", Summary: "文件或分片传输中途断开（已接收字节已自动保存断点）", Hint: "网络恢复后可凭 upload_id 从服务端已保存的断点字节继续续传"},
+		{Code: ErrCodeUploadSessionNotFound, HTTPStatus: http.StatusNotFound, Category: "chunked_upload", Summary: "分片上传会话不存在、已空闲超时或已取消", Hint: "请重新发起分片上传初始化 (/api/upload/init)"},
+		{Code: ErrCodeUploadTokenInvalid, HTTPStatus: http.StatusForbidden, Category: "chunked_upload", Summary: "分片上传会话凭证 (X-Upload-Token) 缺失或无效", Hint: "请携带创建上传会话时返回的 upload_token"},
+		{Code: ErrCodeUploadOffsetMismatch, HTTPStatus: http.StatusConflict, Category: "chunked_upload", Summary: "分片偏移量与服务端当前保存断点不一致", Hint: "请读取 details.expected_offset 并从该精确字节偏移处继续上传分片"},
+		{Code: ErrCodeUploadChunkTooLarge, HTTPStatus: http.StatusRequestEntityTooLarge, Category: "chunked_upload", Summary: "单个分片体积超过上限 (32 MB) 或超出文件总大小", Hint: "请按服务端返回的 chunk_size (默认 8 MB) 切片上传"},
+		{Code: ErrCodeUploadChecksumMismatch, HTTPStatus: http.StatusBadRequest, Category: "chunked_upload", Summary: "分片 SHA-256 摘要校验失败", Hint: "弱网传输导致该分片字节受损，请重传当前分片"},
+		{Code: ErrCodeUploadIncomplete, HTTPStatus: http.StatusBadRequest, Category: "chunked_upload", Summary: "尚有文件分片未上传完成，暂不可合并提交", Hint: "请先完成所有剩余分片上传后再调用 /complete"},
+		{Code: ErrCodeTooManyUploadSessions, HTTPStatus: http.StatusTooManyRequests, Category: "ip_quota", Summary: "单 IP 同时进行的未完成分片上传任务数达到上限", Hint: "请继续完成或取消旧的未完成上传任务后再发起新任务"},
 		{Code: ErrCodeRateLimited, HTTPStatus: http.StatusTooManyRequests, Category: "ip_quota", Summary: "单 IP 在时间窗口内上传/创建次数达到上限", Hint: "请按 Retry-After 秒数等待窗口恢复后再试"},
 		{Code: ErrCodeIPUploadTrafficExceeded, HTTPStatus: http.StatusTooManyRequests, Category: "ip_quota", Summary: "单 IP 在时间窗口内累计上传流量 (MB) 达到上限", Hint: "请等待流量统计窗口滑过后再上传大文件"},
 		{Code: ErrCodeIPActiveItemsExceeded, HTTPStatus: http.StatusTooManyRequests, Category: "ip_quota", Summary: "单 IP 同时在存中转项数量达到上限", Hint: "请手动销毁不再使用的旧提取码或等待其到期释放"},
@@ -137,7 +152,96 @@ func writeAPIError(w http.ResponseWriter, status int, code, msg, hint string, de
 }
 
 func writeStoreErr(w http.ResponseWriter, err error) {
+	var limitErr *store.UploadLimitError
+	if errors.As(err, &limitErr) {
+		status := http.StatusBadRequest
+		switch limitErr.ErrorCode {
+		case ErrCodeFileTooLarge, ErrCodeImageTooLarge, ErrCodeBatchTooLarge, ErrCodeTextTooLarge:
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeAPIError(w, status, limitErr.ErrorCode, limitErr.Message, limitErr.Hint, limitErr.Details)
+		return
+	}
+
+	var offsetErr *store.UploadOffsetMismatchError
+	if errors.As(err, &offsetErr) {
+		writeAPIError(w, http.StatusConflict, ErrCodeUploadOffsetMismatch, offsetErr.Error(),
+			"请按 details.expected_offset 调整客户端分片游标后继续续传",
+			map[string]any{
+				"file_index":      offsetErr.FileIndex,
+				"provided_offset": offsetErr.ProvidedOffset,
+				"expected_offset": offsetErr.ExpectedOffset,
+				"received_bytes":  offsetErr.ExpectedOffset,
+				"file_size":       offsetErr.FileSize,
+			})
+		return
+	}
+
+	var incErr *store.UploadIncompleteError
+	if errors.As(err, &incErr) {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeUploadIncomplete, incErr.Error(),
+			"请根据 files 列表中的 received_bytes 补传剩余分片后再调用 /complete",
+			map[string]any{
+				"received_bytes": incErr.ReceivedBytes,
+				"total_bytes":    incErr.TotalBytes,
+				"files":          incErr.Files,
+			})
+		return
+	}
+
+	var mediaErr *store.UploadMediaTypeError
+	if errors.As(err, &mediaErr) {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeUnsupportedMediaType, mediaErr.Error(),
+			"非图片文件请切换至 /pan 文件中转站上传",
+			map[string]any{
+				"filename":       mediaErr.Filename,
+				"detected_mime":  mediaErr.DetectedMime,
+				"allowed_prefix": "image/",
+			})
+		return
+	}
+
+	var intrErr *store.UploadInterruptedError
+	if errors.As(err, &intrErr) {
+		var maxErr *http.MaxBytesError
+		if errors.As(intrErr.Cause, &maxErr) {
+			writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeUploadChunkTooLarge,
+				"单个分片大小超过上限 (32 MB)",
+				"请按服务端建议的 chunk_size (默认 8 MB) 切片上传",
+				map[string]any{"max_chunk_bytes": store.MaxUploadChunkSize})
+			return
+		}
+		writeAPIError(w, http.StatusBadRequest, ErrCodeUploadInterrupted, intrErr.Error(),
+			"已上传的字节已安全落盘，网络恢复后直接从 received_bytes 偏移处续传即可",
+			map[string]any{
+				"file_index":     intrErr.FileIndex,
+				"received_bytes": intrErr.ReceivedBytes,
+			})
+		return
+	}
+
 	switch {
+	case errors.Is(err, store.ErrUploadSessionNotFound):
+		writeAPIError(w, http.StatusNotFound, ErrCodeUploadSessionNotFound, err.Error(),
+			"分片会话可能已超时清理或已取消，请重新发起上传会话", nil)
+		return
+
+	case errors.Is(err, store.ErrUploadTokenInvalid):
+		writeAPIError(w, http.StatusForbidden, ErrCodeUploadTokenInvalid, err.Error(),
+			"请确认请求头 X-Upload-Token 与初始化上传时返回的 upload_token 一致", nil)
+		return
+
+	case errors.Is(err, store.ErrUploadChunkTooLarge):
+		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeUploadChunkTooLarge, err.Error(),
+			"请确认分片大小不超过 32 MB 且 offset + chunk_len 不超过文件声明总大小",
+			map[string]any{"max_chunk_bytes": store.MaxUploadChunkSize})
+		return
+
+	case errors.Is(err, store.ErrUploadChecksumMismatch):
+		writeAPIError(w, http.StatusBadRequest, ErrCodeUploadChecksumMismatch, err.Error(),
+			"当前分片在弱网传输中受损，服务端已回滚该分片，请重新发送当前分片", nil)
+		return
+
 	case errors.Is(err, store.ErrNotFound):
 		writeAPIError(w, http.StatusNotFound, ErrCodeNotFound, err.Error(),
 			"请核对 4 位数字提取码是否正确，或联系发送方确认是否已过期销毁", nil)
@@ -219,6 +323,8 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 				hint = "当前 IP 同时在存总空间已达上限，可在「最近上传」或「提取 / 销毁」中提前销毁旧文件立即释放空间"
 			case store.RateLimitReasonActiveItemsCap:
 				hint = "当前 IP 同时在存中转项数量已达上限，提前销毁旧提取码可立即释放名额"
+			case store.RateLimitReasonConcurrentSessions:
+				hint = "当前 IP 同时存在过多未完成的分片上传任务，请继续完成或取消旧任务后再试"
 			}
 		}
 		writeJSON(w, http.StatusTooManyRequests, apiError{

@@ -3049,7 +3049,171 @@
     '继续添加文件': ['Add Files', 'ファイル追加', '파일 추가', '繼續加入檔案', 'Añadir archivos', 'Ajouter fichiers', 'Dateien hinzufügen'],
     '添加文件夹': ['Add Folder', 'フォルダ追加', '폴더 추가', '加入資料夾', 'Añadir carpeta', 'Ajouter dossier', 'Ordner hinzufügen'],
     '批量打包下载所选 (ZIP)': ['Download Selected (ZIP)', '選択分を一括ZIP保存', '선택 파일 일괄 다운로드 (ZIP)', '批次打包下載所選 (ZIP)', 'Descargar seleccionados (ZIP)', 'Télécharger la sélection (ZIP)', 'Auswahl als ZIP herunterladen'],
-    '勾选文件': ['Select file', 'ファイルを選択', '파일 선택', '勾選檔案', 'Seleccionar archivo', 'Sélectionner le fichier', 'Datei auswählen']
+    '勾选文件': ['Select file', 'ファイルを選択', '파일 선택', '勾選檔案', 'Seleccionar archivo', 'Sélectionner le fichier', 'Datei auswählen'],
+
+    // ================= Chunked Resumable Upload UI & Error Hints =================
+    '分片断点续传': ['Chunked Resumable Upload', '分割レジューム転送', '청크 이어받기 업로드', '分片斷點續傳', 'Subida fragmentada reanudable', 'Envoi fragmenté avec reprise', 'Fragmentierter Wiederaufnahme-Upload'],
+    '检测到未完成的分片上传任务': [
+      'Unfinished Chunked Upload Detected',
+      '未完了の分割アップロードを検出しました',
+      '완료되지 않은 청크 업로드를 감지했습니다',
+      '偵測到未完成的分片上傳任務',
+      'Se detectó una subida fragmentada pendiente',
+      'Envoi fragmenté inachevé détecté',
+      'Unvollständiger fragmentierter Upload erkannt'
+    ],
+    '重新选择或拖入原文件即可从已保存断点继续续传，无需重头上传': [
+      'Re-select or drop the original file(s) to resume directly from the saved byte offset without starting over',
+      '元のファイルを再選択またはドロップすると、保存済み位置からそのまま再開できます（最初からやり直す必要はありません）',
+      '원본 파일을 다시 선택하거나 드롭하면 처음부터 다시 올릴 필요 없이 저장된 지점부터 이어서 업로드합니다',
+      '重新選擇或拖入原檔案即可從已儲存斷點繼續續傳，無需重頭上傳',
+      'Vuelve a elegir o arrastrar los archivos originales para reanudar desde el punto guardado sin empezar de cero',
+      'Resélectionnez ou glissez les fichiers d’origine pour reprendre à l’octet enregistré sans recommencer',
+      'Originaldatei(en) erneut wählen oder hineinziehen, um direkt ab dem gespeicherten Offset fortzufahren'
+    ],
+    '选择原文件续传': ['Select File(s) to Resume', '元ファイルを選んで再開', '원본 파일 선택하여 이어올리기', '選擇原檔案續傳', 'Elegir archivos y reanudar', 'Choisir fichiers et reprendre', 'Dateien wählen & fortsetzen'],
+    '放弃断点': ['Discard', '破棄する', '기록 삭제', '放棄斷點', 'Descartar', 'Abandonner', 'Verwerfen'],
+    '已放弃并清理未完成的分片上传记录': [
+      'Discarded and cleaned up the unfinished upload session',
+      '未完了の分割アップロード記録を破棄・クリーンアップしました',
+      '미완료 청크 업로드 기록을 삭제하고 정리했습니다',
+      '已放棄並清理未完成的分片上傳記錄',
+      'Se descartó y limpió la sesión de subida incompleta',
+      'Session d’envoi inachevée abandonnée et nettoyée',
+      'Unvollständige Upload-Sitzung verworfen und bereinigt'
+    ],
+    '分片断点续传已启用': ['Resumable Upload Active', '分割レジューム有効', '청크 이어올리기 활성화됨', '分片斷點續傳已啟用', 'Subida reanudable activa', 'Reprise sur coupure active', 'Wiederaufnahme-Upload aktiv'],
+    '正在初始化分片续传会话...': [
+      'Initializing resumable upload session...',
+      '分割レジュームセッションを初期化中...',
+      '청크 이어올리기 세션 초기화 중...',
+      '正在初始化分片續傳工作階段...',
+      'Inicializando sesión de subida reanudable...',
+      'Initialisation de la session d’envoi avec reprise...',
+      'Wiederaufnahme-Uploadsitzung wird initialisiert...'
+    ],
+    '弱网断线将自动从已落盘字节断点重连': [
+      'Auto-reconnects from the exact saved byte offset if weak network drops',
+      '回線切断時も保存済みバイト位置から自動再接続します',
+      '불안정한 네트워크 끊김 시 저장된 바이트 지점부터 자동 재연결됩니다',
+      '弱網斷線將自動從已落盤位元組斷點重連',
+      'Se reconecta automáticamente desde el byte guardado ante cortes de red',
+      'Reconnexion automatique à l’octet enregistré en cas de coupure réseau',
+      'Verbindet bei Netzabbruch automatisch ab dem gespeicherten Byte-Offset neu'
+    ],
+    '暂停上传': ['Pause', '一時停止', '일시정지', '暫停上傳', 'Pausar', 'Pause', 'Pausieren'],
+    '继续续传': ['Resume', '再開する', '이어올리기', '繼續續傳', 'Reanudar', 'Reprendre', 'Fortsetzen'],
+    '取消上传': ['Cancel', '中止', '업로드 취소', '取消上傳', 'Cancelar', 'Annuler', 'Abbrechen'],
+    '已取消上传并清理云端分片暂存': [
+      'Upload cancelled and server staging chunks cleaned up',
+      'アップロードを中止し、サーバーの一時チャンクを消去しました',
+      '업로드를 취소하고 서버 임시 청크를 정리했습니다',
+      '已取消上傳並清理雲端分片暫存',
+      'Subida cancelada y fragmentos temporales eliminados',
+      'Envoi annulé et fragments temporaires nettoyés',
+      'Upload abgebrochen und temporäre Server-Fragmente gelöscht'
+    ],
+    '上传进行中，请先暂停或取消当前任务后再修改队列': [
+      'Upload is active — cancel the current task before modifying the file queue',
+      'アップロード進行中です。キューを変更するには現在のタスクを中止してください',
+      '업로드가 진행 중입니다. 대기열을 수정하려면 먼저 현재 작업을 취소하세요',
+      '上傳進行中，請先取消目前任務後再修改佇列',
+      'Subida en curso: cancela la tarea actual antes de modificar la cola',
+      'Envoi en cours : annulez la tâche actuelle avant de modifier la file',
+      'Upload läuft: Bitte aktuelle Aufgabe abbrechen, bevor die Warteschlange geändert wird'
+    ],
+    '分片传输完成，正在校验 SHA-256 并生成提取码...': [
+      'All chunks transferred — verifying SHA-256 & issuing 4-digit PIN...',
+      '全チャンク転送完了 · SHA-256 検証と 4桁コードを発行中...',
+      '모든 청크 전송 완료 · SHA-256 검증 및 4자리 추출 코드 발급 중...',
+      '分片傳輸完成，正在校驗 SHA-256 並產生提取碼...',
+      'Fragmentos completados — verificando SHA-256 y generando PIN de 4 dígitos...',
+      'Fragments transférés — vérification SHA-256 et génération du PIN à 4 chiffres...',
+      'Alle Fragmente übertragen — SHA-256 wird geprüft & 4-stellige PIN erstellt...'
+    ],
+    '网络已恢复，点击「继续续传」即可从断点继续': [
+      'Network restored — click "Resume" to continue from saved progress',
+      'ネットワークが復旧しました。「再開する」を押すと続きから転送します',
+      '네트워크가 복구되었습니다. "이어올리기"를 클릭하면 중단 지점부터 계속됩니다',
+      '網路已恢復，點擊「繼續續傳」即可從斷點繼續',
+      'Red restablecida: pulsa "Reanudar" para continuar desde el punto guardado',
+      'Réseau rétabli : cliquez sur « Reprendre » pour continuer depuis le point sauvegardé',
+      'Netzwerk wiederhergestellt — auf „Fortsetzen“ klicken, um weiterzuladen'
+    ],
+    '网络连接中断，分片断点已保留，重新点击上传即可继续续传': [
+      'Connection interrupted — progress is saved; click Upload again to resume',
+      '通信が中断されましたが進捗は保存されています。再度アップロードを押すと再開します',
+      '네트워크가 끊겼지만 진행 상태가 저장되었습니다. 업로드를 다시 누르면 이어집니다',
+      '網路連線中斷，分片斷點已保留，重新點擊上傳即可繼續續傳',
+      'Conexión interrumpida: progreso guardado, pulsa Subir para reanudar',
+      'Connexion interrompue : progression sauvegardée, recliquez sur Envoyer pour reprendre',
+      'Verbindung unterbrochen — Fortschritt gespeichert, erneut auf Upload klicken zum Fortsetzen'
+    ],
+    '上传初始化失败': ['Failed to initialize upload', 'アップロード初期化に失敗しました', '업로드 초기화 실패', '上傳初始化失敗', 'Error al inicializar la subida', 'Échec de l’initialisation de l’envoi', 'Upload-Initialisierung fehlgeschlagen'],
+    '合并提交失败': ['Failed to finalize upload', 'アップロード完了処理に失敗しました', '업로드 병합 완료 실패', '合併提交失敗', 'Error al finalizar la subida', 'Échec de la finalisation de l’envoi', 'Upload-Abschluss fehlgeschlagen'],
+    '分片上传会话不存在、已过期或已清理': [
+      'Upload session not found, expired, or cleaned up',
+      '分割アップロードセッションが存在しないか期限切れです',
+      '청크 업로드 세션이 없거나 만료되어 정리되었습니다',
+      '分片上傳工作階段不存在、已過期或已清理',
+      'La sesión de subida no existe, expiró o fue limpiada',
+      'Session d’envoi introuvable, expirée ou nettoyée',
+      'Upload-Sitzung nicht gefunden, abgelaufen oder bereinigt'
+    ],
+    '分片会话可能已超时清理或已取消，请重新发起上传会话': [
+      'The upload session expired or was cancelled; please start a new upload',
+      'セッションがタイムアウトまたは中止されたため、再度アップロードを開始してください',
+      '세션이 만료되었거나 취소되었습니다. 새로 업로드를 시작해 주세요',
+      '分片工作階段可能已逾時清理或已取消，請重新發起上傳',
+      'La sesión expiró o fue cancelada; inicia una nueva subida',
+      'La session a expiré ou a été annulée ; veuillez relancer l’envoi',
+      'Die Sitzung ist abgelaufen oder wurde abgebrochen; bitte neu starten'
+    ],
+    '分片上传会话凭证无效或缺失': [
+      'Invalid or missing upload session token',
+      '分割アップロードセッションのトークンが無効または不足しています',
+      '청크 업로드 세션 토큰이 없거나 유효하지 않습니다',
+      '分片上傳工作階段憑證無效或缺失',
+      'Token de sesión de subida inválido o ausente',
+      'Jeton de session d’envoi invalide ou manquant',
+      'Ungültiges oder fehlendes Upload-Sitzungstoken'
+    ],
+    '分片 SHA-256 校验不一致，数据在弱网传输中受损': [
+      'Chunk SHA-256 mismatch — data corrupted in transit',
+      'チャンクの SHA-256 が一致しません（通信中に破損しました）',
+      '청크 SHA-256 검증 불일치 (전송 중 데이터 손상)',
+      '分片 SHA-256 校驗不一致，資料在弱網傳輸中受損',
+      'El SHA-256 del fragmento no coincide (datos dañados en tránsito)',
+      'Somme SHA-256 du fragment incorrecte (données altérées pendant le transfert)',
+      'Fragment-SHA-256 stimmt nicht überein (Daten bei Übertragung beschädigt)'
+    ],
+    '当前分片在弱网传输中受损，服务端已回滚该分片，请重新发送当前分片': [
+      'Chunk corrupted in transit and rolled back; please retry this chunk',
+      'チャンクが破損したためロールバックされました。再送してください',
+      '전송 중 손상된 청크가 롤백되었습니다. 해당 청크를 다시 전송하세요',
+      '目前分片在弱網傳輸中受損，伺服器端已回滾該分片，請重送該分片',
+      'Fragmento dañado revertido por el servidor; reintenta este fragmento',
+      'Fragment altéré annulé par le serveur ; veuillez renvoyer ce fragment',
+      'Beschädigtes Fragment wurde zurückgesetzt; bitte Fragment erneut senden'
+    ],
+    '已上传的字节已安全落盘，网络恢复后直接从 received_bytes 偏移处续传即可': [
+      'Received bytes are safely saved on disk; resume directly from received_bytes once online',
+      '受信済みバイトは保存されています。回線復旧後にそのまま再開できます',
+      '수신된 바이트가 안전하게 저장되었습니다. 연결 복구 후 바로 이어올릴 수 있습니다',
+      '已上傳的位元組已安全落盤，網路恢復後直接從斷點處續傳即可',
+      'Los bytes recibidos están guardados; reanuda desde el punto guardado al volver la red',
+      'Les octets reçus sont sauvegardés ; reprenez dès le retour du réseau',
+      'Empfangene Bytes sind gespeichert; nach Netzrückkehr direkt ab Offset fortsetzen'
+    ],
+    '当前 IP 同时存在过多未完成的分片上传任务，请继续完成或取消旧任务后再试': [
+      'Too many unfinished upload sessions from this IP; finish or cancel existing sessions first',
+      '同一IPの未完了アップロードが多すぎます。既存タスクを完了または破棄してください',
+      '현재 IP에 미완료 업로드 세션이 너무 많습니다. 기존 작업을 완료하거나 취소하세요',
+      '目前 IP 同時存在過多未完成的分片上傳任務，請先完成或取消舊任務',
+      'Demasiadas subidas pendientes desde esta IP; completa o cancela las anteriores',
+      'Trop d’envois inachevés depuis cette IP ; terminez ou annulez les précédents',
+      'Zu viele offene Upload-Sitzungen von dieser IP; alte Sitzungen abschließen oder abbrechen'
+    ]
   };
 
   window.ViI18nDictUI = UI_PHRASES;
