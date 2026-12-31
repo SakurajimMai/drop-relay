@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/SakurajimMai/drop-relay/actions/workflows/release.yml"><img src="https://img.shields.io/badge/workflow-release.yml-ff7b29?style=flat-square&labelColor=27272a" alt="release.yml"></a>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-52525b?style=flat-square&labelColor=27272a" alt="v1.2.0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.1-52525b?style=flat-square&labelColor=27272a" alt="v1.2.1"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-amd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
   <a href="./README.en.md"><img src="https://img.shields.io/badge/docs-README.en.md-52525b?style=flat-square&labelColor=27272a" alt="README.en.md"></a>
 </p>
@@ -85,7 +85,7 @@ DropRelay strictly follows [Semantic Versioning 2.0.0](https://semver.org/). All
 
 | Tag Format | Release Class | GitHub Release & OCI Tagging Behavior |
 | --- | --- | --- |
-| `vMAJOR.MINOR.PATCH` (e.g. `v1.1.0`, `v1.2.0`) | Production release | Creates an official GitHub Release and pushes `:vX.Y.Z`, `:X.Y.Z`, `:X.Y`, and `:latest` multi-arch OCI tags |
+| `vMAJOR.MINOR.PATCH` (e.g. `v1.2.0`, `v1.2.1`) | Production release | Creates an official GitHub Release and pushes `:vX.Y.Z`, `:X.Y.Z`, `:X.Y`, and `:latest` multi-arch OCI tags |
 | `vMAJOR.MINOR.PATCH-rc.N` / `-beta.N` | Pre-release | Marks the GitHub Release as `Pre-release` and pushes the exact version image tag **without overwriting** `:latest` |
 
 ### 1. Local Pre-Release Quality Gate Checklist
@@ -116,10 +116,10 @@ git status
 git push origin main
 
 # 2. Create an annotated tag (-a) with a concise summary of changes
-git tag -a v1.2.0 -m "release: DropRelay v1.2.0"
+git tag -a v1.2.1 -m "release: DropRelay v1.2.1"
 
 # 3. Push the tag to GitHub to trigger .github/workflows/release.yml
-git push origin v1.2.0
+git push origin v1.2.1
 ```
 
 > Tag Immutability Policy: If a tag was only created locally and has not been publicly distributed yet, you may update it with `git tag -fa v1.0.1 -m "..."` prior to pushing. Never force-overwrite a tag that has already been publicly released — bump the patch version (e.g. `v1.0.2`) instead.
@@ -146,7 +146,7 @@ Every release archive is cross-compiled with `CGO_ENABLED=0` (embedding all stat
 
 ```bash
 OWNER="SakurajimMai"
-VERSION="v1.2.0"
+VERSION="v1.2.1"
 ARCH="amd64"   # Switch to arm64 on ARM64 hosts
 
 curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -171,7 +171,7 @@ kill "${APP_PID}" && rm -rf ./tmp-verify-data
 
 ```bash
 OWNER="SakurajimMai"
-VERSION="v1.2.0"
+VERSION="v1.2.1"
 ARCH="arm64"   # Switch to amd64 on Intel Macs
 
 curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -189,7 +189,7 @@ chmod +x ./drop-relay
 
 ```powershell
 $Owner = "SakurajimMai"
-$Version = "v1.2.0"
+$Version = "v1.2.1"
 $Arch = "amd64"   # Switch to arm64 on ARM64 Windows devices
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -215,19 +215,19 @@ The release workflow uses **QEMU + Docker Buildx** to publish hardened `alpine:3
 
 No external secrets are required: `.github/workflows/release.yml` authenticates automatically with `secrets.GITHUB_TOKEN` and publishes to GHCR (note that OCI repository owners are strictly lowercase `sakurajimmai`):
 
-- **Pinned version tag**: `ghcr.io/sakurajimmai/drop-relay:v1.2.0` (recommended for production)
+- **Pinned version tag**: `ghcr.io/sakurajimmai/drop-relay:v1.2.1` (recommended for production)
 - **Rolling stable tag**: `ghcr.io/sakurajimmai/drop-relay:latest`
 
 ```bash
 # Inspect remote multi-arch manifest list (confirms both linux/amd64 and linux/arm64)
-docker buildx imagetools inspect ghcr.io/sakurajimmai/drop-relay:v1.2.0
+docker buildx imagetools inspect ghcr.io/sakurajimmai/drop-relay:v1.2.1
 
 # Pull and verify built-in container HEALTHCHECK transitions to (healthy)
 docker run -d --name drop-relay-verify \
   -p 8090:8090 \
   -e ADMIN_PASSWORD=verifyStrongPassword \
   -v "$(pwd)/data:/data" \
-  ghcr.io/sakurajimmai/drop-relay:v1.2.0
+  ghcr.io/sakurajimmai/drop-relay:v1.2.1
 
 docker ps --filter "name=drop-relay-verify"
 ```
