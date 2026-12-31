@@ -14,6 +14,10 @@ services:
       DATA_DIR: "/data"
       MAX_FILE_MB: "${MAX_FILE_MB:-100}"
       MAX_BATCH_MB: "${MAX_BATCH_MB:-300}"
+      # Per-IP anti-flood limits for public deployments (0 = unlimited; hot-adjustable in Admin Console)
+      IP_UPLOAD_LIMIT: "${IP_UPLOAD_LIMIT:-20}"
+      IP_UPLOAD_WINDOW_SEC: "${IP_UPLOAD_WINDOW_SEC:-60}"
+      IP_MAX_ACTIVE_ITEMS: "${IP_MAX_ACTIVE_ITEMS:-30}"
       SECRET: "${SECRET:-}"
       # Secret admin entrance path (/admin returns 404; empty auto-generates /panel-<random> on first boot — check `docker logs drop-relay`)
       # 管理后台隐藏安全入口（固定 /admin 返回 404；留空首次启动自动生成随机路径与随机强密码，可通过 `docker logs drop-relay` 查看）

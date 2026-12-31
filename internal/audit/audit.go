@@ -59,6 +59,7 @@ const (
 	ActionRelayBurn            = "relay.burn"
 	ActionRelayDestroy         = "relay.destroy"
 	ActionRelayPasswordFailed  = "relay.password_failed"
+	ActionRelayRateLimited     = "relay.rate_limited"
 )
 
 // ValidCategory reports whether c is one of admin/security/relay.

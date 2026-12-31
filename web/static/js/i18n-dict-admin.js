@@ -1228,6 +1228,89 @@
       'La ruta secreta solo admite letras, números, guiones (-) y guiones bajos (_), sin subrutas',
       'Le chemin secret n’accepte que lettres, chiffres, tirets (-) et underscores (_), sans sous-chemins',
       'Nur Buchstaben, Ziffern, Bindestrich (-) und Unterstrich (_) ohne Unterpfade erlaubt'
+    ],
+    '单 IP 防刷池限流策略（公益 / 公网防滥用）': [
+      'Per-IP Anti-Flood Rate Limits (Public & Fair-Use Protection)',
+      '単一IPスパム防止レート制限（公開・公益サイト保護）',
+      '단일 IP 풀 플러딩 방지 속도 제한 (공개 사이트 남용 방지)',
+      '單 IP 防刷池限流策略（公益 / 公網防濫用）',
+      'Límites por IP Antispam (Protección de Uso Público)',
+      'Limites Anti-Spam par IP (Protection Accès Public)',
+      'Pro-IP-Ratenbegrenzung (Flood- & Missbrauchsschutz)'
+    ],
+    '单 IP 窗口上传次数上限 (次)': [
+      'Max Uploads / Creations per IP in Window',
+      '単一IPの時間枠あたり作成上限 (回)',
+      '단일 IP 시간 창당 업로드 상한 (회)',
+      '單 IP 視窗上傳次數上限 (次)',
+      'Máx. subidas por IP en la ventana',
+      'Max envois / créations par IP par fenêtre',
+      'Max. Uploads pro IP im Zeitfenster'
+    ],
+    '同时约束网页上传与免密 MCP 创建；填 0 表示不限制（默认 20 次）': [
+      'Applies to both Web uploads and passwordless MCP creations; 0 = unlimited (default: 20)',
+      'Webアップロードとトークン不要MCP作成の両方に適用。0で無制限（既定：20回）',
+      '웹 업로드 및 무인증 MCP 생성에 모두 적용됨. 0 입력 시 무제한 (기본 20회)',
+      '同時約束網頁上傳與免密 MCP 建立；填 0 表示不限制（預設 20 次）',
+      'Aplica a subidas Web y creaciones MCP sin token; 0 = sin límite (por defecto: 20)',
+      'S’applique aux envois Web et MCP sans jeton ; 0 = illimité (défaut : 20)',
+      'Gilt für Web-Uploads und tokenloses MCP; 0 = unbegrenzt (Standard: 20)'
+    ],
+    '限流统计时间窗口 (秒)': [
+      'Rate-Limit Sliding Window (sec)',
+      'レート制限の集計時間枠 (秒)',
+      '속도 제한 집계 시간 창 (초)',
+      '限流統計時間視窗 (秒)',
+      'Ventana deslizante de límite (seg)',
+      'Fenêtre glissante de limitation (s)',
+      'Zeitfenster der Ratenbegrenzung (Sek.)'
+    ],
+    '1分': ['1m', '1分', '1분', '1分', '1m', '1m', '1Min'],
+    '10分': ['10m', '10分', '10분', '10分', '10m', '10m', '10Min'],
+    '单 IP 同时在存中转项上限 (项)': [
+      'Max Concurrent Active Items per IP',
+      '単一IPの同時保管アイテム上限 (件)',
+      '단일 IP 동시 활성 항목 상한 (개)',
+      '單 IP 同時在存中轉項上限 (項)',
+      'Máx. elementos activos simultáneos por IP',
+      'Max éléments actifs simultanés par IP',
+      'Max. gleichzeitig aktive Einträge pro IP'
+    ],
+    '旧项到期、即焚或手动销毁后立即释放名额；填 0 表示不限制（默认 30 项）': [
+      'Quota frees immediately once older items expire, burn, or are destroyed; 0 = unlimited (default: 30)',
+      '期限切れ・読後焼却・手動削除で即座に枠が解放されます。0で無制限（既定：30件）',
+      '이전 항목이 만료, 소각 또는 파기되면 즉시 한도가 반환됩니다. 0 입력 시 무제한 (기본 30개)',
+      '舊項到期、即焚或手動銷毀後立即釋放名額；填 0 表示不限制（預設 30 項）',
+      'El cupo se libera al instante cuando los elementos caducan o se destruyen; 0 = sin límite (por defecto: 30)',
+      'Le quota est libéré dès expiration ou destruction ; 0 = illimité (défaut : 30)',
+      'Kontingent wird nach Ablauf oder Löschung sofort frei; 0 = unbegrenzt (Standard: 30)'
+    ],
+    '单 IP 限流统计窗口需在 10 ~ 86400 秒之间': [
+      'Per-IP rate-limit window must be between 10 and 86,400 seconds',
+      '単一IPレート制限の時間枠は 10〜86400 秒の間で指定してください',
+      '단일 IP 제한 시간 창은 10 ~ 86400초 사이여야 합니다',
+      '單 IP 限流統計視窗需在 10 ~ 86400 秒之間',
+      'La ventana por IP debe estar entre 10 y 86.400 segundos',
+      'La fenêtre par IP doit être comprise entre 10 et 86 400 secondes',
+      'Das Pro-IP-Zeitfenster muss zwischen 10 und 86.400 Sekunden liegen'
+    ],
+    '单 IP 窗口上传次数上限需在 0 ~ 10000 之间（0 表示不限制）': [
+      'Per-IP upload limit count must be between 0 and 10,000 (0 = unlimited)',
+      '単一IPの作成回数上限は 0〜10000 の間で指定してください（0は無制限）',
+      '단일 IP 업로드 횟수 상한은 0 ~ 10000 사이여야 합니다 (0은 무제한)',
+      '單 IP 視窗上傳次數上限需在 0 ~ 10000 之間（0 表示不限制）',
+      'El límite de subidas por IP debe estar entre 0 y 10.000 (0 = sin límite)',
+      'La limite d’envois par IP doit être entre 0 et 10 000 (0 = illimité)',
+      'Das Upload-Limit pro IP muss zwischen 0 und 10.000 liegen (0 = unbegrenzt)'
+    ],
+    '单 IP 同时在存上限需在 0 ~ 100000 之间（0 表示不限制）': [
+      'Per-IP max active items must be between 0 and 100,000 (0 = unlimited)',
+      '単一IPの同時保管上限は 0〜100000 の間で指定してください（0は無制限）',
+      '단일 IP 동시 활성 상한은 0 ~ 100000 사이여야 합니다 (0은 무제한)',
+      '單 IP 同時在存上限需在 0 ~ 100000 之間（0 表示不限制）',
+      'El máximo de elementos activos por IP debe estar entre 0 y 100.000 (0 = sin límite)',
+      'Le maximum d’éléments actifs par IP doit être entre 0 et 100 000 (0 = illimité)',
+      'Max. aktive Einträge pro IP muss zwischen 0 und 100.000 liegen (0 = unbegrenzt)'
     ]
   };
 

@@ -1634,6 +1634,30 @@
         fr: `✓ Chemin d’accès secret mis à jour et actif immédiatement : ${m[1]}`,
         de: `✓ Geheimer Zugangspfad aktualisiert und sofort aktiv: ${m[1]}`
       })
+    },
+    {
+      re: /^当前 IP 上传过于频繁（限每\s*(\d+)\s*秒\s*(\d+)\s*次），请\s*(\d+)\s*秒后再试$/,
+      fn: (m, l) => pick(l, {
+        en: `Too many uploads from your IP (max ${m[2]} per ${m[1]}s). Please retry in ${m[3]}s.`,
+        ja: `現在のIPからの送信が頻繁すぎます（${m[1]}秒あたり最大${m[2]}回）。${m[3]}秒後に再試行してください。`,
+        ko: `현재 IP의 업로드가 너무 빈번합니다 (${m[1]}초당 최대 ${m[2]}회). ${m[3]}초 후 다시 시도하세요.`,
+        'zh-TW': `目前 IP 上傳過於頻繁（限每 ${m[1]} 秒 ${m[2]} 次），請 ${m[3]} 秒後再試`,
+        es: `Demasiadas subidas desde tu IP (máx. ${m[2]} cada ${m[1]}s). Reintenta en ${m[3]}s.`,
+        fr: `Trop d’envois depuis votre IP (max ${m[2]} par ${m[1]}s). Réessayez dans ${m[3]}s.`,
+        de: `Zu viele Uploads von Ihrer IP (max. ${m[2]} pro ${m[1]}s). Bitte in ${m[3]}s erneut versuchen.`
+      })
+    },
+    {
+      re: /^当前 IP 同时在存中转项已达上限（最多\s*(\d+)\s*项），请等待旧内容到期或手动销毁后再试$/,
+      fn: (m, l) => pick(l, {
+        en: `Your IP has reached the active items limit (max ${m[1]} active items). Wait for older items to expire or destroy them first.`,
+        ja: `現在のIPの同時保管上限（最大${m[1]}件）に達しました。古いアイテムの期限切れを待つか手動消去してください。`,
+        ko: `현재 IP의 동시 보관 항목 상한(최대 ${m[1]}개)에 도달했습니다. 이전 항목이 만료되거나 수동 파기한 후 다시 시도하세요.`,
+        'zh-TW': `目前 IP 同時在存中轉項已達上限（最多 ${m[1]} 項），請等待舊內容到期或手動銷毀後再試`,
+        es: `Tu IP alcanzó el límite de elementos activos (máx. ${m[1]}). Espera a que caduquen o destrúyelos primero.`,
+        fr: `Votre IP a atteint la limite d’éléments actifs (max ${m[1]}). Attendez leur expiration ou détruisez-les d’abord.`,
+        de: `Ihre IP hat das Limit aktiver Einträge erreicht (max. ${m[1]}). Warten Sie auf den Ablauf oder löschen Sie alte Einträge.`
+      })
     }
   ];
 

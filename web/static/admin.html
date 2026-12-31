@@ -866,6 +866,33 @@
                 </div>
               </div>
 
+              <!-- 单 IP 防刷池限流策略 -->
+              <div class="policy-section-label">单 IP 防刷池限流策略（公益 / 公网防滥用）</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polIpUploadLimitCount">单 IP 窗口上传次数上限 (次)</label>
+                  <input type="number" id="polIpUploadLimitCount" class="vi-input" min="0" max="10000" required>
+                  <span class="field-hint">同时约束网页上传与免密 MCP 创建；填 0 表示不限制（默认 20 次）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpUploadWindowSeconds">限流统计时间窗口 (秒)</label>
+                  <input type="number" id="polIpUploadWindowSeconds" class="vi-input" min="10" max="86400" required>
+                  <div class="ttl-preset-row">
+                    <span class="field-hint" id="polIpWindowHint"></span>
+                    <div class="ttl-chips">
+                      <button type="button" class="mini-preset-btn" data-target="polIpUploadWindowSeconds" data-val="60">1分</button>
+                      <button type="button" class="mini-preset-btn" data-target="polIpUploadWindowSeconds" data-val="600">10分</button>
+                      <button type="button" class="mini-preset-btn" data-target="polIpUploadWindowSeconds" data-val="3600">1小时</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpMaxActiveItems">单 IP 同时在存中转项上限 (项)</label>
+                  <input type="number" id="polIpMaxActiveItems" class="vi-input" min="0" max="100000" required>
+                  <span class="field-hint">旧项到期、即焚或手动销毁后立即释放名额；填 0 表示不限制（默认 30 项）</span>
+                </div>
+              </div>
+
               <!-- 审计日志容量保护策略 -->
               <div class="policy-section-label">审计日志容量保护与自动清理策略</div>
               <div class="settings-grid admin-grid-3">

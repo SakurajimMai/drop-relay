@@ -24,6 +24,9 @@ type Config struct {
 	MinTTLSeconds        int
 	MaxTTLSeconds        int
 	DefaultTTLSeconds    int
+	IPUploadLimitCount   int
+	IPUploadWindowSec    int
+	IPMaxActiveItems     int
 	CleanupInterval      time.Duration
 	SecretKey            string
 	AdminPassword        string
@@ -65,6 +68,9 @@ func Default() Config {
 		MinTTLSeconds:        60,                     // 1 min min
 		MaxTTLSeconds:        7 * 24 * 3600,          // 7 days max
 		DefaultTTLSeconds:    1800,                   // 30 min default
+		IPUploadLimitCount:   20,                     // 20 creations per 60s window per IP by default
+		IPUploadWindowSec:    60,                     // 60s sliding window
+		IPMaxActiveItems:     30,                     // max 30 concurrent active items per IP
 		CleanupInterval:      15 * time.Second,
 		MCPURL:               "http://127.0.0.1:8090",
 		DBDriver:             "sqlite",
@@ -122,6 +128,21 @@ func FromFlagsAndEnv() Config {
 	if v := firstEnv("ADMIN_PATH", "VITOOLBOX_ADMIN_PATH"); v != "" {
 		cfg.AdminPath = v
 	}
+	if v := os.Getenv("IP_UPLOAD_LIMIT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.IPUploadLimitCount = n
+		}
+	}
+	if v := os.Getenv("IP_UPLOAD_WINDOW_SEC"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
+			cfg.IPUploadWindowSec = n
+		}
+	}
+	if v := os.Getenv("IP_MAX_ACTIVE_ITEMS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.IPMaxActiveItems = n
+		}
+	}
 	if v := firstEnv("MCP_URL", "VITOOLBOX_MCP_URL"); v != "" {
 		cfg.MCPURL = v
 	}
@@ -178,6 +199,9 @@ func FromFlagsAndEnv() Config {
 	flag.Int64Var(&maxBatchMB, "max-batch-mb", maxBatchMB, "Max multi-file batch size in MB (env MAX_BATCH_MB)")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; auto-generated strong password on first boot if unset)")
 	flag.StringVar(&cfg.AdminPath, "admin-path", cfg.AdminPath, "Secret admin console entry path, e.g. /panel-x8k2m9p4 (env ADMIN_PATH; /admin is forbidden; auto-generated if unset)")
+	flag.IntVar(&cfg.IPUploadLimitCount, "ip-upload-limit", cfg.IPUploadLimitCount, "Max creations/uploads per IP within window; 0 disables limit (env IP_UPLOAD_LIMIT)")
+	flag.IntVar(&cfg.IPUploadWindowSec, "ip-upload-window", cfg.IPUploadWindowSec, "Sliding window seconds for per-IP upload rate limit (env IP_UPLOAD_WINDOW_SEC)")
+	flag.IntVar(&cfg.IPMaxActiveItems, "ip-max-active", cfg.IPMaxActiveItems, "Max concurrent active relay items per IP; 0 disables limit (env IP_MAX_ACTIVE_ITEMS)")
 	flag.BoolVar(&cfg.Healthcheck, "healthcheck", false, "Probe local /api/stats for container healthcheck and exit")
 	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running DropRelay HTTP server")
 	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target DropRelay HTTP base URL or /mcp endpoint for -mcp-stdio (env MCP_URL)")

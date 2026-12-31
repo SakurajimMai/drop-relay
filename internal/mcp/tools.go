@@ -378,6 +378,18 @@ func (s *Server) logRelayStoreError(callCtx CallContext, action, target string, 
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayPasswordFailed, target, audit.StatusFailed, "via=mcp, reason=password_required")
 		return
 	}
+	if errors.Is(err, store.ErrRateLimited) {
+		if shouldLog, suppressed := s.store.ShouldAuditRateLimit(callCtx.ClientIP); shouldLog {
+			reason := "rate_limited"
+			var rlErr *store.RateLimitError
+			if errors.As(err, &rlErr) && rlErr.Reason != "" {
+				reason = rlErr.Reason
+			}
+			detail := fmt.Sprintf("via=mcp, reason=%s, suppressed=%d", reason, suppressed)
+			s.logAudit(callCtx, audit.CategorySecurity, audit.ActionRelayRateLimited, target, audit.StatusFailed, detail)
+		}
+		return
+	}
 	s.logAudit(callCtx, audit.CategoryRelay, action, target, audit.StatusFailed, "via=mcp, error="+err.Error())
 }
 
@@ -435,6 +447,10 @@ func (s *Server) toolCreateText(ctx context.Context, callCtx CallContext, rawArg
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, "", audit.StatusFailed, "via=mcp, kind=txt, reason=maintenance_mode")
 		return toolErrorResult(errMaintenanceUploadDisabled)
 	}
+	if err := s.store.CheckIPCreateAllowed(callCtx.ClientIP); err != nil {
+		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "mcp_text", err)
+		return toolErrorResult(err.Error())
+	}
 
 	if len(args.Content) == 0 {
 		return toolErrorResult("文本内容 (content) 不能为空")
@@ -458,6 +474,7 @@ func (s *Server) toolCreateText(ctx context.Context, callCtx CallContext, rawArg
 		MaxDownloads:  args.MaxDownloads,
 		BurnAfterRead: args.BurnAfterRead,
 		Password:      args.Password,
+		ClientIP:      callCtx.ClientIP,
 	}, []byte(args.Content))
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "", err)
@@ -635,6 +652,10 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, "", audit.StatusFailed, "via=mcp, reason=maintenance_mode")
 		return toolErrorResult(errMaintenanceUploadDisabled)
 	}
+	if err := s.store.CheckIPCreateAllowed(callCtx.ClientIP); err != nil {
+		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "mcp_upload", err)
+		return toolErrorResult(err.Error())
+	}
 
 	if len(args.Files) == 0 {
 		return toolErrorResult("files 数组不能为空，请至少提供 1 个文件")
@@ -758,6 +779,7 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 		MaxDownloads:  args.MaxDownloads,
 		BurnAfterRead: args.BurnAfterRead,
 		Password:      args.Password,
+		ClientIP:      callCtx.ClientIP,
 	}, staged)
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "", err)
@@ -1148,15 +1170,18 @@ func (s *Server) statusSnapshotMap() map[string]any {
 		"mcp_require_token": pol.MCPRequireToken,
 		"p2p_online":        p2pOnline,
 		"limits": map[string]any{
-			"max_file_mb":          pol.MaxFileMB,
-			"max_batch_mb":         pol.MaxBatchMB,
-			"max_image_mb":         pol.MaxImageMB,
-			"max_text_kb":          pol.MaxTextKB,
-			"max_files_per_batch":  pol.MaxFilesPerBatch,
-			"max_images_per_batch": pol.MaxImagesPerBatch,
-			"max_total_storage_mb": pol.MaxTotalStorageMB,
-			"default_ttl_seconds":  pol.DefaultTTLSeconds,
-			"max_ttl_seconds":      pol.MaxTTLSeconds,
+			"max_file_mb":              pol.MaxFileMB,
+			"max_batch_mb":             pol.MaxBatchMB,
+			"max_image_mb":             pol.MaxImageMB,
+			"max_text_kb":              pol.MaxTextKB,
+			"max_files_per_batch":      pol.MaxFilesPerBatch,
+			"max_images_per_batch":     pol.MaxImagesPerBatch,
+			"max_total_storage_mb":     pol.MaxTotalStorageMB,
+			"default_ttl_seconds":      pol.DefaultTTLSeconds,
+			"max_ttl_seconds":          pol.MaxTTLSeconds,
+			"ip_upload_limit_count":    pol.IPUploadLimitCount,
+			"ip_upload_window_seconds": pol.IPUploadWindowSeconds,
+			"ip_max_active_items":      pol.IPMaxActiveItems,
 		},
 		"stats": st,
 	}

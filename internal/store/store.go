@@ -33,6 +33,7 @@ var (
 	ErrPasswordRequired = errors.New("该内容受访问密码保护，请输入密码")
 	ErrInvalidPassword  = errors.New("访问密码错误")
 	ErrQuotaExceeded    = errors.New("服务器当前中转配额已满，请稍后再试")
+	ErrRateLimited      = errors.New("当前 IP 上传或创建过于频繁，请稍后再试")
 	ErrInvalidInput     = errors.New("请求参数不合法")
 )
 
@@ -47,20 +48,23 @@ type itemWipeTarget struct {
 }
 
 type inFlightReservation struct {
-	kind Kind
-	size int64
+	kind     Kind
+	size     int64
+	clientIP string
 }
 
 // Store manages temporary relay items across pluggable storage backends with automatic expiration cleanup.
 type Store struct {
-	cfg            config.Config
-	adminMgr       *admin.Manager
-	dbMgr          *db.Manager
-	audit          *audit.Service
-	mu             sync.Mutex
-	items          map[string]*RelayItem
-	reserved       map[string]inFlightReservation
-	totalProcessed int64
+	cfg             config.Config
+	adminMgr        *admin.Manager
+	dbMgr           *db.Manager
+	audit           *audit.Service
+	mu              sync.Mutex
+	items           map[string]*RelayItem
+	reserved        map[string]inFlightReservation
+	ipCreateHistory map[string][]time.Time
+	ipRateAudit     map[string]ipAuditDebounceState
+	totalProcessed  int64
 	secret         []byte
 	itemsDir       string
 	tmpDir         string
@@ -131,6 +135,8 @@ func New(cfg config.Config) (*Store, error) {
 		audit:              audit.NewService(dbMgr),
 		items:              make(map[string]*RelayItem),
 		reserved:           make(map[string]inFlightReservation),
+		ipCreateHistory:    make(map[string][]time.Time),
+		ipRateAudit:        make(map[string]ipAuditDebounceState),
 		secret:             secret,
 		itemsDir:           itemsDir,
 		tmpDir:             tmpDir,
@@ -587,6 +593,11 @@ func (s *Store) CleanupExpired() int {
 	if changed {
 		s.saveSnapshotLocked()
 	}
+	winSec := s.Policy().IPUploadWindowSeconds
+	if winSec < 10 {
+		winSec = 60
+	}
+	s.gcIPRateStateLocked(now, time.Duration(winSec)*time.Second)
 	s.mu.Unlock()
 
 	s.wipeTargets(toWipe)
@@ -904,8 +915,14 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		return ItemView{}, "", fmt.Errorf("存储引擎 [%s] 不可用: %w", activeType, err)
 	}
 
+	clientIP := normalizeClientIP(opts.ClientIP)
+
 	s.mu.Lock()
 	now := s.nowFn()
+	if err := s.checkIPCreateLocked(clientIP, now, pol); err != nil {
+		s.mu.Unlock()
+		return ItemView{}, "", err
+	}
 	panCount, imgCount, _, usedBytes := s.countKindAndBytesLocked(now)
 	if usedBytes+totalSize > pol.MaxTotalStorageMB*1024*1024 {
 		s.mu.Unlock()
@@ -925,7 +942,7 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		s.mu.Unlock()
 		return ItemView{}, "", err
 	}
-	s.reserved[code] = inFlightReservation{kind: opts.Kind, size: totalSize}
+	s.reserved[code] = inFlightReservation{kind: opts.Kind, size: totalSize, clientIP: clientIP}
 	s.mu.Unlock()
 
 	cleanupReservation := func(cleanUploaded bool) {
@@ -998,8 +1015,10 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		ManageToken:   manageToken,
 		TotalSize:     totalSize,
 		Files:         entries,
+		creatorIP:     clientIP,
 	}
 	s.items[code] = item
+	s.recordIPCreateLocked(clientIP, commitNow, pol)
 	s.totalProcessed++
 	s.saveSnapshotLocked()
 	view := item.ToView(commitNow, true, false)
@@ -1048,8 +1067,14 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 		return ItemView{}, "", fmt.Errorf("存储引擎 [%s] 不可用: %w", activeType, err)
 	}
 
+	clientIP := normalizeClientIP(opts.ClientIP)
+
 	s.mu.Lock()
 	now := s.nowFn()
+	if err := s.checkIPCreateLocked(clientIP, now, pol); err != nil {
+		s.mu.Unlock()
+		return ItemView{}, "", err
+	}
 	_, _, txtCount, usedBytes := s.countKindAndBytesLocked(now)
 	if txtCount >= pol.MaxTxtItems || usedBytes+int64(len(content)) > pol.MaxTotalStorageMB*1024*1024 {
 		s.mu.Unlock()
@@ -1061,7 +1086,7 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 		s.mu.Unlock()
 		return ItemView{}, "", err
 	}
-	s.reserved[code] = inFlightReservation{kind: KindTxt, size: int64(len(content))}
+	s.reserved[code] = inFlightReservation{kind: KindTxt, size: int64(len(content)), clientIP: clientIP}
 	s.mu.Unlock()
 
 	diskName := "text.bin"
@@ -1095,8 +1120,10 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 		ManageToken:   manageToken,
 		TotalSize:     int64(len(content)),
 		TextDiskName:  diskName,
+		creatorIP:     clientIP,
 	}
 	s.items[code] = item
+	s.recordIPCreateLocked(clientIP, commitNow, pol)
 	s.totalProcessed++
 	s.saveSnapshotLocked()
 	view := item.ToView(commitNow, false, false)

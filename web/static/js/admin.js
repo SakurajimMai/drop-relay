@@ -2429,10 +2429,12 @@
     const totalMB = Number(document.getElementById('polMaxTotalStorageMB')?.value || 0);
     const defTTL = Number(document.getElementById('polDefaultTTL')?.value || 0);
     const maxTTL = Number(document.getElementById('polMaxTTL')?.value || 0);
+    const ipWin = Number(document.getElementById('polIpUploadWindowSeconds')?.value || 0);
 
     const totalHint = document.getElementById('polTotalStorageHint');
     const defHint = document.getElementById('polDefaultTTLHint');
     const maxHint = document.getElementById('polMaxTTLHint');
+    const ipWinHint = document.getElementById('polIpWindowHint');
 
     if (totalHint) {
       totalHint.textContent = totalMB > 0 ? `约合 ${formatBytes(totalMB * 1024 * 1024)}` : '';
@@ -2442,6 +2444,9 @@
     }
     if (maxHint) {
       maxHint.textContent = maxTTL > 0 ? `当前折合：${formatDuration(maxTTL)}` : '';
+    }
+    if (ipWinHint) {
+      ipWinHint.textContent = ipWin > 0 ? `当前折合：${formatDuration(ipWin)}` : '';
     }
   }
 
@@ -2466,6 +2471,9 @@
     setVal('polMaxTotalStorageMB', pol.max_total_storage_mb ?? 2048);
     setVal('polDefaultTTL', pol.default_ttl_seconds ?? 1800);
     setVal('polMaxTTL', pol.max_ttl_seconds ?? 86400);
+    setVal('polIpUploadLimitCount', pol.ip_upload_limit_count ?? 20);
+    setVal('polIpUploadWindowSeconds', pol.ip_upload_window_seconds ?? 60);
+    setVal('polIpMaxActiveItems', pol.ip_max_active_items ?? 30);
     setVal('polAuditRetentionDays', pol.audit_retention_days ?? 30);
     setVal('polAuditMaxEntries', pol.audit_max_entries ?? 10000);
     updatePolicyHelperHints();
@@ -2491,6 +2499,9 @@
       max_total_storage_mb: intVal('polMaxTotalStorageMB'),
       default_ttl_seconds: intVal('polDefaultTTL'),
       max_ttl_seconds: intVal('polMaxTTL'),
+      ip_upload_limit_count: intVal('polIpUploadLimitCount'),
+      ip_upload_window_seconds: intVal('polIpUploadWindowSeconds'),
+      ip_max_active_items: intVal('polIpMaxActiveItems'),
       audit_retention_days: intVal('polAuditRetentionDays'),
       audit_max_entries: intVal('polAuditMaxEntries'),
       mcp_enabled: state.policy ? state.policy.mcp_enabled !== false : Boolean(state.mcpEnabled),
@@ -2905,7 +2916,7 @@
       (v) => updateAllowUploadSwitchUI(v)
     );
 
-    ['polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL'].forEach((id) => {
+    ['polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL', 'polIpUploadWindowSeconds'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('input', updatePolicyHelperHints);
     });

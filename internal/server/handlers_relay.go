@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"vitoolbox/internal/admin"
 	"vitoolbox/internal/audit"
 	"vitoolbox/internal/qr"
 	"vitoolbox/internal/store"
@@ -49,6 +50,12 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, apiError{OK: false, Error: err.Error(), ErrorCode: "INVALID_PASSWORD"})
 	case errors.Is(err, store.ErrQuotaExceeded):
 		writeJSON(w, http.StatusInsufficientStorage, apiError{OK: false, Error: err.Error(), ErrorCode: "QUOTA_EXCEEDED"})
+	case errors.Is(err, store.ErrRateLimited):
+		var rlErr *store.RateLimitError
+		if errors.As(err, &rlErr) && rlErr.RetryAfterSec > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(rlErr.RetryAfterSec))
+		}
+		writeJSON(w, http.StatusTooManyRequests, apiError{OK: false, Error: err.Error(), ErrorCode: "RATE_LIMITED"})
 	default:
 		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error(), ErrorCode: "BAD_REQUEST"})
 	}
@@ -68,15 +75,18 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	}
 	pol := s.store.Policy()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                true,
-		"stats":             s.store.Stats(),
-		"p2p_online":        p2pOnline,
-		"site_title":        pol.SiteTitle,
-		"announcement":      pol.Announcement,
-		"allow_upload":      pol.AllowUpload,
-		"active_storage":    s.store.ActiveStorage(),
-		"mcp_enabled":       pol.MCPEnabled,
-		"mcp_require_token": pol.MCPRequireToken,
+		"ok":                       true,
+		"stats":                    s.store.Stats(),
+		"p2p_online":               p2pOnline,
+		"site_title":               pol.SiteTitle,
+		"announcement":             pol.Announcement,
+		"allow_upload":             pol.AllowUpload,
+		"active_storage":           s.store.ActiveStorage(),
+		"mcp_enabled":              pol.MCPEnabled,
+		"mcp_require_token":        pol.MCPRequireToken,
+		"ip_upload_limit_count":    pol.IPUploadLimitCount,
+		"ip_upload_window_seconds": pol.IPUploadWindowSeconds,
+		"ip_max_active_items":      pol.IPMaxActiveItems,
 	})
 }
 
@@ -111,6 +121,13 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := admin.ClientIP(r)
+	if err := s.store.CheckIPCreateAllowed(clientIP); err != nil {
+		s.logRelayError(r, audit.ActionRelayCreate, "upload", err)
+		writeStoreErr(w, err)
+		return
+	}
+
 	maxFileSize := pol.MaxFileMB * 1024 * 1024
 	maxBatchSize := pol.MaxBatchMB * 1024 * 1024
 	maxImageSize := pol.MaxImageMB * 1024 * 1024
@@ -129,6 +146,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	opts := store.CreateOptions{
 		Kind:       store.KindPan,
 		TTLSeconds: pol.DefaultTTLSeconds,
+		ClientIP:   clientIP,
 	}
 	if qk := r.URL.Query().Get("kind"); qk == "img" {
 		opts.Kind = store.KindImg
@@ -383,6 +401,13 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := admin.ClientIP(r)
+	if err := s.store.CheckIPCreateAllowed(clientIP); err != nil {
+		s.logRelayError(r, audit.ActionRelayCreate, "text", err)
+		writeStoreErr(w, err)
+		return
+	}
+
 	maxTextBytes := pol.MaxTextKB * 1024
 	r.Body = http.MaxBytesReader(w, r.Body, maxTextBytes+64*1024)
 
@@ -435,6 +460,7 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 		MaxDownloads:  req.MaxDownloads,
 		BurnAfterRead: req.Burn,
 		Password:      req.Password,
+		ClientIP:      clientIP,
 	}, []byte(req.Content))
 	if err != nil {
 		s.logRelayError(r, audit.ActionRelayCreate, "", err)

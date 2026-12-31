@@ -384,8 +384,9 @@ func (s *Server) handleAdminUpdatePolicy(w http.ResponseWriter, r *http.Request)
 		cancel()
 	}
 	s.logAudit(r, audit.CategoryAdmin, audit.ActionPolicyUpdate, audit.ActorAdmin, "policy", audit.StatusSuccess,
-		fmt.Sprintf("site_title=%s, allow_upload=%t, max_file_mb=%d, max_total_storage_mb=%d, default_ttl=%d, audit_retention_days=%d, audit_max_entries=%d, mcp_enabled=%t, mcp_require_token=%t",
+		fmt.Sprintf("site_title=%s, allow_upload=%t, max_file_mb=%d, max_total_storage_mb=%d, default_ttl=%d, ip_limit=%d/%ds, ip_max_active=%d, audit_retention_days=%d, audit_max_entries=%d, mcp_enabled=%t, mcp_require_token=%t",
 			updated.SiteTitle, updated.AllowUpload, updated.MaxFileMB, updated.MaxTotalStorageMB, updated.DefaultTTLSeconds,
+			updated.IPUploadLimitCount, updated.IPUploadWindowSeconds, updated.IPMaxActiveItems,
 			updated.AuditRetentionDays, updated.AuditMaxEntries, updated.MCPEnabled, updated.MCPRequireToken))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,

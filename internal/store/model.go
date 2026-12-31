@@ -60,7 +60,8 @@ type RelayItem struct {
 	LeaseExpiresAt time.Time           `json:"lease_expires_at,omitempty"`
 
 	// Runtime-only count of in-flight file streams so janitor never deletes mid-download.
-	activeStreams int `json:"-"`
+	activeStreams int    `json:"-"`
+	creatorIP     string `json:"-"`
 }
 
 // ItemView is the safe public representation of a RelayItem.
@@ -214,6 +215,7 @@ type CreateOptions struct {
 	MaxDownloads  int
 	BurnAfterRead bool
 	Password      string
+	ClientIP      string
 }
 
 // IncomingFile represents a staged upload ready to be committed to the active storage driver.

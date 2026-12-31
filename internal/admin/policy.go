@@ -28,10 +28,13 @@ type PolicyConfig struct {
 	MaxTotalStorageMB int64  `json:"max_total_storage_mb"`
 	DefaultTTLSeconds  int    `json:"default_ttl_seconds"`
 	MaxTTLSeconds      int    `json:"max_ttl_seconds"`
-	AuditRetentionDays int    `json:"audit_retention_days"`
-	AuditMaxEntries    int    `json:"audit_max_entries"`
-	MCPEnabled         bool   `json:"mcp_enabled"`
-	MCPRequireToken    bool   `json:"mcp_require_token"`
+	AuditRetentionDays    int    `json:"audit_retention_days"`
+	AuditMaxEntries       int    `json:"audit_max_entries"`
+	IPUploadLimitCount    int    `json:"ip_upload_limit_count"`
+	IPUploadWindowSeconds int    `json:"ip_upload_window_seconds"`
+	IPMaxActiveItems      int    `json:"ip_max_active_items"`
+	MCPEnabled            bool   `json:"mcp_enabled"`
+	MCPRequireToken       bool   `json:"mcp_require_token"`
 }
 
 // PolicyFromConfig builds the initial PolicyConfig from startup Config values.
@@ -96,26 +99,42 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 		maxBatchMB = maxFileMB
 	}
 
+	ipWindowSec := cfg.IPUploadWindowSec
+	if ipWindowSec < 10 {
+		ipWindowSec = 60
+	}
+	ipLimitCount := cfg.IPUploadLimitCount
+	if ipLimitCount < 0 {
+		ipLimitCount = 20
+	}
+	ipMaxActive := cfg.IPMaxActiveItems
+	if ipMaxActive < 0 {
+		ipMaxActive = 30
+	}
+
 	return PolicyConfig{
-		SiteTitle:          DefaultSiteTitle,
-		Announcement:       "",
-		AllowUpload:        true,
-		MaxFileMB:          maxFileMB,
-		MaxBatchMB:         maxBatchMB,
-		MaxImageMB:         bytesToMB(cfg.MaxImageSize, 25),
-		MaxTextKB:          bytesToKB(cfg.MaxTextBytes, 512),
-		MaxFilesPerBatch:   maxFiles,
-		MaxImagesPerBatch:  maxImages,
-		MaxPanItems:        maxPan,
-		MaxImgItems:        maxImg,
-		MaxTxtItems:        maxTxt,
-		MaxTotalStorageMB:  bytesToMB(cfg.MaxTotalStorageBytes, 5120),
-		DefaultTTLSeconds:  defTTL,
-		MaxTTLSeconds:      maxTTL,
-		AuditRetentionDays: 30,
-		AuditMaxEntries:    10000,
-		MCPEnabled:         true,
-		MCPRequireToken:    false,
+		SiteTitle:             DefaultSiteTitle,
+		Announcement:          "",
+		AllowUpload:           true,
+		MaxFileMB:             maxFileMB,
+		MaxBatchMB:            maxBatchMB,
+		MaxImageMB:            bytesToMB(cfg.MaxImageSize, 25),
+		MaxTextKB:             bytesToKB(cfg.MaxTextBytes, 512),
+		MaxFilesPerBatch:      maxFiles,
+		MaxImagesPerBatch:     maxImages,
+		MaxPanItems:           maxPan,
+		MaxImgItems:           maxImg,
+		MaxTxtItems:           maxTxt,
+		MaxTotalStorageMB:     bytesToMB(cfg.MaxTotalStorageBytes, 5120),
+		DefaultTTLSeconds:     defTTL,
+		MaxTTLSeconds:         maxTTL,
+		AuditRetentionDays:    30,
+		AuditMaxEntries:       10000,
+		IPUploadLimitCount:    ipLimitCount,
+		IPUploadWindowSeconds: ipWindowSec,
+		IPMaxActiveItems:      ipMaxActive,
+		MCPEnabled:            true,
+		MCPRequireToken:       false,
 	}
 }
 
@@ -188,6 +207,19 @@ func (p PolicyConfig) ValidateAndNormalize() (PolicyConfig, error) {
 	}
 	if p.AuditMaxEntries < 100 || p.AuditMaxEntries > 1000000 {
 		return PolicyConfig{}, errors.New("审计日志最大条数需在 100 ~ 1000000 条之间")
+	}
+
+	if p.IPUploadWindowSeconds == 0 {
+		p.IPUploadWindowSeconds = 60
+	}
+	if p.IPUploadWindowSeconds < 10 || p.IPUploadWindowSeconds > 86400 {
+		return PolicyConfig{}, errors.New("单 IP 限流统计窗口需在 10 ~ 86400 秒之间")
+	}
+	if p.IPUploadLimitCount < 0 || p.IPUploadLimitCount > 10000 {
+		return PolicyConfig{}, errors.New("单 IP 窗口上传次数上限需在 0 ~ 10000 之间（0 表示不限制）")
+	}
+	if p.IPMaxActiveItems < 0 || p.IPMaxActiveItems > 100000 {
+		return PolicyConfig{}, errors.New("单 IP 同时在存上限需在 0 ~ 100000 之间（0 表示不限制）")
 	}
 
 	return p, nil
