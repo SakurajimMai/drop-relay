@@ -180,6 +180,24 @@ func (s *Server) registerRoutes() {
 	// LAN P2P WebSocket Signaling
 	s.mux.HandleFunc("GET /api/p2p/ws", s.p2pHub.HandleWS)
 
+	// Technical SEO, Multilingual XML Sitemap, AI Search / GEO (llms.txt), Social Preview Images & PWA Manifest
+	s.mux.HandleFunc("GET /robots.txt", s.handleRobotsTxt)
+	s.mux.HandleFunc("HEAD /robots.txt", s.handleRobotsTxt)
+	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemapXML)
+	s.mux.HandleFunc("HEAD /sitemap.xml", s.handleSitemapXML)
+	s.mux.HandleFunc("GET /llms.txt", s.handleLLMsTxt(false))
+	s.mux.HandleFunc("HEAD /llms.txt", s.handleLLMsTxt(false))
+	s.mux.HandleFunc("GET /llms-full.txt", s.handleLLMsTxt(true))
+	s.mux.HandleFunc("HEAD /llms-full.txt", s.handleLLMsTxt(true))
+	s.mux.HandleFunc("GET /manifest.webmanifest", s.handleWebManifest)
+	s.mux.HandleFunc("HEAD /manifest.webmanifest", s.handleWebManifest)
+	s.mux.HandleFunc("GET /og-image.png", s.handleOGImagePNG)
+	s.mux.HandleFunc("HEAD /og-image.png", s.handleOGImagePNG)
+	s.mux.HandleFunc("GET /apple-touch-icon.png", s.handleAppleTouchIconPNG)
+	s.mux.HandleFunc("HEAD /apple-touch-icon.png", s.handleAppleTouchIconPNG)
+	s.mux.HandleFunc("GET /icon-512.png", s.handleIcon512PNG)
+	s.mux.HandleFunc("HEAD /icon-512.png", s.handleIcon512PNG)
+
 	// Public Static Assets & SPA Module Routes (/, /pan, /img, /txt, /qq, /p2p, /mcp-hub)
 	// Note: /admin, /api/admin/*, and admin-only JS/CSS assets deliberately return 404 Not Found across all HTTP methods.
 	fileServer := http.FileServer(http.FS(s.staticFS))
@@ -254,10 +272,38 @@ func (s *Server) serveIndexHTML(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "UI bundle missing", http.StatusInternalServerError)
 		return
 	}
+
+	lang, explicitLang := resolveSEOLang(r)
+	canonicalPath := canonicalRouteForPath(r.URL.Path)
+	brand := s.siteBrandName()
+	copyData := buildSEORouteCopy(canonicalPath, lang, brand)
+	seoHead, robotsDirective := s.buildSEOHeadTags(r, lang, explicitLang, brand, copyData)
+	ssrArticle := buildSEOSSRMainArticle(canonicalPath, lang, copyData)
+
+	rendered := string(raw)
+	rendered = strings.Replace(rendered, `<html lang="zh-CN" data-theme="light">`, `<html lang="`+lang+`" data-theme="light">`, 1)
+	if start := strings.Index(rendered, "<!--SEO_HEAD_START-->"); start >= 0 {
+		if end := strings.Index(rendered, "<!--SEO_HEAD_END-->"); end > start {
+			rendered = rendered[:start] + seoHead + rendered[end+len("<!--SEO_HEAD_END-->"):]
+		}
+	}
+	rendered = strings.Replace(
+		rendered,
+		`<main class="main-stage" id="mainStage"></main>`,
+		`<main class="main-stage" id="mainStage">`+ssrArticle+`</main>`,
+		1,
+	)
+
+	if strings.HasPrefix(robotsDirective, "noindex") {
+		w.Header().Set("X-Robots-Tag", robotsDirective)
+	}
+	w.Header().Set("Vary", "Accept-Language")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(rendered))
+	}
 }
 
 func (s *Server) serveAdminHTML(w http.ResponseWriter, r *http.Request, adminPath string) {

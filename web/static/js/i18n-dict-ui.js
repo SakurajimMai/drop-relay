@@ -3883,6 +3883,51 @@
       'Filtrer par statut de retour',
       'Nach Feedback-Status filtern'
     ],
+    '支持剪贴板 Ctrl+V 极速贴图、多图批量拖拽、高清在线画廊预览与一次性阅后自毁保护': [
+      'Paste screenshots directly with Ctrl+V, drag-and-drop multi-image batches, preview in HD lightbox, and protect with one-time burn-after-view leases',
+      'Ctrl+Vでのスクショ即貼付、複数画像の一括ドラッグ＆ドロップ、HDライトボックス閲覧、ワンタイム閲覧後自動消去に対応',
+      'Ctrl+V 클립보드 즉시 붙여넣기, 다중 이미지 일괄 드롭, 고화질 라이트박스 미리보기 및 1회 열람 후 자동 파기 보호 지원',
+      '支援剪貼簿 Ctrl+V 極速貼圖、多圖批次拖曳、高畫質線上畫廊預覽與一次性閱後自毀保護',
+      'Pega capturas con Ctrl+V, arrastra lotes de imágenes, previsualiza en visor HD y protege con autodestrucción tras una visualización',
+      'Collez vos captures avec Ctrl+V, glissez plusieurs images, prévisualisez en galerie HD et protégez par lecture unique auto-destructible',
+      'Screenshots direkt per Strg+V einfügen, Bilderserien per Drag-and-Drop hochladen, HD-Lightbox nutzen und per Einmalansicht schützen'
+    ],
+    '原始字节流无损暂存代码片段、长密码与配置文件，4 位提取码直达，支持阅后即焚与密码保护': [
+      'Store code snippets, long passwords, and config files as byte-exact streams with 4-digit PIN access, password lock, and instant burn-after-read',
+      'コード断片・長いパスワード・設定ファイルを生バイトストリームで無劣化一時保管。4桁コード受取・パスワード保護・閲覧後即消去に対応',
+      '코드 스니펫, 긴 비밀번호, 설정 파일을 원본 바이트 그대로 무손실 임시 보관하며 4자리 추출 코드, 암호 잠금 및 읽은 후 즉시 파기를 지원합니다',
+      '原始位元組流無損暫存程式碼片段、長密碼與設定檔，4 位提取碼直達，支援閱後即焚與密碼保護',
+      'Guarda código, contraseñas largas y archivos de configuración con fidelidad exacta de bytes, PIN de 4 dígitos, contraseña y autodestrucción al leer',
+      'Stockez extraits de code, mots de passe et configurations à l’octet près avec accès par PIN à 4 chiffres, mot de passe et lecture unique',
+      'Code-Snippets, Passwörter und Konfigurationen bytegenau per 4-stelliger PIN, Passwortschutz und Einmal-Abruf teilen'
+    ],
+    '免登录网页版局域网飞传，支持同网按需勾选免扫码自动发现直连、原生二进制 WebRTC 满速传输与手机熄屏断点续传，文件全程零落盘服务器': [
+      'Zero-login browser LAN P2P transfer with opt-in zero-QR LAN auto-discovery, native binary WebRTC wire-speed streaming, mobile screen-off chunk resume, and zero server disk writes',
+      'ログイン不要のブラウザLAN P2P高速転送。同一LANオン端末のQR不要自動直結、ネイティブバイナリWebRTC転送、スマホ画面消灯レジュームに対応しサーバー保存ゼロ',
+      '로그인 없는 웹 LAN P2P 직송: 동일 네트워크 선택형 무QR 자동 직결, 네이티브 바이너리 WebRTC 풀스피드 전송, 모바일 화면 꺼짐 자동 이어전송 및 서버 무저장',
+      '免登入網頁版區域網飛傳，支援同網按需勾選免掃碼自動發現直連、原生二進位 WebRTC 滿速傳輸與手機熄屏斷點續傳，檔案全程零落盤伺服器',
+      'Transferencia P2P LAN en navegador sin registro con autoconexión opcional sin QR, motor binario WebRTC a máxima velocidad, reanudación móvil y cero escritura en servidor',
+      'Transfert P2P LAN web sans compte avec découverte auto sans QR sur option, flux binaire WebRTC pleine vitesse, reprise après veille mobile et zéro stockage serveur',
+      'Browser-LAN-P2P-Transfer ohne Login mit optionaler Auto-Kopplung ohne QR, nativem Binär-WebRTC, Smartphone-Standby-Fortsetzung und null Server-Speicherung'
+    ],
+    '原生内置 Streamable HTTP、SSE 与 CLI Stdio 三模式 Model Context Protocol 服务，一键生成主流 AI 客户端接入配置': [
+      'Built-in Streamable HTTP, SSE, and CLI Stdio tri-mode Model Context Protocol (MCP) server with 1-click config generation for popular AI clients',
+      'Streamable HTTP・SSE・CLI Stdio の3モード Model Context Protocol (MCP) サーバーを標準内蔵し、主要AIクライアント向け設定をワンクリック生成',
+      'Streamable HTTP, SSE, CLI Stdio 3중 모드 Model Context Protocol(MCP) 서버를 기본 내장하고 주요 AI 클라이언트 연동 설정을 원클릭 생성합니다',
+      '原生內建 Streamable HTTP、SSE 與 CLI Stdio 三模式 Model Context Protocol 服務，一鍵產生主流 AI 用戶端接入設定',
+      'Servidor Model Context Protocol (MCP) nativo en tres modos (Streamable HTTP, SSE y CLI Stdio) con generación de configuración en 1 clic para clientes IA',
+      'Serveur Model Context Protocol (MCP) tri-mode natif (Streamable HTTP, SSE et CLI Stdio) avec configuration en 1 clic pour les principaux clients IA',
+      'Integrierter Tri-Mode Model Context Protocol (MCP) Server (Streamable HTTP, SSE & CLI Stdio) mit 1-Klick-Konfiguration für gängige KI-Clients'
+    ],
+    '免登录提交功能许愿与问题反馈，自动脱敏保护访客隐私，实时查看管理员官方回复与采纳进度': [
+      'Submit feature requests and bug reports without login, automatically redacting visitor privacy while tracking official replies and adopted roadmap items',
+      'ログイン不要で機能要望や不具合報告を送信。訪問者のプライバシーを自動保護し、管理者の公式返信や採用状況をリアルタイムに確認可能',
+      '로그인 없이 기능 제안과 버그 제보를 등록하고 방문자 개인정보를 자동 마스킹하며 관리자 공식 답변과 채택 진행 상황을 실시간 확인합니다',
+      '免登入提交功能許願與問題回報，自動脫敏保護訪客隱私，即時查看管理員官方回覆與採納進度',
+      'Envía sugerencias y reportes de errores sin cuenta, con anonimización automática de privacidad y seguimiento en vivo de respuestas oficiales',
+      'Soumettez vos idées et signalements sans inscription avec anonymisation automatique de la vie privée et suivi en direct des réponses officielles',
+      'Funktionswünsche und Fehlerberichte ohne Login einreichen – mit automatischem Datenschutz sowie Live-Status offizieller Antworten und Übernahmen'
+    ],
     '。': ['.', '。', '.', '。', '.', '.', '.']
   };
 

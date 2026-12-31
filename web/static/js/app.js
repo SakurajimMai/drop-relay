@@ -384,6 +384,7 @@
 
     updatePageTitle() {
       const brand = ViApp.siteConfig.siteTitle || 'DropRelay';
+      const tr = window.ViI18n ? window.ViI18n.t : (s) => s;
       const titles = {
         pan: `文件临时中转站 - 不限文件类型 · 单文件默认2GB与批量打包 - ${brand}`,
         img: `临时图片中转站 - 剪贴板贴图与阅后自毁 - ${brand}`,
@@ -392,8 +393,51 @@
         'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`,
         feedback: `游客反馈与功能建议 - 社区共建与采纳回复 - ${brand}`
       };
-      const rawTitle = titles[ViApp.currentRoute] || titles.pan;
-      document.title = window.ViI18n ? window.ViI18n.t(rawTitle) : rawTitle;
+      const descriptions = {
+        pan: '不限制文件格式类型 · 默认单文件上限 2 GB · 支持多文件与文件夹批量中转及勾选 ZIP 打包',
+        img: '支持剪贴板 Ctrl+V 极速贴图、多图批量拖拽、高清在线画廊预览与一次性阅后自毁保护',
+        txt: '原始字节流无损暂存代码片段、长密码与配置文件，4 位提取码直达，支持阅后即焚与密码保护',
+        p2p: '免登录网页版局域网飞传，支持同网按需勾选免扫码自动发现直连、原生二进制 WebRTC 满速传输与手机熄屏断点续传，文件全程零落盘服务器',
+        'mcp-hub': '原生内置 Streamable HTTP、SSE 与 CLI Stdio 三模式 Model Context Protocol 服务，一键生成主流 AI 客户端接入配置',
+        feedback: '免登录提交功能许愿与问题反馈，自动脱敏保护访客隐私，实时查看管理员官方回复与采纳进度'
+      };
+
+      const route = ViApp.currentRoute || 'pan';
+      const finalTitle = tr(titles[route] || titles.pan);
+      const finalDesc = tr(descriptions[route] || descriptions.pan);
+      document.title = finalTitle;
+
+      try {
+        if (!document.querySelector) return;
+        const setMeta = (sel, val) => {
+          const el = document.querySelector(sel);
+          if (el && val) el.setAttribute('content', val);
+        };
+        setMeta('meta[name="description"]', finalDesc);
+        setMeta('meta[property="og:title"]', finalTitle);
+        setMeta('meta[property="og:description"]', finalDesc);
+        setMeta('meta[name="twitter:title"]', finalTitle);
+        setMeta('meta[name="twitter:description"]', finalDesc);
+
+        const pathname = window.location.pathname === '/qq' ? '/p2p' : (window.location.pathname || '/');
+        const sp = new URLSearchParams(window.location.search || '');
+        const hasEphemeral = Boolean(sp.get('code') || sp.get('connect') || sp.get('pair') || sp.get('token'));
+        const explicitLang = sp.get('lang') && sp.get('lang').toLowerCase() !== 'auto' ? sp.get('lang') : '';
+        const canonicalHref = window.location.origin + pathname + (!hasEphemeral && explicitLang ? `?lang=${encodeURIComponent(explicitLang)}` : '');
+
+        const canonEl = document.querySelector('link[rel="canonical"]');
+        if (canonEl) canonEl.setAttribute('href', canonicalHref);
+        setMeta('meta[property="og:url"]', canonicalHref);
+
+        setMeta(
+          'meta[name="robots"]',
+          hasEphemeral
+            ? 'noindex, nofollow, noarchive'
+            : (window.location.pathname === '/qq'
+              ? 'noindex, follow'
+              : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+        );
+      } catch (_) {}
     },
 
     getTheme() {

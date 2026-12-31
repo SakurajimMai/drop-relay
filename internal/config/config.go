@@ -33,6 +33,7 @@ type Config struct {
 	SecretKey            string
 	AdminPassword        string
 	AdminPath            string
+	PublicBaseURL        string
 	Healthcheck          bool
 
 	// MCP CLI stdio proxy configuration.
@@ -108,6 +109,9 @@ func FromFlagsAndEnv() Config {
 	}
 	if v := firstEnv("DATA_DIR", "VITOOLBOX_DATA_DIR"); v != "" {
 		cfg.DataDir = v
+	}
+	if v := firstEnv("PUBLIC_BASE_URL", "BASE_URL", "SITE_URL"); v != "" {
+		cfg.PublicBaseURL = v
 	}
 	if v := firstEnv("MAX_FILE_MB", "VITOOLBOX_MAX_FILE_MB"); v != "" {
 		if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 {
@@ -213,6 +217,7 @@ func FromFlagsAndEnv() Config {
 	flag.Int64Var(&maxBatchMB, "max-batch-mb", maxBatchMB, "Max multi-file batch size in MB (env MAX_BATCH_MB)")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; auto-generated strong password on first boot if unset)")
 	flag.StringVar(&cfg.AdminPath, "admin-path", cfg.AdminPath, "Secret admin console entry path, e.g. /panel-x8k2m9p4 (env ADMIN_PATH; /admin is forbidden; auto-generated if unset)")
+	flag.StringVar(&cfg.PublicBaseURL, "public-url", cfg.PublicBaseURL, "Canonical public origin URL for SEO sitemap, OpenGraph & hreflang, e.g. https://drop.example.com (env PUBLIC_BASE_URL)")
 	flag.IntVar(&cfg.IPUploadLimitCount, "ip-upload-limit", cfg.IPUploadLimitCount, "Max creations/uploads per IP within window; 0 disables limit (env IP_UPLOAD_LIMIT)")
 	flag.IntVar(&cfg.IPUploadWindowSec, "ip-upload-window", cfg.IPUploadWindowSec, "Sliding window seconds for per-IP upload rate limit (env IP_UPLOAD_WINDOW_SEC)")
 	flag.IntVar(&cfg.IPMaxActiveItems, "ip-max-active", cfg.IPMaxActiveItems, "Max concurrent active relay items per IP; 0 disables limit (env IP_MAX_ACTIVE_ITEMS)")
