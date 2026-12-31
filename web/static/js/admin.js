@@ -111,7 +111,20 @@
     mcpEnabled: true,
     mcpRequireToken: false,
     mcpTokens: [],
-    lastCreatedPlainToken: null
+    lastCreatedPlainToken: null,
+    // Guest feedback management state
+    feedbackEnabled: true,
+    feedbackAutoPublic: true,
+    feedbackItems: [],
+    feedbackTotal: 0,
+    feedbackPage: 1,
+    feedbackPageSize: 20,
+    feedbackStatus: '',
+    feedbackVis: '',
+    feedbackCategory: '',
+    feedbackQuery: '',
+    feedbackStats: { total: 0, public: 0, pending: 0, replied: 0, adopted: 0, closed: 0, hidden: 0 },
+    editingFeedbackItem: null
   };
 
   // ================= Utility Helpers =================
@@ -577,7 +590,7 @@
   }
 
   function switchView(viewName) {
-    const valid = ['overview', 'storage', 'database', 'mcp', 'items', 'audit', 'policy'];
+    const valid = ['overview', 'storage', 'database', 'mcp', 'items', 'feedback', 'audit', 'policy'];
     const target = valid.includes(viewName) ? viewName : 'overview';
     state.currentView = target;
     closeMobileSidebar();
@@ -591,6 +604,8 @@
     document.getElementById('viewDatabase').style.display = target === 'database' ? 'block' : 'none';
     document.getElementById('viewMcp').style.display = target === 'mcp' ? 'block' : 'none';
     document.getElementById('viewItems').style.display = target === 'items' ? 'block' : 'none';
+    const fbView = document.getElementById('viewFeedback');
+    if (fbView) fbView.style.display = target === 'feedback' ? 'block' : 'none';
     document.getElementById('viewAudit').style.display = target === 'audit' ? 'block' : 'none';
     document.getElementById('viewPolicy').style.display = target === 'policy' ? 'block' : 'none';
 
@@ -605,6 +620,8 @@
       loadMcpAdmin({ silent: true });
     } else if (target === 'items') {
       loadItems({ silent: true });
+    } else if (target === 'feedback') {
+      loadAdminFeedback({ silent: true });
     } else if (target === 'audit') {
       loadAuditLogs({ silent: true });
     } else if (target === 'policy') {
@@ -644,6 +661,12 @@
       if (data.policy) {
         state.policy = data.policy;
         syncMcpNavPillFromPolicy(data.policy);
+        state.feedbackEnabled = data.policy.feedback_enabled !== false;
+        state.feedbackAutoPublic = data.policy.feedback_auto_public !== false;
+      }
+      if (data.feedback_stats) {
+        state.feedbackStats = data.feedback_stats;
+        syncFeedbackNavPill(data.feedback_stats);
       }
       renderOverview(data);
     } catch (_) {
@@ -2411,6 +2434,350 @@
     }
   }
 
+  // ================= View 3.2: Guest Feedback Reply, Adoption & Moderation =================
+  const FB_CATEGORY_META = {
+    feature: { label: '功能建议', cls: 'feature' },
+    bug: { label: '问题反馈', cls: 'bug' },
+    ux: { label: '体验优化', cls: 'ux' },
+    other: { label: '其他留言', cls: 'other' }
+  };
+
+  const FB_STATUS_META = {
+    pending: { label: '待处理', cls: 'pending' },
+    replied: { label: '已回复', cls: 'replied' },
+    adopted: { label: '已采纳', cls: 'adopted' },
+    closed: { label: '已归档', cls: 'closed' }
+  };
+
+  function syncFeedbackNavPill(stats) {
+    const pill = document.getElementById('navFeedbackCountPill');
+    if (!pill || !stats) return;
+    const pending = Number(stats.pending || 0);
+    const total = Number(stats.total || 0);
+    if (pending > 0) {
+      pill.textContent = String(pending);
+      pill.className = 'nav-count-pill auth';
+      pill.style.display = 'inline-block';
+    } else if (total > 0) {
+      pill.textContent = String(total);
+      pill.className = 'nav-count-pill';
+      pill.style.display = 'inline-block';
+    } else {
+      pill.style.display = 'none';
+    }
+  }
+
+  function updateFeedbackQuickToggleUI() {
+    const enPill = document.getElementById('fbAdminEnabledToggle');
+    const enTitle = document.getElementById('fbAdminEnabledTitle');
+    if (enPill && enTitle) {
+      enPill.classList.toggle('active', state.feedbackEnabled);
+      enPill.classList.toggle('burn', !state.feedbackEnabled);
+      enPill.setAttribute('aria-checked', String(state.feedbackEnabled));
+      enTitle.textContent = state.feedbackEnabled
+        ? '开启游客反馈栏目（当前已开启：允许前台浏览与提交）'
+        : '游客反馈栏目已关闭（前台已暂停接收新反馈）';
+    }
+
+    const pubPill = document.getElementById('fbAdminAutoPublicToggle');
+    const pubTitle = document.getElementById('fbAdminAutoPublicTitle');
+    if (pubPill && pubTitle) {
+      pubPill.classList.toggle('active', state.feedbackAutoPublic);
+      pubPill.setAttribute('aria-checked', String(state.feedbackAutoPublic));
+      pubTitle.textContent = state.feedbackAutoPublic
+        ? '新提交直接公开上墙（当前：直接公开，可随时隐藏）'
+        : '先审后发模式（当前：需管理员回复、采纳或设为公开后才上墙）';
+    }
+  }
+
+  async function saveFeedbackQuickSettings(e) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('btnSaveFbQuickSettings');
+    if (btn) btn.disabled = true;
+    try {
+      const { res, data } = await apiFetch('/api/admin/feedback-settings', {
+        method: 'PUT',
+        body: {
+          feedback_enabled: Boolean(state.feedbackEnabled),
+          feedback_auto_public: Boolean(state.feedbackAutoPublic)
+        }
+      });
+      if (res.ok && data && data.ok) {
+        if (data.policy) state.policy = data.policy;
+        state.feedbackEnabled = data.feedback_enabled !== false;
+        state.feedbackAutoPublic = data.feedback_auto_public !== false;
+        updateFeedbackQuickToggleUI();
+        toast(data.message || '游客反馈展示模式已更新生效', 'success');
+      } else {
+        toast(data?.error || '保存反馈设置失败', 'error');
+      }
+    } catch (_) {
+      toast('网络请求失败，无法保存反馈设置', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function loadAdminFeedback({ silent = false } = {}) {
+    const params = new URLSearchParams({
+      page: String(state.feedbackPage || 1),
+      page_size: String(state.feedbackPageSize || 20)
+    });
+    if (state.feedbackStatus) params.set('status', state.feedbackStatus);
+    if (state.feedbackVis) params.set('visibility', state.feedbackVis);
+    if (state.feedbackCategory) params.set('category', state.feedbackCategory);
+    if (state.feedbackQuery) params.set('q', state.feedbackQuery);
+
+    try {
+      const { res, data } = await apiFetch(`/api/admin/feedback?${params.toString()}`, { method: 'GET' });
+      if (!res.ok || !data || !data.ok) {
+        if (!silent) toast(data?.error || '加载游客反馈列表失败', 'error');
+        return;
+      }
+      state.feedbackItems = Array.isArray(data.items) ? data.items : [];
+      state.feedbackTotal = Number(data.total || 0);
+      if (data.stats) {
+        state.feedbackStats = data.stats;
+        syncFeedbackNavPill(data.stats);
+      }
+      if (typeof data.feedback_enabled === 'boolean') state.feedbackEnabled = data.feedback_enabled;
+      if (typeof data.feedback_auto_public === 'boolean') state.feedbackAutoPublic = data.feedback_auto_public;
+
+      updateFeedbackQuickToggleUI();
+      renderAdminFeedbackList();
+    } catch (_) {
+      if (!silent) toast('网络请求异常，无法加载游客反馈', 'error');
+    }
+  }
+
+  function renderAdminFeedbackList() {
+    const mount = document.getElementById('fbAdminListMount');
+    const pagEl = document.getElementById('fbAdminPagination');
+    const badge = document.getElementById('feedbackSummaryBadge');
+    const st = state.feedbackStats || {};
+    if (badge) {
+      badge.textContent = `总计 ${Number(st.total || 0)} 条 · 待处理 ${Number(st.pending || 0)} · 已采纳 ${Number(st.adopted || 0)}`;
+    }
+    if (!mount) return;
+
+    const list = state.feedbackItems || [];
+    if (!list.length) {
+      mount.innerHTML = `
+        <div class="empty-state-box">
+          <div class="empty-state-icon">${viIcon('messageSquare', 24)}</div>
+          <div style="font-size:0.95rem;font-weight:700;color:#e2e8f0;margin-bottom:4px;">暂无匹配的游客反馈建议</div>
+          <div style="font-size:0.82rem;color:var(--text-muted);">当游客在前台 /feedback 提交功能许愿或问题报告后，将在此集中展示以便回复与采纳</div>
+        </div>
+      `;
+      if (pagEl) pagEl.innerHTML = '';
+      return;
+    }
+
+    mount.innerHTML = list.map((it) => {
+      const cat = FB_CATEGORY_META[it.category] || FB_CATEGORY_META.other;
+      const stMeta = FB_STATUS_META[it.status] || FB_STATUS_META.pending;
+      const isAdopted = it.status === 'adopted';
+
+      return `
+        <div class="admin-item-row admin-fb-card ${isAdopted ? 'is-adopted' : ''}">
+          <div class="admin-fb-head">
+            <div class="admin-fb-badges">
+              <span class="fb-status-badge ${stMeta.cls}">${escapeHtml(stMeta.label)}</span>
+              <span class="fb-cat-tag ${cat.cls}">${escapeHtml(cat.label)}</span>
+              <span class="admin-fb-vis-pill ${it.is_public ? 'pub' : 'hid'}">${it.is_public ? '公开上墙' : '待审 / 隐藏'}</span>
+              <code class="audit-action-code" data-no-i18n="1">${escapeHtml(it.id)}</code>
+            </div>
+            <div class="admin-fb-actions">
+              <button type="button" class="btn-outline btn-sm" data-fb-reply="${escapeHtml(it.id)}">
+                ${viIcon('messageSquare', 13)}<span>${it.admin_reply ? '编辑回复' : '回复'}</span>
+              </button>
+              <button type="button" class="btn-outline btn-sm ${isAdopted ? '' : 'admin-adopt-btn'}" data-fb-adopt="${escapeHtml(it.id)}" data-fb-adopted="${isAdopted ? '1' : '0'}">
+                ${viIcon('sparkles', 13)}<span>${isAdopted ? '取消采纳' : '采纳'}</span>
+              </button>
+              <button type="button" class="btn-outline btn-sm" data-fb-vis-toggle="${escapeHtml(it.id)}" data-fb-cur-pub="${it.is_public ? '1' : '0'}">
+                ${viIcon(it.is_public ? 'eyeOff' : 'eye', 13)}<span>${it.is_public ? '隐藏' : '设为公开'}</span>
+              </button>
+              <button type="button" class="btn-outline danger btn-sm" data-fb-del="${escapeHtml(it.id)}">
+                ${viIcon('trash', 13)}<span>删除</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-fb-title fb-user-text" data-no-i18n="1">${escapeHtml(it.title || '')}</div>
+          <div class="admin-fb-content fb-user-text" data-no-i18n="1">${escapeHtml(it.content || '')}</div>
+
+          <div class="admin-fb-meta-line">
+            <span>游客昵称：<strong class="fb-user-text" data-no-i18n="1">${escapeHtml(it.nickname || '匿名游客')}</strong></span>
+            <span>·</span>
+            <span>私密联系方式：<strong class="fb-user-text" data-no-i18n="1">${it.contact ? escapeHtml(it.contact) : '未填写'}</strong></span>
+            <span>·</span>
+            <span>来源 IP：<code data-no-i18n="1">${escapeHtml(it.client_ip || '-')}</code></span>
+            <span>·</span>
+            <span>提交时间：${escapeHtml(formatDateTime(it.created_at))}</span>
+          </div>
+
+          ${it.admin_reply ? `
+            <div class="fb-admin-reply-box" style="margin-top: 0.7rem;">
+              <div class="fb-reply-head">
+                <span class="fb-reply-author">${viIcon('shield', 13)}<span>管理员回复</span></span>
+                <span class="fb-reply-time">${escapeHtml(formatDateTime(it.replied_at))}</span>
+              </div>
+              <div class="fb-reply-content fb-user-text" data-no-i18n="1">${escapeHtml(it.admin_reply)}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    const byId = Object.fromEntries(list.map((x) => [x.id, x]));
+    mount.querySelectorAll('[data-fb-reply]').forEach((btn) => {
+      btn.onclick = () => {
+        const item = byId[btn.getAttribute('data-fb-reply')];
+        if (item) openFeedbackReplyModal(item);
+      };
+    });
+    mount.querySelectorAll('[data-fb-adopt]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-fb-adopt');
+        const currentlyAdopted = btn.getAttribute('data-fb-adopted') === '1';
+        const item = byId[id];
+        const nextStatus = currentlyAdopted ? (item?.admin_reply ? 'replied' : 'pending') : 'adopted';
+        mutateAdminFeedback(id, {
+          status: nextStatus,
+          adopt: !currentlyAdopted,
+          is_public: !currentlyAdopted ? true : item?.is_public
+        });
+      };
+    });
+    mount.querySelectorAll('[data-fb-vis-toggle]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-fb-vis-toggle');
+        const curPub = btn.getAttribute('data-fb-cur-pub') === '1';
+        mutateAdminFeedback(id, { is_public: !curPub });
+      };
+    });
+    mount.querySelectorAll('[data-fb-del]').forEach((btn) => {
+      btn.onclick = () => deleteAdminFeedback(btn.getAttribute('data-fb-del'));
+    });
+
+    if (pagEl) {
+      const totalPages = Math.max(1, Math.ceil(state.feedbackTotal / state.feedbackPageSize));
+      if (state.feedbackTotal <= state.feedbackPageSize) {
+        pagEl.innerHTML = '';
+      } else {
+        pagEl.innerHTML = `
+          <button type="button" class="btn-outline btn-sm" id="fbAdminPrevBtn" ${state.feedbackPage <= 1 ? 'disabled' : ''}>上一页</button>
+          <span class="audit-page-indicator">第 ${state.feedbackPage} / ${totalPages} 页（共 ${state.feedbackTotal} 条）</span>
+          <button type="button" class="btn-outline btn-sm" id="fbAdminNextBtn" ${state.feedbackPage >= totalPages ? 'disabled' : ''}>下一页</button>
+        `;
+        document.getElementById('fbAdminPrevBtn').onclick = () => {
+          if (state.feedbackPage > 1) {
+            state.feedbackPage--;
+            loadAdminFeedback({ silent: true });
+          }
+        };
+        document.getElementById('fbAdminNextBtn').onclick = () => {
+          if (state.feedbackPage < totalPages) {
+            state.feedbackPage++;
+            loadAdminFeedback({ silent: true });
+          }
+        };
+      }
+    }
+  }
+
+  function openFeedbackReplyModal(item) {
+    state.editingFeedbackItem = item;
+    const modal = document.getElementById('adminFeedbackReplyModal');
+    const ctxBox = document.getElementById('fbModalContextBox');
+    const stSelect = document.getElementById('fbReplyStatusSelect');
+    const pubCheck = document.getElementById('fbReplyPublicCheck');
+    const ta = document.getElementById('fbReplyTextarea');
+
+    ctxBox.innerHTML = `
+      <div style="font-weight:700;color:#f8fafc;margin-bottom:4px;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.title || '')}</div>
+      <div style="font-size:0.83rem;color:#cbd5e1;white-space:pre-wrap;max-height:110px;overflow-y:auto;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.content || '')}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">
+        <span class="fb-user-text" data-no-i18n="1">${escapeHtml(item.nickname || '匿名游客')}</span>
+        ${item.contact ? ` · 联系方式：<strong class="fb-user-text" data-no-i18n="1" style="color:#93c5fd;">${escapeHtml(item.contact)}</strong>` : ''}
+        · IP: <code data-no-i18n="1">${escapeHtml(item.client_ip || '-')}</code>
+      </div>
+    `;
+
+    stSelect.value = item.status === 'pending' ? 'replied' : (item.status || 'replied');
+    pubCheck.checked = item.status === 'pending' && !state.feedbackAutoPublic ? true : Boolean(item.is_public);
+    ta.value = item.admin_reply || '';
+
+    modal.classList.add('open');
+    setTimeout(() => ta.focus(), 30);
+  }
+
+  function closeFeedbackReplyModal() {
+    state.editingFeedbackItem = null;
+    document.getElementById('adminFeedbackReplyModal')?.classList.remove('open');
+  }
+
+  async function submitFeedbackModal({ forceAdopt = false } = {}) {
+    const item = state.editingFeedbackItem;
+    if (!item) return;
+    const stSelect = document.getElementById('fbReplyStatusSelect');
+    const pubCheck = document.getElementById('fbReplyPublicCheck');
+    const ta = document.getElementById('fbReplyTextarea');
+
+    const payload = {
+      status: forceAdopt ? 'adopted' : stSelect.value,
+      adopt: forceAdopt || stSelect.value === 'adopted',
+      is_public: forceAdopt ? true : Boolean(pubCheck.checked),
+      admin_reply: ta.value.trim()
+    };
+
+    const ok = await mutateAdminFeedback(item.id, payload);
+    if (ok) closeFeedbackReplyModal();
+  }
+
+  async function mutateAdminFeedback(id, payload) {
+    try {
+      const { res, data } = await apiFetch(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: payload
+      });
+      if (res.ok && data && data.ok) {
+        toast(data.message || '反馈已更新', 'success');
+        await loadAdminFeedback({ silent: true });
+        return true;
+      }
+      toast(data?.error || '更新反馈失败', 'error');
+      return false;
+    } catch (_) {
+      toast('网络请求异常，更新失败', 'error');
+      return false;
+    }
+  }
+
+  async function deleteAdminFeedback(id) {
+    const ok = await confirmDialog({
+      title: '永久删除反馈记录',
+      message: `确认永久删除反馈记录 [${id}] 吗？删除后前台与数据库将不再保留该条留言。`,
+      confirmText: '确认删除',
+      danger: true
+    });
+    if (!ok) return;
+
+    try {
+      const { res, data } = await apiFetch(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok && data && data.ok) {
+        toast(data.message || '已删除该反馈记录', 'success');
+        await loadAdminFeedback({ silent: true });
+      } else {
+        toast(data?.error || '删除反馈失败', 'error');
+      }
+    } catch (_) {
+      toast('网络请求异常，删除失败', 'error');
+    }
+  }
+
   // ================= View 4: Policy & Password Security =================
   function updateAllowUploadSwitchUI(allowed) {
     state.allowUpload = Boolean(allowed);
@@ -2430,11 +2797,15 @@
     const defTTL = Number(document.getElementById('polDefaultTTL')?.value || 0);
     const maxTTL = Number(document.getElementById('polMaxTTL')?.value || 0);
     const ipWin = Number(document.getElementById('polIpUploadWindowSeconds')?.value || 0);
+    const ipActiveMB = Number(document.getElementById('polIpMaxActiveMB')?.value || 0);
+    const ipUploadMB = Number(document.getElementById('polIpUploadMaxMB')?.value || 0);
 
     const totalHint = document.getElementById('polTotalStorageHint');
     const defHint = document.getElementById('polDefaultTTLHint');
     const maxHint = document.getElementById('polMaxTTLHint');
     const ipWinHint = document.getElementById('polIpWindowHint');
+    const ipActiveMBHint = document.getElementById('polIpMaxActiveMBHint');
+    const ipUploadMBHint = document.getElementById('polIpUploadMaxMBHint');
 
     if (totalHint) {
       totalHint.textContent = totalMB > 0 ? `约合 ${formatBytes(totalMB * 1024 * 1024)}` : '';
@@ -2447,6 +2818,16 @@
     }
     if (ipWinHint) {
       ipWinHint.textContent = ipWin > 0 ? `当前折合：${formatDuration(ipWin)}` : '';
+    }
+    if (ipActiveMBHint) {
+      ipActiveMBHint.textContent = ipActiveMB > 0
+        ? `当前限制约 ${formatBytes(ipActiveMB * 1024 * 1024)}（旧项销毁即释放）`
+        : '当前不限制单 IP 在存空间（0 = 不限制）';
+    }
+    if (ipUploadMBHint) {
+      ipUploadMBHint.textContent = ipUploadMB > 0
+        ? `每窗口最多累计上传 ${formatBytes(ipUploadMB * 1024 * 1024)}`
+        : '当前不限制窗口累计流量（0 = 不限制）';
     }
   }
 
@@ -2474,8 +2855,16 @@
     setVal('polIpUploadLimitCount', pol.ip_upload_limit_count ?? 20);
     setVal('polIpUploadWindowSeconds', pol.ip_upload_window_seconds ?? 60);
     setVal('polIpMaxActiveItems', pol.ip_max_active_items ?? 30);
+    setVal('polIpMaxActiveMB', pol.ip_max_active_mb ?? 512);
+    setVal('polIpUploadMaxMB', pol.ip_upload_max_mb ?? 1024);
+    setVal('polFeedbackMaxChars', pol.feedback_max_chars ?? 1000);
+    setVal('polFeedbackIpLimitCount', pol.feedback_ip_limit_count ?? 5);
+    setVal('polFeedbackIpWindowSeconds', pol.feedback_ip_window_seconds ?? 600);
     setVal('polAuditRetentionDays', pol.audit_retention_days ?? 30);
     setVal('polAuditMaxEntries', pol.audit_max_entries ?? 10000);
+    state.feedbackEnabled = pol.feedback_enabled !== false;
+    state.feedbackAutoPublic = pol.feedback_auto_public !== false;
+    updateFeedbackQuickToggleUI();
     updatePolicyHelperHints();
   }
 
@@ -2502,6 +2891,13 @@
       ip_upload_limit_count: intVal('polIpUploadLimitCount'),
       ip_upload_window_seconds: intVal('polIpUploadWindowSeconds'),
       ip_max_active_items: intVal('polIpMaxActiveItems'),
+      ip_max_active_mb: intVal('polIpMaxActiveMB'),
+      ip_upload_max_mb: intVal('polIpUploadMaxMB'),
+      feedback_enabled: state.policy ? state.policy.feedback_enabled !== false : Boolean(state.feedbackEnabled),
+      feedback_auto_public: state.policy ? state.policy.feedback_auto_public !== false : Boolean(state.feedbackAutoPublic),
+      feedback_max_chars: intVal('polFeedbackMaxChars'),
+      feedback_ip_limit_count: intVal('polFeedbackIpLimitCount'),
+      feedback_ip_window_seconds: intVal('polFeedbackIpWindowSeconds'),
       audit_retention_days: intVal('polAuditRetentionDays'),
       audit_max_entries: intVal('polAuditMaxEntries'),
       mcp_enabled: state.policy ? state.policy.mcp_enabled !== false : Boolean(state.mcpEnabled),
@@ -2916,7 +3312,7 @@
       (v) => updateAllowUploadSwitchUI(v)
     );
 
-    ['polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL', 'polIpUploadWindowSeconds'].forEach((id) => {
+    ['polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL', 'polIpUploadWindowSeconds', 'polIpMaxActiveMB', 'polIpUploadMaxMB'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('input', updatePolicyHelperHints);
     });
@@ -2982,6 +3378,95 @@
       }
     });
     document.getElementById('btnDismissTokenReveal').addEventListener('click', hideMcpTokenReveal);
+
+    // Guest feedback management bindings
+    document.getElementById('feedbackRefreshBtn').addEventListener('click', () => {
+      loadAdminFeedback({ silent: false });
+      toast('已刷新游客反馈列表', 'info');
+    });
+    bindSwitchElement(
+      document.getElementById('fbAdminEnabledToggle'),
+      () => state.feedbackEnabled,
+      (v) => {
+        state.feedbackEnabled = v;
+        updateFeedbackQuickToggleUI();
+      }
+    );
+    bindSwitchElement(
+      document.getElementById('fbAdminAutoPublicToggle'),
+      () => state.feedbackAutoPublic,
+      (v) => {
+        state.feedbackAutoPublic = v;
+        updateFeedbackQuickToggleUI();
+      }
+    );
+    document.getElementById('fbQuickSettingsForm').addEventListener('submit', saveFeedbackQuickSettings);
+
+    document.querySelectorAll('#fbAdminStatusPills [data-fb-st]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        state.feedbackStatus = pill.getAttribute('data-fb-st') || '';
+        state.feedbackPage = 1;
+        document.querySelectorAll('#fbAdminStatusPills [data-fb-st]').forEach((p) => p.classList.toggle('active', p === pill));
+        loadAdminFeedback({ silent: false });
+      });
+    });
+
+    document.querySelectorAll('#fbAdminVisPills [data-fb-vis]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        state.feedbackVis = pill.getAttribute('data-fb-vis') || '';
+        state.feedbackPage = 1;
+        document.querySelectorAll('#fbAdminVisPills [data-fb-vis]').forEach((p) => p.classList.toggle('active', p === pill));
+        loadAdminFeedback({ silent: false });
+      });
+    });
+
+    document.querySelectorAll('#fbAdminCatPills [data-fb-cat]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        state.feedbackCategory = pill.getAttribute('data-fb-cat') || '';
+        state.feedbackPage = 1;
+        document.querySelectorAll('#fbAdminCatPills [data-fb-cat]').forEach((p) => p.classList.toggle('active', p === pill));
+        loadAdminFeedback({ silent: false });
+      });
+    });
+
+    const fbAdminSearchInput = document.getElementById('fbAdminSearchInput');
+    const fbAdminClearBtn = document.getElementById('fbAdminSearchClearBtn');
+    let fbAdminSearchDebounce = null;
+    fbAdminSearchInput.addEventListener('input', () => {
+      const val = fbAdminSearchInput.value.trim();
+      fbAdminClearBtn.style.display = fbAdminSearchInput.value ? 'inline-flex' : 'none';
+      clearTimeout(fbAdminSearchDebounce);
+      fbAdminSearchDebounce = setTimeout(() => {
+        if (state.feedbackQuery !== val) {
+          state.feedbackQuery = val;
+          state.feedbackPage = 1;
+          loadAdminFeedback({ silent: true });
+        }
+      }, 280);
+    });
+    fbAdminClearBtn.addEventListener('click', () => {
+      fbAdminSearchInput.value = '';
+      fbAdminClearBtn.style.display = 'none';
+      state.feedbackQuery = '';
+      state.feedbackPage = 1;
+      loadAdminFeedback({ silent: true });
+      fbAdminSearchInput.focus();
+    });
+    document.getElementById('fbAdminSearchForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearTimeout(fbAdminSearchDebounce);
+      state.feedbackQuery = fbAdminSearchInput.value.trim();
+      state.feedbackPage = 1;
+      loadAdminFeedback({ silent: false });
+    });
+
+    const fbModal = document.getElementById('adminFeedbackReplyModal');
+    document.getElementById('fbModalCancelBtn').addEventListener('click', closeFeedbackReplyModal);
+    fbModal.addEventListener('click', (e) => {
+      if (e.target === fbModal) closeFeedbackReplyModal();
+    });
+    document.getElementById('fbModalSaveBtn').addEventListener('click', () => submitFeedbackModal({ forceAdopt: false }));
+    document.getElementById('fbModalAdoptBtn').addEventListener('click', () => submitFeedbackModal({ forceAdopt: true }));
 
     // Boot session check
     checkSessionOnBoot();

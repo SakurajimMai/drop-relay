@@ -2724,6 +2724,286 @@
       'MCP desactivado (activar en la consola de administración)',
       'MCP désactivé (à activer dans la console d’administration)',
       'MCP deaktiviert (in der Admin-Konsole aktivierbar)'
+    ],
+
+    // ================= Guest Feedback & Suggestions Wall (/feedback) & Error Hints =================
+    '社区共建与意见反馈': [
+      'Community & Feedback',
+      'コミュニティ＆フィードバック',
+      '커뮤니티 및 피드백',
+      '社群共建與意見回饋',
+      'Comunidad y sugerencias',
+      'Communauté & retours',
+      'Community & Feedback'
+    ],
+    '游客反馈建议': [
+      'Guest Feedback',
+      'ゲスト要望・フィードバック',
+      '방문자 피드백 제안',
+      '訪客回饋建議',
+      'Sugerencias de visitantes',
+      ' Avis & suggestions',
+      'Gäste-Feedback'
+    ],
+    '功能许愿 · 问题反馈 · 官方采纳': [
+      'Feature Ideas · Bug Reports · Adopted',
+      '機能リクエスト · 不具合報告 · 公式採用',
+      '기능 제안 · 오류 제보 · 공식 채택',
+      '功能許願 · 問題回饋 · 官方採納',
+      'Ideas · Errores · Adoptadas',
+      'Idées · Bugs · Adoptées',
+      'Wünsche · Bugs · Angenommen'
+    ],
+    '游客反馈与功能建议': [
+      'Guest Feedback & Feature Suggestions',
+      'ゲストフィードバック＆機能提案ボード',
+      '방문자 피드백 및 기능 제안 게시판',
+      '訪客回饋與功能建議',
+      'Muro de Sugerencias y Comentarios',
+      'Mur de Suggestions et Retours',
+      'Gäste-Feedback & Funktionsvorschläge'
+    ],
+    '欢迎提出新功能许愿、使用问题或公益站点改进建议 · 优秀建议将被管理员标记为「已采纳」并公开回复': [
+      'Share feature wishes, bug reports, or improvement ideas — great suggestions are marked "Adopted" and replied to by the administrator.',
+      '新機能のリクエスト、不具合報告、改善アイデアをお寄せください。優れた提案は管理者が「採用済み」として公開返信します。',
+      '새로운 기능 제안, 오류 제보 또는 개선 아이디어를 남겨주세요. 우수 제안은 관리자가 "채택됨"으로 표시하고 공식 답변합니다.',
+      '歡迎提出新功能許願、使用問題或公益站點改進建議 · 優秀建議將被管理員標記為「已採納」並公開回覆',
+      'Comparte ideas de funciones, errores o mejoras; las mejores propuestas se marcan como «Adoptadas» con respuesta oficial.',
+      'Partagez vos idées, bugs ou améliorations ; les meilleures suggestions sont marquées « Adoptée » avec réponse officielle.',
+      'Teilen Sie Funktionswünsche, Fehlerberichte oder Ideen – gute Vorschläge werden als „Angenommen“ markiert und beantwortet.'
+    ],
+    '公开建议': ['Public', '公開提案', '공개 제안', '公開建議', 'Públicas', 'Publiques', 'Öffentlich'],
+    '已采纳': ['Adopted', '採用済み', '채택됨', '已採納', 'Adoptada', 'Adoptée', 'Angenommen'],
+    '已回复': ['Replied', '返信済み', '답변 완료', '已回覆', 'Respondida', 'Répondue', 'Beantwortet'],
+    '管理员已回复': ['Admin Replied', '管理者返信済み', '관리자 답변 완료', '管理員已回覆', 'Respondida por admin', 'Réponse admin', 'Admin-Antwort'],
+    '待处理': ['Pending', '対応待ち', '검토 대기', '待處理', 'Pendiente', 'En attente', 'Ausstehend'],
+    '已归档': ['Archived', 'アーカイブ', '보관됨', '已歸檔', 'Archivada', 'Archivée', 'Archiviert'],
+    '我的提交': ['My Submission', '自分の投稿', '내 제출', '我的提交', 'Mi envío', 'Mon envoi', 'Mein Beitrag'],
+    '待审核 · 仅本人可见': [
+      'Awaiting Review · Visible Only to You',
+      '承認待ち・本人のみ表示',
+      '검토 대기 · 본인에게만 표시',
+      '待審核 · 僅本人可見',
+      'En revisión · Solo visible para ti',
+      'En modération · Visible par vous seul',
+      'In Prüfung · Nur für Sie sichtbar'
+    ],
+    '管理员当前已暂停接收新的游客反馈建议。': [
+      'New guest feedback submissions are temporarily paused by the administrator.',
+      '現在、管理者により新規フィードバックの受付が一時停止されています。',
+      '현재 관리자에 의해 신규 피드백 접수가 일시 중지되었습니다.',
+      '管理員目前暫停接收新的訪客回饋建議。',
+      'El administrador ha pausado temporalmente el envío de nuevas sugerencias.',
+      'L’envoi de nouveaux retours est temporairement suspendu par l’administrateur.',
+      'Neue Feedback-Einsendungen sind derzeit vom Administrator pausiert.'
+    ],
+    '反馈类型': ['Category', 'フィードバック種別', '피드백 유형', '回饋類型', 'Categoría', 'Catégorie', 'Kategorie'],
+    '功能建议': ['Feature Idea', '機能提案', '기능 제안', '功能建議', 'Idea de función', 'Idée de fonction', 'Funktionswunsch'],
+    '问题反馈': ['Bug Report', '不具合報告', '오류 제보', '問題回饋', 'Reporte de error', 'Signalement de bug', 'Fehlerbericht'],
+    '体验优化': ['UX Polish', 'UI/UX改善', '사용성 개선', '體驗最佳化', 'Mejora UX', 'Amélioration UX', 'UX-Verbesserung'],
+    '其他留言': ['General Note', 'その他', '기타 의견', '其他留言', 'Otro comentario', 'Autre message', 'Sonstiges'],
+    '您的称呼（选填）': ['Nickname (optional)', 'ニックネーム（任意）', '닉네임 (선택)', '您的稱呼（選填）', 'Apodo (opcional)', 'Pseudo (optionnel)', 'Spitzname (optional)'],
+    '留空默认显示为「匿名游客」': [
+      'Defaults to "Anonymous Guest" if left blank',
+      '空欄の場合は「匿名ゲスト」として表示',
+      '비워두면 "익명 방문자"로 표시',
+      '留空預設顯示為「匿名訪客」',
+      'Por defecto se muestra como «Visitante anónimo»',
+      'Affiché comme « Visiteur anonyme » si vide',
+      'Leer lassen für „Anonymer Gast“'
+    ],
+    '匿名游客': ['Anonymous Guest', '匿名ゲスト', '익명 방문자', '匿名訪客', 'Visitante anónimo', 'Visiteur anonyme', 'Anonymer Gast'],
+    '联系方式（选填 · 仅管理员可见）': [
+      'Private Contact (optional · visible only to admin)',
+      '連絡先（任意・管理者のみ閲覧可）',
+      '연락처 (선택 · 관리자에게만 공개)',
+      '聯絡方式（選填 · 僅管理員可見）',
+      'Contacto privado (opcional · solo visible al admin)',
+      'Contact privé (optionnel · visible uniquement par l’admin)',
+      'Kontakt (optional · nur für Admin sichtbar)'
+    ],
+    '邮箱 / GitHub / 微信，绝不在前台公开展示': [
+      'Email / GitHub / Handle — strictly private, never shown publicly',
+      'メール / GitHub 等（公開ボードには一切表示されません）',
+      '이메일 / GitHub 등 — 공개 게시판에 절대 노출되지 않습니다',
+      '信箱 / GitHub / 微信，絕不在前台公開展示',
+      'Email / GitHub — nunca se muestra públicamente',
+      'E-mail / GitHub — jamais affiché publiquement',
+      'E-Mail / GitHub – wird niemals öffentlich angezeigt'
+    ],
+    '简要标题（选填）': ['Short Title (optional)', '件名・タイトル（任意）', '간단한 제목 (선택)', '簡要標題（選填）', 'Título breve (opcional)', 'Titre court (optionnel)', 'Kurztitel (optional)'],
+    '一句话概括建议主题，留空将自动提取正文首句': [
+      'Brief summary; auto-filled from your first line if left blank',
+      '一言で要約（空欄時は本文の1行目から自動抽出）',
+      '한 줄 요약 (비워두면 본문 첫 줄에서 자동 추출)',
+      '一句話概括建議主題，留空將自動提取正文首句',
+      'Resumen breve; se genera de la primera línea si queda vacío',
+      'Résumé court ; extrait de la première ligne si laissé vide',
+      'Kurze Zusammenfassung; wird bei Leerfeld automatisch erzeugt'
+    ],
+    '详细建议或问题描述 *': [
+      'Detailed Suggestion or Issue Description *',
+      '提案内容・不具合の詳細 *',
+      '상세 제안 또는 문제 설명 *',
+      '詳細建議或問題描述 *',
+      'Descripción detallada de la sugerencia o problema *',
+      'Description détaillée de la suggestion ou du problème *',
+      'Detaillierter Vorschlag oder Problembeschreibung *'
+    ],
+    '请描述您希望增加的功能场景、遇到的错误提示码（如 [FILE_TOO_LARGE]）或改进想法...': [
+      'Describe your feature idea, use case, or any error code encountered (e.g. [FILE_TOO_LARGE])...',
+      '追加してほしい機能、利用シーン、発生したエラーコード（例：[FILE_TOO_LARGE]）などを記入してください...',
+      '원하는 기능 시나리오, 발생한 오류 코드(예: [FILE_TOO_LARGE]) 또는 개선 아이디어를 작성해 주세요...',
+      '請描述您希望增加的功能場景、遇到的錯誤提示碼（如 [FILE_TOO_LARGE]）或改進想法...',
+      'Describe la función deseada, caso de uso o código de error (ej. [FILE_TOO_LARGE])...',
+      'Décrivez votre idée, cas d’usage ou code d’erreur rencontré (ex. [FILE_TOO_LARGE])...',
+      'Beschreiben Sie Ihren Funktionswunsch, Anwendungsfall oder Fehlercode (z. B. [FILE_TOO_LARGE])...'
+    ],
+    '当前站点已开启「先审后发」防垃圾保护：提交后您可立即在本机「我的提交」查看管理员回复与采纳进度，审核通过后将展示到公开墙。': [
+      'Pre-moderation is enabled to prevent spam: after submitting, you can track admin replies and adoption right here under "My Submissions" before public listing.',
+      'スパム防止のため事前承認モードが有効です。投稿後は「自分の投稿」から返信・採用状況をすぐ確認でき、承認後に公開されます。',
+      '스팸 방지를 위해 사전 검토 모드가 켜져 있습니다. 제출 후 "내 제출" 탭에서 답변 및 채택 상태를 바로 확인할 수 있으며 승인 후 공개됩니다.',
+      '目前站點已開啟「先審後發」防垃圾保護：提交後您可立即在本機「我的提交」查看管理員回覆與採納進度，審核通過後將展示到公開牆。',
+      'Moderación previa activa: tras enviar podrás ver el estado y respuesta en «Mis envíos» y se publicará al aprobarse.',
+      'Modération préalable activée : suivez la réponse dans « Mes envois » avant publication sur le mur public.',
+      'Vorab-Moderation aktiv: Nach dem Absenden sehen Sie Antworten sofort unter „Meine Beiträge“.'
+    ],
+    '严格隐私保护：您的 IP 与选填联系方式仅后台管理员可见': [
+      'Privacy protected: your IP and optional contact are visible only to the administrator',
+      'プライバシー保護：IPアドレスと任意連絡先は管理者のみ閲覧可能です',
+      '개인정보 보호: IP 주소와 선택 연락처는 관리자에게만 표시됩니다',
+      '嚴格隱私保護：您的 IP 與選填聯絡方式僅後台管理員可見',
+      'Privacidad protegida: tu IP y contacto opcional solo son visibles para el administrador',
+      'Confidentialité garantie : votre IP et contact optionnel ne sont visibles que par l’admin',
+      'Datenschutz: Ihre IP und optionale Kontaktdaten sind nur für den Administrator sichtbar'
+    ],
+    '提交反馈建议': ['Submit Feedback', 'フィードバックを送信', '피드백 제출', '提交回饋建議', 'Enviar sugerencia', 'Envoyer la suggestion', 'Feedback absenden'],
+    '全部公开': ['All Public', 'すべて公開', '전체 공개', '全部公開', 'Todas', 'Toutes', 'Alle'],
+    '全部分类': ['All Categories', '全カテゴリ', '전체 분류', '全部分類', 'Todas las categorías', 'Toutes catégories', 'Alle Kategorien'],
+    '按反馈分类筛选': ['Filter by feedback category', 'カテゴリで絞り込み', '피드백 분류별 필터', '按回饋分類篩選', 'Filtrar por categoría', 'Filtrer par catégorie', 'Nach Kategorie filtern'],
+    '搜索建议标题、内容或管理员回复...': [
+      'Search titles, content, or admin replies...',
+      'タイトル・本文・管理者返信を検索...',
+      '제목, 내용 또는 관리자 답변 검색...',
+      '搜尋建議標題、內容或管理員回覆...',
+      'Buscar títulos, contenido o respuestas...',
+      'Rechercher titres, contenus ou réponses...',
+      'Titel, Inhalt oder Admin-Antworten suchen...'
+    ],
+    '刷新': ['Refresh', '更新', '새로고침', '重新整理', 'Actualizar', 'Actualiser', 'Aktualisieren'],
+    '正在加载反馈建议列表...': [
+      'Loading feedback & suggestions...',
+      'フィードバック一覧を読み込み中...',
+      '피드백 목록을 불러오는 중...',
+      '正在載入回饋建議列表...',
+      'Cargando sugerencias...',
+      'Chargement des suggestions...',
+      'Feedback-Liste wird geladen...'
+    ],
+    '管理员官方回复': ['Official Admin Reply', '管理者からの公式返信', '관리자 공식 답변', '管理員官方回覆', 'Respuesta oficial del administrador', 'Réponse officielle de l’administrateur', 'Offizielle Admin-Antwort'],
+    '本机暂无提交记录': ['No submissions saved on this browser yet', 'このブラウザからの投稿履歴はありません', '이 브라우저에서 제출한 기록이 없습니다', '本機暫無提交記錄', 'Sin envíos guardados en este navegador', 'Aucun envoi enregistré sur ce navigateur', 'Noch keine Beiträge in diesem Browser'],
+    '暂无匹配的反馈建议': ['No matching feedback entries', '該当するフィードバックがありません', '일치하는 피드백이 없습니다', '暫無匹配的回饋建議', 'No hay sugerencias coincidentes', 'Aucune suggestion correspondante', 'Keine passenden Einträge gefunden'],
+    '可尝试切换筛选标签或清空搜索词': [
+      'Try switching filter tabs or clearing your search query',
+      'フィルターを切り替えるか検索キーワードをクリアしてください',
+      '필터 탭을 변경하거나 검색어를 지워 보세요',
+      '可嘗試切換篩選標籤或清空搜尋詞',
+      'Prueba a cambiar el filtro o borrar la búsqueda',
+      'Essayez de changer de filtre ou d’effacer la recherche',
+      'Filter wechseln oder Suchbegriff löschen'
+    ],
+    '欢迎在上方留下第一条改进建议，优秀点子将被采纳实现！': [
+      'Be the first to share an idea above — great suggestions get adopted!',
+      '上のフォームから最初の提案を投稿してみましょう！',
+      '위 양식에서 첫 번째 개선 제안을 남겨 보세요!',
+      '歡迎在上方留下第一條改進建議，優秀點子將被採納實現！',
+      '¡Sé el primero en dejar una sugerencia arriba!',
+      'Soyez le premier à proposer une idée ci-dessus !',
+      'Schreiben Sie oben den ersten Vorschlag!'
+    ],
+    '上一页': ['Previous', '前へ', '이전', '上一頁', 'Anterior', 'Précédent', 'Zurück'],
+    '下一页': ['Next', '次へ', '다음', '下一頁', 'Siguiente', 'Suivant', 'Weiter'],
+    '已刷新反馈建议墙': ['Feedback board refreshed', 'フィードバックボードを更新しました', '피드백 게시판을 새로고침했습니다', '已重新整理回饋建議牆', 'Muro de sugerencias actualizado', 'Mur de suggestions actualisé', 'Feedback-Board aktualisiert'],
+    '感谢您的反馈建议！已成功发布至公开反馈墙': [
+      'Thank you! Your feedback is now live on the public feedback board.',
+      'フィードバックありがとうございます！公開ボードに掲載されました。',
+      '소중한 피드백 감사합니다! 공개 피드백 게시판에 등록되었습니다.',
+      '感謝您的回饋建議！已成功發佈至公開回饋牆',
+      '¡Gracias! Tu sugerencia ya está publicada en el muro.',
+      'Merci ! Votre suggestion est publiée sur le mur public.',
+      'Vielen Dank! Ihr Feedback wurde auf der Pinnwand veröffentlicht.'
+    ],
+    '感谢您的反馈建议！已提交至管理员后台，审核或回复后将公开展示（您可在本机随时查看处理进度）': [
+      'Thank you! Submitted for admin review — you can track replies right here under "My Submissions".',
+      'ありがとうございます！管理者に送信されました（「自分の投稿」から進捗を確認できます）。',
+      '감사합니다! 관리자 검토 후 공개되며 "내 제출" 탭에서 진행 상황을 확인할 수 있습니다.',
+      '感謝您的回饋建議！已提交至管理員後台，審核或回覆後將公開展示（您可在本機隨時查看處理進度）',
+      '¡Gracias! Enviado a revisión; puedes seguir el estado en «Mis envíos».',
+      'Merci ! Soumis à validation ; suivez l’avancement dans « Mes envois ».',
+      'Vielen Dank! Zur Prüfung eingereicht – Status unter „Meine Beiträge“ einsehbar.'
+    ],
+    '非图片格式请切换至「小文件中转站 (/pan)」上传': [
+      'Use File Relay (/pan) to upload non-image files',
+      '画像以外のファイルは「ファイル中継 (/pan)」からアップロードしてください',
+      '이미지가 아닌 파일은 "파일 릴레이 (/pan)"에서 업로드하세요',
+      '非圖片格式請切換至「小檔案中轉站 (/pan)」上傳',
+      'Usa el Relé de Archivos (/pan) para subir archivos que no sean imágenes',
+      'Utilisez le Relais de fichiers (/pan) pour les fichiers non-images',
+      'Nicht-Bilddateien bitte über Datei-Relay (/pan) hochladen'
+    ],
+    '请移除空文件后重新选择': [
+      'Remove empty 0-byte files and select again',
+      '0バイトの空ファイルを除外して再選択してください',
+      '0바이트 빈 파일을 제외하고 다시 선택하세요',
+      '請移除空檔案後重新選擇',
+      'Elimina los archivos vacíos de 0 bytes y vuelve a intentarlo',
+      'Retirez les fichiers vides de 0 octet et réessayez',
+      'Leere 0-Byte-Dateien entfernen und erneut wählen'
+    ],
+    '请压缩分卷或使用「局域网飞传 (/p2p)」无限制直连传输': [
+      'Compress/split the file or use LAN P2P Drop (/p2p) for unlimited direct transfer',
+      'ファイルを圧縮・分割するか、容量無制限の「LAN P2P直送 (/p2p)」をご利用ください',
+      '파일을 압축/분할하거나 용량 제한 없는 "LAN P2P 직송 (/p2p)"을 이용하세요',
+      '請壓縮分卷或使用「區域網路飛傳 (/p2p)」無限制直連傳輸',
+      'Comprime el archivo o usa P2P LAN (/p2p) sin límite de tamaño',
+      'Compressez le fichier ou utilisez le transfert P2P LAN (/p2p) sans limite',
+      'Datei komprimieren oder unbegrenztes LAN-P2P (/p2p) nutzen'
+    ],
+    '请分批上传，或移除队列中体积较大的文件': [
+      'Upload in separate batches or remove large files from the queue',
+      '複数回に分けてアップロードするか、大きなファイルをキューから外してください',
+      '여러 번 나누어 업로드하거나 대기열에서 큰 파일을 제거하세요',
+      '請分批上傳，或移除佇列中體積較大的檔案',
+      'Sube en varios lotes o quita archivos grandes de la cola',
+      'Envoyez en plusieurs lots ou retirez les gros fichiers',
+      'In mehreren Stapeln hochladen oder große Dateien entfernen'
+    ],
+    '请精简文件大小或分时中转': [
+      'Reduce file size or destroy older active items to free per-IP storage quota',
+      'ファイルサイズを縮小するか、古い保管アイテムを消去して枠を空けてください',
+      '파일 크기를 줄이거나 이전 항목을 먼저 파기해 공간을 확보하세요',
+      '請精簡檔案大小或分時中轉',
+      'Reduce el tamaño o destruye elementos anteriores para liberar espacio',
+      'Réduisez la taille ou détruisez vos anciens éléments pour libérer du quota',
+      'Dateigröße reduzieren oder alte Einträge löschen'
+    ],
+    '更多零散小文件建议先打包为单个压缩包再上传': [
+      'Bundle many small files into a single .zip archive before uploading',
+      '多数の小ファイルは事前に1つのZIPにまとめてからアップロードしてください',
+      '많은 소형 파일은 하나의 ZIP 압축파일로 묶어서 업로드하세요',
+      '更多零散小檔案建議先打包為單個壓縮包再上傳',
+      'Empaqueta muchos archivos pequeños en un solo .zip antes de subir',
+      'Regroupez les petits fichiers dans une archive .zip avant l’envoi',
+      'Viele kleine Dateien vorab in ein einzelnes ZIP-Archiv packen'
+    ],
+    '超长日志或大文本请保存为文件后通过「小文件中转站 (/pan)」上传': [
+      'Save long logs or large text as a file and upload via File Relay (/pan)',
+      '長文ログや大容量テキストはファイルとして保存し「ファイル中継 (/pan)」で送信してください',
+      '긴 로그나 대용량 텍스트는 파일로 저장한 뒤 "파일 릴레이 (/pan)"로 업로드하세요',
+      '超長日誌或大文字請儲存為檔案後透過「小檔案中轉站 (/pan)」上傳',
+      'Guarda textos largos como archivo y súbelos por Relé de Archivos (/pan)',
+      'Enregistrez les longs textes en fichier et envoyez-les via /pan',
+      'Lange Texte als Datei speichern und über Datei-Relay (/pan) hochladen'
     ]
   };
 

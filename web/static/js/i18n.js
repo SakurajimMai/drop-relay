@@ -51,6 +51,8 @@
     'mcp-ep-code',
     'audit-detail-line',
     'audit-action-code',
+    'fb-user-text',
+    'error-code-pill',
     'vi-lang-menu'
   ];
   const SKIP_IDS = new Set(['p2pMyNick', 'p2pMyAvatar', 'p2pMyId', 'extractedTextBox', 'mcpGeneratedCode']);
@@ -1658,6 +1660,108 @@
         fr: `Votre IP a atteint la limite d’éléments actifs (max ${m[1]}). Attendez leur expiration ou détruisez-les d’abord.`,
         de: `Ihre IP hat das Limit aktiver Einträge erreicht (max. ${m[1]}). Warten Sie auf den Ablauf oder löschen Sie alte Einträge.`
       })
+    },
+    {
+      re: /^当前 IP 同时占用在存空间已超上限（上限\s*(\d+)\s*MB，当前已占\s*(.+)），请先手动销毁旧中转项或等待到期释放$/,
+      fn: (m, l) => pick(l, {
+        en: `Your IP has reached the active storage limit (max ${m[1]} MB, currently using ${m[2]}). Destroy older items or wait for expiry.`,
+        ja: `現在のIPの同時保管容量上限（上限 ${m[1]} MB、現在 ${m[2]}）を超えています。古いアイテムを消去するか期限切れをお待ちください。`,
+        ko: `현재 IP의 동시 보관 용량 상한(최대 ${m[1]} MB, 현재 사용 ${m[2]})을 초과했습니다. 이전 항목을 파기하거나 만료를 기다려 주세요.`,
+        'zh-TW': `目前 IP 同時佔用在存空間已超上限（上限 ${m[1]} MB，目前已佔 ${m[2]}），請先手動銷毀舊中轉項或等待到期釋放`,
+        es: `Tu IP superó el límite de almacenamiento activo (máx. ${m[1]} MB, en uso ${m[2]}). Destruye elementos antiguos o espera su caducidad.`,
+        fr: `Votre IP dépasse le quota d’espace actif (max ${m[1]} Mo, utilisé ${m[2]}). Détruisez vos anciens éléments ou attendez leur expiration.`,
+        de: `Ihre IP überschreitet das aktive Speicherlimit (max. ${m[1]} MB, belegt ${m[2]}). Löschen Sie alte Einträge oder warten Sie auf Ablauf.`
+      })
+    },
+    {
+      re: /^当前 IP 在\s*(\d+)\s*秒窗口内累计上传流量已达上限（上限\s*(\d+)\s*MB，已用\s*(.+)），请\s*(\d+)\s*秒后再试$/,
+      fn: (m, l) => pick(l, {
+        en: `Your IP reached the ${m[1]}s upload traffic cap (max ${m[2]} MB, used ${m[3]}). Retry in ${m[4]}s.`,
+        ja: `現在のIPの ${m[1]} 秒間累計アップロード上限（上限 ${m[2]} MB、使用済み ${m[3]}）に達しました。${m[4]} 秒後に再試行してください。`,
+        ko: `현재 IP의 ${m[1]}초 누적 업로드 트래픽 상한(최대 ${m[2]} MB, 사용 ${m[3]})에 도달했습니다. ${m[4]}초 후 다시 시도하세요.`,
+        'zh-TW': `目前 IP 在 ${m[1]} 秒視窗內累計上傳流量已達上限（上限 ${m[2]} MB，已用 ${m[3]}），請 ${m[4]} 秒後再試`,
+        es: `Tu IP alcanzó el límite de tráfico de ${m[2]} MB en ${m[1]}s (usado ${m[3]}). Reintenta en ${m[4]}s.`,
+        fr: `Votre IP a atteint le plafond de trafic de ${m[2]} Mo sur ${m[1]}s (utilisé ${m[3]}). Réessayez dans ${m[4]}s.`,
+        de: `Ihre IP hat das Upload-Volumenlimit von ${m[2]} MB in ${m[1]}s erreicht (${m[3]} genutzt). Bitte in ${m[4]}s erneut versuchen.`
+      })
+    },
+    {
+      re: /^当前 IP 提交反馈过于频繁（限每\s*(\d+)\s*秒\s*(\d+)\s*条），请\s*(\d+)\s*秒后再试$/,
+      fn: (m, l) => pick(l, {
+        en: `Too many feedback submissions from your IP (max ${m[2]} per ${m[1]}s). Retry in ${m[3]}s.`,
+        ja: `現在のIPからのフィードバック送信が多すぎます（${m[1]}秒あたり最大${m[2]}件）。${m[3]}秒後に再試行してください。`,
+        ko: `현재 IP에서 피드백 제출이 너무 빈번합니다(${m[1]}초당 최대 ${m[2]}건). ${m[3]}초 후 다시 시도하세요.`,
+        'zh-TW': `目前 IP 提交回饋過於頻繁（限每 ${m[1]} 秒 ${m[2]} 條），請 ${m[3]} 秒後再試`,
+        es: `Demasiadas sugerencias desde tu IP (máx. ${m[2]} cada ${m[1]}s). Reintenta en ${m[3]}s.`,
+        fr: `Trop de retours envoyés depuis votre IP (max ${m[2]} par ${m[1]}s). Réessayez dans ${m[3]}s.`,
+        de: `Zu viele Feedback-Beiträge von Ihrer IP (max. ${m[2]} pro ${m[1]}s). Bitte in ${m[3]}s erneut versuchen.`
+      })
+    },
+    // Structured [ERROR_CODE] prefix wrapper
+    {
+      re: /^\[([A-Z0-9_]+)\]\s+(.+?)(?:（(.+)）)?$/,
+      fn: (m, l) => {
+        const body = translateCore(m[2].trim(), l);
+        const hint = m[3] ? translateCore(m[3].trim(), l) : '';
+        return hint ? `[${m[1]}] ${body} (${hint})` : `[${m[1]}] ${body}`;
+      }
+    },
+    // Quota specs chips in /pan, /img, /txt
+    {
+      re: /^单文件 ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `File ≤ ${m[1]}`, ja: `単一ファイル ≤ ${m[1]}`, ko: `단일 파일 ≤ ${m[1]}`, 'zh-TW': `單檔案 ≤ ${m[1]}`, es: `Archivo ≤ ${m[1]}`, fr: `Fichier ≤ ${m[1]}`, de: `Einzeldatei ≤ ${m[1]}` })
+    },
+    {
+      re: /^单图 ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `Image ≤ ${m[1]}`, ja: `単一画像 ≤ ${m[1]}`, ko: `단일 이미지 ≤ ${m[1]}`, 'zh-TW': `單圖 ≤ ${m[1]}`, es: `Imagen ≤ ${m[1]}`, fr: `Image ≤ ${m[1]}`, de: `Einzelbild ≤ ${m[1]}` })
+    },
+    {
+      re: /^单批总计 ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `Batch ≤ ${m[1]}`, ja: `一括合計 ≤ ${m[1]}`, ko: `묶음 합계 ≤ ${m[1]}`, 'zh-TW': `單批總計 ≤ ${m[1]}`, es: `Lote ≤ ${m[1]}`, fr: `Lot ≤ ${m[1]}`, de: `Stapel ≤ ${m[1]}` })
+    },
+    {
+      re: /^单条文本 ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `Text ≤ ${m[1]}`, ja: `テキスト ≤ ${m[1]}`, ko: `텍스트 ≤ ${m[1]}`, 'zh-TW': `單條文字 ≤ ${m[1]}`, es: `Texto ≤ ${m[1]}`, fr: `Texte ≤ ${m[1]}`, de: `Text ≤ ${m[1]}` })
+    },
+    {
+      re: /^单批最多 (\d+) (个|张)$/,
+      fn: (m, l) => pick(l, { en: `Max ${m[1]} files/batch`, ja: `最大 ${m[1]} 件/回`, ko: `최대 ${m[1]}개/회`, 'zh-TW': `單批最多 ${m[1]} ${m[2]}`, es: `Máx. ${m[1]}/lote`, fr: `Max ${m[1]}/lot`, de: `Max. ${m[1]}/Stapel` })
+    },
+    {
+      re: /^单 IP 在存空间 ≤ (\d+) MB$/,
+      fn: (m, l) => pick(l, { en: `IP Active Quota ≤ ${m[1]} MB`, ja: `IP同時保管 ≤ ${m[1]} MB`, ko: `IP 동시 보관 ≤ ${m[1]} MB`, 'zh-TW': `單 IP 在存空間 ≤ ${m[1]} MB`, es: `Espacio activo IP ≤ ${m[1]} MB`, fr: `Quota actif IP ≤ ${m[1]} Mo`, de: `IP-Speicher ≤ ${m[1]} MB` })
+    },
+    {
+      re: /^单 IP 窗口流量 ≤ (\d+) MB$/,
+      fn: (m, l) => pick(l, { en: `IP Window Traffic ≤ ${m[1]} MB`, ja: `IP時間枠通信量 ≤ ${m[1]} MB`, ko: `IP 시간 창 트래픽 ≤ ${m[1]} MB`, 'zh-TW': `單 IP 視窗流量 ≤ ${m[1]} MB`, es: `Tráfico ventana IP ≤ ${m[1]} MB`, fr: `Trafic fenêtre IP ≤ ${m[1]} Mo`, de: `IP-Fenster-Traffic ≤ ${m[1]} MB` })
+    },
+    {
+      re: /^(\d+) 字符 · (.+) \/ (.+)$/,
+      fn: (m, l) => pick(l, { en: `${m[1]} chars · ${m[2]} / ${m[3]}`, ja: `${m[1]} 文字 · ${m[2]} / ${m[3]}`, ko: `${m[1]}자 · ${m[2]} / ${m[3]}`, 'zh-TW': `${m[1]} 字元 · ${m[2]} / ${m[3]}`, es: `${m[1]} caract. · ${m[2]} / ${m[3]}`, fr: `${m[1]} caract. · ${m[2]} / ${m[3]}`, de: `${m[1]} Zeichen · ${m[2]} / ${m[3]}` })
+    },
+    {
+      re: /^(\d+)\s*\/\s*(\d+)\s*字符$/,
+      fn: (m, l) => pick(l, { en: `${m[1]} / ${m[2]} chars`, ja: `${m[1]} / ${m[2]} 文字`, ko: `${m[1]} / ${m[2]}자`, 'zh-TW': `${m[1]} / ${m[2]} 字元`, es: `${m[1]} / ${m[2]} caract.`, fr: `${m[1]} / ${m[2]} caract.`, de: `${m[1]} / ${m[2]} Zeichen` })
+    },
+    {
+      re: /^第\s*(\d+)\s*\/\s*(\d+)\s*页（共\s*(\d+)\s*条）$/,
+      fn: (m, l) => pick(l, { en: `Page ${m[1]} / ${m[2]} (${m[3]} total)`, ja: `${m[1]} / ${m[2]} ページ（全 ${m[3]} 件）`, ko: `${m[1]} / ${m[2]} 페이지 (총 ${m[3]}건)`, 'zh-TW': `第 ${m[1]} / ${m[2]} 頁（共 ${m[3]} 條）`, es: `Página ${m[1]} / ${m[2]} (${m[3]} total)`, fr: `Page ${m[1]} / ${m[2]} (${m[3]} au total)`, de: `Seite ${m[1]} / ${m[2]} (${m[3]} gesamt)` })
+    },
+    {
+      re: /^总计\s*(\d+)\s*条 · 待处理\s*(\d+)\s*· 已采纳\s*(\d+)$/,
+      fn: (m, l) => pick(l, { en: `Total ${m[1]} · Pending ${m[2]} · Adopted ${m[3]}`, ja: `合計 ${m[1]} 件 · 未対応 ${m[2]} · 採用済み ${m[3]}`, ko: `총 ${m[1]}건 · 대기 ${m[2]} · 채택 ${m[3]}`, 'zh-TW': `總計 ${m[1]} 條 · 待處理 ${m[2]} · 已採納 ${m[3]}`, es: `Total ${m[1]} · Pendientes ${m[2]} · Adoptadas ${m[3]}`, fr: `Total ${m[1]} · En attente ${m[2]} · Adoptées ${m[3]}`, de: `Gesamt ${m[1]} · Offen ${m[2]} · Angenommen ${m[3]}` })
+    },
+    {
+      re: /^共\s*(\d+)\s*条 · 待处理\s*(\d+)$/,
+      fn: (m, l) => pick(l, { en: `Total ${m[1]} · Pending ${m[2]}`, ja: `全 ${m[1]} 件 · 未対応 ${m[2]}`, ko: `총 ${m[1]}건 · 대기 ${m[2]}`, 'zh-TW': `共 ${m[1]} 條 · 待處理 ${m[2]}`, es: `Total ${m[1]} · Pendientes ${m[2]}`, fr: `Total ${m[1]} · En attente ${m[2]}`, de: `Gesamt ${m[1]} · Offen ${m[2]}` })
+    },
+    {
+      re: /^当前限制约\s*(.+)（旧项销毁即释放）$/,
+      fn: (m, l) => pick(l, { en: `Approx. ${m[1]} cap (freed on destroy/expiry)`, ja: `上限 約 ${m[1]}（消去・期限切れで即解放）`, ko: `현재 상한 약 ${m[1]} (파기 시 즉시 반환)`, 'zh-TW': `目前限制約 ${m[1]}（舊項銷毀即釋放）`, es: `Límite aprox. ${m[1]} (se libera al destruir)`, fr: `Limite env. ${m[1]} (libéré après destruction)`, de: `Limit ca. ${m[1]} (wird beim Löschen frei)` })
+    },
+    {
+      re: /^每窗口最多累计上传\s*(.+)$/,
+      fn: (m, l) => pick(l, { en: `Max ${m[1]} cumulative upload per window`, ja: `時間枠あたり最大累計 ${m[1]}`, ko: `시간 창당 최대 누적 ${m[1]}`, 'zh-TW': `每視窗最多累計上傳 ${m[1]}`, es: `Máx. ${m[1]} acumulados por ventana`, fr: `Max ${m[1]} cumulés par fenêtre`, de: `Max. ${m[1]} kumuliert pro Zeitfenster` })
     }
   ];
 

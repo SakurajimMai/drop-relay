@@ -14,7 +14,7 @@ import (
 func (s *Server) handleAdminListMCPTokens(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.store.Admin().ListMCPTokens(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "加载 MCP 访问令牌失败: " + err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "加载 MCP 访问令牌失败: "+err.Error(), "", nil)
 		return
 	}
 	pol := s.store.Policy()
@@ -33,14 +33,14 @@ func (s *Server) handleAdminCreateMCPToken(w http.ResponseWriter, r *http.Reques
 	}
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategorySecurity, audit.ActionMCPTokenCreate, audit.ActorAdmin, "mcp_tokens", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 
 	tok, rawToken, err := s.store.Admin().CreateMCPToken(r.Context(), req.Name)
 	if err != nil {
 		s.logAuditError(r, audit.CategorySecurity, audit.ActionMCPTokenCreate, audit.ActorAdmin, "mcp_tokens", "reason=create_failed", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 
@@ -59,7 +59,7 @@ func (s *Server) handleAdminCreateMCPToken(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleAdminDeleteMCPToken(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "缺少令牌 ID"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "缺少令牌 ID", "", nil)
 		return
 	}
 
@@ -67,11 +67,11 @@ func (s *Server) handleAdminDeleteMCPToken(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		if errors.Is(err, admin.ErrMCPTokenNotFound) {
 			s.logAudit(r, audit.CategorySecurity, audit.ActionMCPTokenDelete, audit.ActorAdmin, id, audit.StatusFailed, "reason=not_found")
-			writeJSON(w, http.StatusNotFound, apiError{OK: false, Error: err.Error(), ErrorCode: "NOT_FOUND"})
+			writeAPIError(w, http.StatusNotFound, ErrCodeNotFound, err.Error(), "", nil)
 			return
 		}
 		s.logAuditError(r, audit.CategorySecurity, audit.ActionMCPTokenDelete, audit.ActorAdmin, id, "reason=delete_failed", err)
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "吊销令牌失败: " + err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "吊销令牌失败: "+err.Error(), "", nil)
 		return
 	}
 
@@ -92,7 +92,7 @@ func (s *Server) handleAdminUpdateMCPSettings(w http.ResponseWriter, r *http.Req
 	}
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionMCPSettingsUpdate, audit.ActorAdmin, "mcp", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 
@@ -107,7 +107,7 @@ func (s *Server) handleAdminUpdateMCPSettings(w http.ResponseWriter, r *http.Req
 	updated, err := s.store.Admin().UpdatePolicy(pol)
 	if err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionMCPSettingsUpdate, audit.ActorAdmin, "mcp", "reason=validation_failed", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 

@@ -174,6 +174,17 @@
           </span>
         </button>
 
+        <button type="button" class="nav-item admin-nav-btn" data-view="feedback">
+          <span class="nav-icon-badge" data-admin-icon="messageSquare" data-size="17"></span>
+          <span class="nav-item-meta">
+            <span class="nav-title-with-pill">
+              <span>游客反馈管理</span>
+              <span class="nav-count-pill" id="navFeedbackCountPill" style="display: none;">0</span>
+            </span>
+            <span class="nav-item-sub">建议回复 · 一键采纳 · 审核公开</span>
+          </span>
+        </button>
+
         <button type="button" class="nav-item admin-nav-btn" data-view="audit">
           <span class="nav-icon-badge" data-admin-icon="clipboardList" data-size="17"></span>
           <span class="nav-item-meta">
@@ -657,6 +668,128 @@
           </div>
         </section>
 
+        <!-- 视图 3.2：游客反馈建议管理 -->
+        <section id="viewFeedback" class="admin-view" style="display: none;">
+          <header class="admin-page-header">
+            <div>
+              <h1 class="admin-page-title">
+                <span data-admin-icon="messageSquare" data-size="24"></span>
+                <span>游客反馈与建议管理</span>
+              </h1>
+              <p class="admin-page-sub">查看游客功能许愿与问题反馈（含仅后台可见的私密联系方式与来源 IP），支持官方回复、一键采纳及公开墙审核开关。</p>
+            </div>
+            <div class="admin-header-actions">
+              <span class="vi-badge" id="feedbackSummaryBadge">共 0 条 · 待处理 0</span>
+              <button type="button" class="btn-outline btn-sm" id="feedbackRefreshBtn">
+                <span data-admin-icon="refresh" data-size="15"></span>
+                <span>刷新反馈</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- 栏目开关与审核模式快捷卡片 -->
+          <div class="admin-panel">
+            <div class="admin-panel-head">
+              <div>
+                <h2 class="admin-panel-title">
+                  <span data-admin-icon="sliders" data-size="18"></span>
+                  <span>反馈栏目开关与公开展示模式</span>
+                </h2>
+                <p class="admin-panel-desc">支持一键切换「直接公开上墙」或「先审后发」防垃圾广告模式，修改后立即热生效。</p>
+              </div>
+            </div>
+
+            <form id="fbQuickSettingsForm" autocomplete="off">
+              <div class="settings-grid admin-grid-2">
+                <div class="field-block">
+                  <div class="toggle-pill active" id="fbAdminEnabledToggle" role="switch" aria-checked="true" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="messageSquare" data-size="17"></span>
+                      <div>
+                        <div id="fbAdminEnabledTitle">开启游客反馈栏目（允许前台浏览与提交）</div>
+                        <div class="toggle-sub-hint">关闭后前台将暂停新反馈提交并隐藏侧栏入口</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="toggle-pill active" id="fbAdminAutoPublicToggle" role="switch" aria-checked="true" tabindex="0">
+                    <div class="toggle-pill-label">
+                      <span data-admin-icon="eye" data-size="17"></span>
+                      <div>
+                        <div id="fbAdminAutoPublicTitle">新提交直接公开上墙（当前：直接公开）</div>
+                        <div class="toggle-sub-hint">关闭则启用「先审后发」，需管理员回复、采纳或手动设为公开后才上墙</div>
+                      </div>
+                    </div>
+                    <span class="toggle-switch"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-form-footer" style="margin-top: 0.85rem;">
+                <button type="submit" class="btn-outline btn-sm" id="btnSaveFbQuickSettings">
+                  <span data-admin-icon="save" data-size="15"></span>
+                  <span>保存反馈展示模式</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 反馈筛选与回复采纳列表 -->
+          <div class="admin-panel">
+            <div class="audit-toolbar">
+              <div class="audit-filter-row">
+                <span class="audit-filter-label">处理状态</span>
+                <div class="filter-pills" id="fbAdminStatusPills" role="tablist" aria-label="按反馈处理状态筛选">
+                  <button type="button" class="filter-pill active" data-fb-st="">全部</button>
+                  <button type="button" class="filter-pill" data-fb-st="pending">待处理</button>
+                  <button type="button" class="filter-pill" data-fb-st="adopted">已采纳</button>
+                  <button type="button" class="filter-pill" data-fb-st="replied">已回复</button>
+                  <button type="button" class="filter-pill" data-fb-st="closed">已归档</button>
+                </div>
+              </div>
+
+              <div class="audit-filter-row">
+                <span class="audit-filter-label">公开状态</span>
+                <div class="filter-pills" id="fbAdminVisPills" role="tablist" aria-label="按公开状态筛选">
+                  <button type="button" class="filter-pill active" data-fb-vis="">全部</button>
+                  <button type="button" class="filter-pill" data-fb-vis="public">公开上墙</button>
+                  <button type="button" class="filter-pill" data-fb-vis="hidden">待审 / 已隐藏</button>
+                </div>
+
+                <span class="audit-filter-label" style="margin-left: 8px;">类型</span>
+                <div class="filter-pills" id="fbAdminCatPills" role="tablist" aria-label="按反馈类型筛选">
+                  <button type="button" class="filter-pill active" data-fb-cat="">全部</button>
+                  <button type="button" class="filter-pill" data-fb-cat="feature">功能建议</button>
+                  <button type="button" class="filter-pill" data-fb-cat="bug">问题反馈</button>
+                  <button type="button" class="filter-pill" data-fb-cat="ux">体验优化</button>
+                  <button type="button" class="filter-pill" data-fb-cat="other">其他</button>
+                </div>
+              </div>
+
+              <form class="items-search-form audit-search-form" id="fbAdminSearchForm">
+                <div class="items-search-box">
+                  <span class="search-prefix-icon" data-admin-icon="search" data-size="15"></span>
+                  <input
+                    type="text"
+                    id="fbAdminSearchInput"
+                    class="items-search-input"
+                    placeholder="搜索标题、正文、游客昵称、私密联系方式、IP 或管理员回复..."
+                    autocomplete="off"
+                  >
+                  <button type="button" class="search-clear-btn" id="fbAdminSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
+                </div>
+                <button type="submit" class="btn-outline btn-sm">查询</button>
+              </form>
+            </div>
+
+            <div id="fbAdminListMount" class="items-list-mount"></div>
+            <div id="fbAdminPagination" class="audit-pagination"></div>
+          </div>
+        </section>
+
         <!-- 视图 3.5：操作审计日志 -->
         <section id="viewAudit" class="admin-view" style="display: none;">
           <header class="admin-page-header">
@@ -866,8 +999,8 @@
                 </div>
               </div>
 
-              <!-- 单 IP 防刷池限流策略 -->
-              <div class="policy-section-label">单 IP 防刷池限流策略（公益 / 公网防滥用）</div>
+              <!-- 单 IP 防刷池与双重体积限流策略 -->
+              <div class="policy-section-label">单 IP 防刷池与双重体积配额（公益 / 公网防滥用）</div>
               <div class="settings-grid admin-grid-3">
                 <div class="field-block">
                   <label class="field-label" for="polIpUploadLimitCount">单 IP 窗口上传次数上限 (次)</label>
@@ -890,6 +1023,36 @@
                   <label class="field-label" for="polIpMaxActiveItems">单 IP 同时在存中转项上限 (项)</label>
                   <input type="number" id="polIpMaxActiveItems" class="vi-input" min="0" max="100000" required>
                   <span class="field-hint">旧项到期、即焚或手动销毁后立即释放名额；填 0 表示不限制（默认 30 项）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpMaxActiveMB">单 IP 同时在存总空间上限 (MB)</label>
+                  <input type="number" id="polIpMaxActiveMB" class="vi-input" min="0" max="1048576" required>
+                  <span class="field-hint" id="polIpMaxActiveMBHint">旧文件销毁或到期后立即释放空间；填 0 表示不限制（默认 512 MB）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpUploadMaxMB">单 IP 窗口累计上传流量上限 (MB)</label>
+                  <input type="number" id="polIpUploadMaxMB" class="vi-input" min="0" max="1048576" required>
+                  <span class="field-hint" id="polIpUploadMaxMBHint">约束统计窗口内累计上传总体积防恶意刷流；填 0 表示不限制（默认 1024 MB）</span>
+                </div>
+              </div>
+
+              <!-- 游客反馈建议字数与防灌水策略 -->
+              <div class="policy-section-label">游客反馈栏目字数与防灌水限流策略</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polFeedbackMaxChars">单条反馈最大字符数 (字)</label>
+                  <input type="number" id="polFeedbackMaxChars" class="vi-input" min="50" max="5000" required>
+                  <span class="field-hint">限制单条游客反馈正文最大长度（默认 1000 字）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polFeedbackIpLimitCount">单 IP 窗口反馈提交上限 (条)</label>
+                  <input type="number" id="polFeedbackIpLimitCount" class="vi-input" min="0" max="1000" required>
+                  <span class="field-hint">防止公网恶意刷屏灌水；填 0 表示不限制（默认 5 条）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polFeedbackIpWindowSeconds">反馈防刷统计时间窗口 (秒)</label>
+                  <input type="number" id="polFeedbackIpWindowSeconds" class="vi-input" min="10" max="86400" required>
+                  <span class="field-hint">默认 600 秒（10 分钟）内按单 IP 考核反馈次数</span>
                 </div>
               </div>
 
@@ -1067,6 +1230,53 @@
       <div class="admin-modal-actions">
         <button type="button" class="btn-outline" id="auditCleanupCancelBtn">取消</button>
         <button type="button" class="btn-outline danger" id="auditCleanupOkBtn">确认清理</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理员回复与采纳游客反馈弹窗 -->
+  <div class="modal-backdrop" id="adminFeedbackReplyModal" role="dialog" aria-modal="true" aria-labelledby="fbModalHeading">
+    <div class="modal-dialog admin-fb-reply-dialog">
+      <h3 id="fbModalHeading" class="admin-modal-title">
+        <span data-admin-icon="messageSquare" data-size="20"></span>
+        <span>回复与处理游客反馈</span>
+      </h3>
+
+      <div id="fbModalContextBox" class="admin-fb-context-box"></div>
+
+      <div class="settings-grid admin-grid-2" style="margin-bottom: 12px;">
+        <div class="field-block">
+          <label class="field-label" for="fbReplyStatusSelect">处理状态</label>
+          <select id="fbReplyStatusSelect" class="vi-select">
+            <option value="replied">已回复 (replied)</option>
+            <option value="adopted">已采纳 (adopted)</option>
+            <option value="pending">待处理 (pending)</option>
+            <option value="closed">已归档 / 暂不考虑 (closed)</option>
+          </select>
+        </div>
+        <div class="field-block" style="justify-content: flex-end;">
+          <label class="audit-clear-check" for="fbReplyPublicCheck" style="margin: 0; padding: 0.62rem 0.8rem; background: rgba(15,23,42,0.72); border: 1px solid var(--border-glass); border-radius: 9px;">
+            <input type="checkbox" id="fbReplyPublicCheck" checked>
+            <span>公开展示在前台反馈墙</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="field-block" style="margin-bottom: 16px;">
+        <label class="field-label" for="fbReplyTextarea">管理员官方回复内容（最多 2000 字，留空可清除旧回复）</label>
+        <textarea id="fbReplyTextarea" class="vi-textarea" rows="4" maxlength="2000" placeholder="输入对游客建议的回复说明、排期计划或感谢语..."></textarea>
+      </div>
+
+      <div class="admin-modal-actions" style="flex-wrap: wrap;">
+        <button type="button" class="btn-outline" id="fbModalCancelBtn">取消</button>
+        <button type="button" class="btn-outline" id="fbModalSaveBtn">
+          <span data-admin-icon="save" data-size="15"></span>
+          <span>保存回复与状态</span>
+        </button>
+        <button type="button" class="btn-outline" id="fbModalAdoptBtn" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none;">
+          <span data-admin-icon="sparkles" data-size="15"></span>
+          <span>保存并标记「已采纳」</span>
+        </button>
       </div>
     </div>
   </div>

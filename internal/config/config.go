@@ -27,6 +27,8 @@ type Config struct {
 	IPUploadLimitCount   int
 	IPUploadWindowSec    int
 	IPMaxActiveItems     int
+	IPMaxActiveMB        int64
+	IPUploadMaxMB        int64
 	CleanupInterval      time.Duration
 	SecretKey            string
 	AdminPassword        string
@@ -71,6 +73,8 @@ func Default() Config {
 		IPUploadLimitCount:   20,                     // 20 creations per 60s window per IP by default
 		IPUploadWindowSec:    60,                     // 60s sliding window
 		IPMaxActiveItems:     30,                     // max 30 concurrent active items per IP
+		IPMaxActiveMB:        512,                    // max 512 MB concurrent active storage per IP
+		IPUploadMaxMB:        1024,                   // max 1024 MB cumulative upload traffic per window per IP
 		CleanupInterval:      15 * time.Second,
 		MCPURL:               "http://127.0.0.1:8090",
 		DBDriver:             "sqlite",
@@ -143,6 +147,16 @@ func FromFlagsAndEnv() Config {
 			cfg.IPMaxActiveItems = n
 		}
 	}
+	if v := os.Getenv("IP_MAX_ACTIVE_MB"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			cfg.IPMaxActiveMB = n
+		}
+	}
+	if v := os.Getenv("IP_UPLOAD_MAX_MB"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			cfg.IPUploadMaxMB = n
+		}
+	}
 	if v := firstEnv("MCP_URL", "VITOOLBOX_MCP_URL"); v != "" {
 		cfg.MCPURL = v
 	}
@@ -202,6 +216,8 @@ func FromFlagsAndEnv() Config {
 	flag.IntVar(&cfg.IPUploadLimitCount, "ip-upload-limit", cfg.IPUploadLimitCount, "Max creations/uploads per IP within window; 0 disables limit (env IP_UPLOAD_LIMIT)")
 	flag.IntVar(&cfg.IPUploadWindowSec, "ip-upload-window", cfg.IPUploadWindowSec, "Sliding window seconds for per-IP upload rate limit (env IP_UPLOAD_WINDOW_SEC)")
 	flag.IntVar(&cfg.IPMaxActiveItems, "ip-max-active", cfg.IPMaxActiveItems, "Max concurrent active relay items per IP; 0 disables limit (env IP_MAX_ACTIVE_ITEMS)")
+	flag.Int64Var(&cfg.IPMaxActiveMB, "ip-max-active-mb", cfg.IPMaxActiveMB, "Max concurrent active storage MB per IP; 0 disables limit (env IP_MAX_ACTIVE_MB)")
+	flag.Int64Var(&cfg.IPUploadMaxMB, "ip-upload-max-mb", cfg.IPUploadMaxMB, "Max cumulative upload MB per IP within window; 0 disables limit (env IP_UPLOAD_MAX_MB)")
 	flag.BoolVar(&cfg.Healthcheck, "healthcheck", false, "Probe local /api/stats for container healthcheck and exit")
 	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running DropRelay HTTP server")
 	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target DropRelay HTTP base URL or /mcp endpoint for -mcp-stdio (env MCP_URL)")

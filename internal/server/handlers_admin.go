@@ -140,7 +140,7 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategorySecurity, audit.ActionAdminLogin, audit.ActorAdmin, "admin", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 
@@ -186,7 +186,7 @@ func (s *Server) handleAdminChangePassword(w http.ResponseWriter, r *http.Reques
 	}
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategorySecurity, audit.ActionAdminPasswordChange, audit.ActorAdmin, "admin", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 
@@ -200,11 +200,11 @@ func (s *Server) handleAdminChangePassword(w http.ResponseWriter, r *http.Reques
 			writeJSON(w, http.StatusForbidden, apiError{
 				OK:        false,
 				Error:     err.Error(),
-				ErrorCode: "INVALID_PASSWORD",
+				ErrorCode: ErrCodeInvalidPassword,
 			})
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 
@@ -227,8 +227,14 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		uptime = 0
 	}
 	dbDriver := ""
+	var fbStats any
 	if s.store.Database() != nil {
 		dbDriver = s.store.Database().Config().Driver
+		if cur := s.store.Database().Current(); cur != nil {
+			if st, err := cur.GetFeedbackStats(r.Context(), false); err == nil {
+				fbStats = st
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                true,
@@ -239,6 +245,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		"storage_breakdown": s.store.StorageBreakdown(),
 		"policy":            s.store.Policy(),
 		"database_driver":   dbDriver,
+		"feedback_stats":    fbStats,
 	})
 }
 
@@ -258,7 +265,7 @@ func (s *Server) handleAdminDestroyItem(w http.ResponseWriter, r *http.Request) 
 	code := r.PathValue("code")
 	if !validateCode(code) {
 		s.logAudit(r, audit.CategoryAdmin, audit.ActionItemForceDestroy, audit.ActorAdmin, code, audit.StatusFailed, "reason=invalid_code")
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "无效的 4 位提取码"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "无效的 4 位提取码", "", nil)
 		return
 	}
 	if err := s.store.ForceDestroy(code); err != nil {
@@ -291,12 +298,12 @@ func (s *Server) handleAdminPurgeAll(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionMaintenancePurgeAll, audit.ActorAdmin, "maintenance", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 	if strings.TrimSpace(req.Confirm) != "PURGE" {
 		s.logAudit(r, audit.CategoryAdmin, audit.ActionMaintenancePurgeAll, audit.ActorAdmin, "maintenance", audit.StatusFailed, "reason=invalid_confirm")
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入确认口令 PURGE 以清空全部在存中转项"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeConfirmationRequired, "请输入确认口令 PURGE 以清空全部在存中转项", "", nil)
 		return
 	}
 	purged := s.store.PurgeAll()
@@ -368,13 +375,13 @@ func (s *Server) handleAdminUpdatePolicy(w http.ResponseWriter, r *http.Request)
 	req := s.store.Policy()
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionPolicyUpdate, audit.ActorAdmin, "policy", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 	updated, err := s.store.Admin().UpdatePolicy(req)
 	if err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionPolicyUpdate, audit.ActorAdmin, "policy", "reason=validation_failed", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 	if s.store.Audit() != nil {
@@ -384,9 +391,10 @@ func (s *Server) handleAdminUpdatePolicy(w http.ResponseWriter, r *http.Request)
 		cancel()
 	}
 	s.logAudit(r, audit.CategoryAdmin, audit.ActionPolicyUpdate, audit.ActorAdmin, "policy", audit.StatusSuccess,
-		fmt.Sprintf("site_title=%s, allow_upload=%t, max_file_mb=%d, max_total_storage_mb=%d, default_ttl=%d, ip_limit=%d/%ds, ip_max_active=%d, audit_retention_days=%d, audit_max_entries=%d, mcp_enabled=%t, mcp_require_token=%t",
+		fmt.Sprintf("site_title=%s, allow_upload=%t, max_file_mb=%d, max_total_storage_mb=%d, default_ttl=%d, ip_limit=%d/%ds, ip_max_active=%d, ip_max_active_mb=%d, ip_upload_max_mb=%d, feedback_enabled=%t, feedback_auto_public=%t, audit_retention_days=%d, audit_max_entries=%d, mcp_enabled=%t, mcp_require_token=%t",
 			updated.SiteTitle, updated.AllowUpload, updated.MaxFileMB, updated.MaxTotalStorageMB, updated.DefaultTTLSeconds,
-			updated.IPUploadLimitCount, updated.IPUploadWindowSeconds, updated.IPMaxActiveItems,
+			updated.IPUploadLimitCount, updated.IPUploadWindowSeconds, updated.IPMaxActiveItems, updated.IPMaxActiveMB, updated.IPUploadMaxMB,
+			updated.FeedbackEnabled, updated.FeedbackAutoPublic,
 			updated.AuditRetentionDays, updated.AuditMaxEntries, updated.MCPEnabled, updated.MCPRequireToken))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,

@@ -140,9 +140,14 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) registerRoutes() {
-	// System & QR
+	// System, Error Catalog & QR
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
+	s.mux.HandleFunc("GET /api/error-codes", s.handleErrorCodes)
 	s.mux.HandleFunc("GET /api/qr", s.handleQR)
+
+	// Public Guest Feedback & Suggestions Board
+	s.mux.HandleFunc("GET /api/feedback", s.handleListPublicFeedback)
+	s.mux.HandleFunc("POST /api/feedback", s.handleCreatePublicFeedback)
 
 	// Relay APIs (Pan, Img, Txt)
 	s.mux.HandleFunc("POST /api/relay/upload", s.handleUpload)
@@ -176,7 +181,7 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		p := r.URL.Path
-		if p == "/" || p == "/pan" || p == "/img" || p == "/txt" || p == "/qq" || p == "/p2p" || p == "/mcp-hub" {
+		if p == "/" || p == "/pan" || p == "/img" || p == "/txt" || p == "/qq" || p == "/p2p" || p == "/mcp-hub" || p == "/feedback" {
 			s.serveIndexHTML(w, r)
 			return
 		}
@@ -224,6 +229,12 @@ func (s *Server) registerAdminRoutes() {
 	s.adminMux.HandleFunc("POST /api/mcp/tokens", s.requireAdmin(s.handleAdminCreateMCPToken))
 	s.adminMux.HandleFunc("DELETE /api/mcp/tokens/{id}", s.requireAdmin(s.handleAdminDeleteMCPToken))
 	s.adminMux.HandleFunc("PUT /api/mcp/settings", s.requireAdmin(s.handleAdminUpdateMCPSettings))
+
+	// Admin Guest Feedback Reply, Adoption & Moderation API
+	s.adminMux.HandleFunc("GET /api/feedback", s.requireAdmin(s.handleAdminListFeedback))
+	s.adminMux.HandleFunc("PUT /api/feedback/{id}", s.requireAdmin(s.handleAdminUpdateFeedback))
+	s.adminMux.HandleFunc("DELETE /api/feedback/{id}", s.requireAdmin(s.handleAdminDeleteFeedback))
+	s.adminMux.HandleFunc("PUT /api/feedback-settings", s.requireAdmin(s.handleAdminUpdateFeedbackSettings))
 }
 
 func (s *Server) serveIndexHTML(w http.ResponseWriter, r *http.Request) {

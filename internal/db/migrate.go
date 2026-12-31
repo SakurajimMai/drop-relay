@@ -16,6 +16,7 @@ type migration struct {
 var migrations = []migration{
 	{Version: 1, Name: "init_schema"},
 	{Version: 2, Name: "add_mcp_tokens"},
+	{Version: 3, Name: "add_feedback_items"},
 }
 
 // Migrate creates the schema_migrations table, all tables and composite indexes idempotently.

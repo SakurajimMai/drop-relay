@@ -1311,6 +1311,371 @@
       'El máximo de elementos activos por IP debe estar entre 0 y 100.000 (0 = sin límite)',
       'Le maximum d’éléments actifs par IP doit être entre 0 et 100 000 (0 = illimité)',
       'Max. aktive Einträge pro IP muss zwischen 0 und 100.000 liegen (0 = unbegrenzt)'
+    ],
+
+    // ================= Admin Guest Feedback & Dual Per-IP Size Quotas =================
+    '游客反馈管理': [
+      'Guest Feedback',
+      'ゲストフィードバック管理',
+      '방문자 피드백 관리',
+      '訪客回饋管理',
+      'Gestión de Sugerencias',
+      'Gestion des Retours',
+      'Gäste-Feedback'
+    ],
+    '建议回复 · 一键采纳 · 审核公开': [
+      'Reply · 1-Click Adopt · Moderation',
+      '公式返信 · ワンクリック採用 · 公開承認',
+      '답변 작성 · 원클릭 채택 · 공개 승인',
+      '建議回覆 · 一鍵採納 · 審核公開',
+      'Responder · Adoptar · Moderar',
+      'Répondre · Adopter · Modérer',
+      'Antworten · Annehmen · Moderieren'
+    ],
+    '游客反馈与建议管理': [
+      'Guest Feedback & Feature Suggestions',
+      'ゲストフィードバック＆提案管理',
+      '방문자 피드백 및 제안 관리',
+      '訪客回饋與建議管理',
+      'Gestión de Comentarios y Sugerencias',
+      'Gestion des Suggestions et Retours',
+      'Gäste-Feedback & Vorschläge verwalten'
+    ],
+    '查看游客功能许愿与问题反馈（含仅后台可见的私密联系方式与来源 IP），支持官方回复、一键采纳及公开墙审核开关。': [
+      'Review visitor feature requests and bug reports (including admin-only private contact & client IP), post official replies, mark suggestions as Adopted, and control public visibility.',
+      'ゲストの機能要望や不具合報告（管理者専用の非公開連絡先・送信元IPを含む）を確認し、公式返信・採用マーク・公開承認を管理します。',
+      '방문자의 기능 제안 및 오류 제보(관리자 전용 비공개 연락처·IP 포함)를 확인하고 공식 답변, 원클릭 채택 및 공개 여부를 관리합니다.',
+      '查看訪客功能許願與問題回饋（含僅後台可見的私密聯絡方式與來源 IP），支援官方回覆、一鍵採納及公開牆審核開關。',
+      'Revisa sugerencias y errores (con contacto privado e IP), responde oficialmente, márcalas como adoptadas y controla su visibilidad.',
+      'Consultez les retours visiteurs (avec contact privé et IP), répondez officiellement, adoptez les idées et gérez la visibilité.',
+      'Prüfen Sie Funktionswünsche und Fehlermeldungen (inkl. privatem Kontakt & IP), antworten Sie offiziell und markieren Sie Vorschläge als angenommen.'
+    ],
+    '刷新反馈': ['Refresh Feedback', '一覧を更新', '피드백 새로고침', '重新整理回饋', 'Actualizar lista', 'Actualiser', 'Aktualisieren'],
+    '反馈栏目开关与公开展示模式': [
+      'Feedback Board Switch & Visibility Mode',
+      'フィードバック受付スイッチ＆公開モード',
+      '피드백 게시판 스위치 및 공개 모드',
+      '回饋欄目開關與公開展示模式',
+      'Interruptor y Modo de Visibilidad del Muro',
+      'Activation & Mode de Publication du Mur',
+      'Feedback-Schalter & Veröffentlichungsmodus'
+    ],
+    '支持一键切换「直接公开上墙」或「先审后发」防垃圾广告模式，修改后立即热生效。': [
+      'Hot-switch between Instant Public Wall and Pre-Moderation anti-spam mode without restarting.',
+      '「即時公開モード」とスパム対策の「事前承認モード」を無停止で切り替えられます。',
+      '"즉시 공개" 모드와 스팸 방지용 "사전 검토 후 공개" 모드를 재시작 없이 즉시 전환합니다.',
+      '支援一鍵切換「直接公開上牆」或「先審後發」防垃圾廣告模式，修改後立即熱生效。',
+      'Alterna en caliente entre publicación inmediata y moderación previa antispam.',
+      'Basculez à chaud entre publication directe et modération préalable anti-spam.',
+      'Im laufenden Betrieb zwischen Direktveröffentlichung und Vorab-Moderation umschalten.'
+    ],
+    '开启游客反馈栏目（允许前台浏览与提交）': [
+      'Enable Guest Feedback Board (allow public browsing & submission)',
+      'ゲストフィードバック欄を有効化（閲覧・投稿を許可）',
+      '방문자 피드백 게시판 활성화 (열람 및 제출 허용)',
+      '開啟訪客回饋欄目（允許前台瀏覽與提交）',
+      'Activar muro de sugerencias (permitir ver y enviar)',
+      'Activer le mur de retours (autoriser lecture et envoi)',
+      'Gäste-Feedback aktivieren (Ansehen & Absenden erlauben)'
+    ],
+    '开启游客反馈栏目（当前已开启：允许前台浏览与提交）': [
+      'Guest Feedback Enabled (Active: visitors can browse & submit)',
+      'ゲストフィードバック有効（現在ON：閲覧・新規投稿が可能）',
+      '방문자 피드백 활성화됨 (현재 켜짐: 열람 및 제출 가능)',
+      '開啟訪客回饋欄目（目前已開啟：允許前台瀏覽與提交）',
+      'Muro de sugerencias activo (visitantes pueden ver y enviar)',
+      'Mur de retours activé (consultation et envoi ouverts)',
+      'Gäste-Feedback aktiv (Besucher können lesen & senden)'
+    ],
+    '游客反馈栏目已关闭（前台已暂停接收新反馈）': [
+      'Guest Feedback Disabled (Frontend submissions paused)',
+      'ゲストフィードバック無効（新規投稿の受付を停止中）',
+      '방문자 피드백 비활성화됨 (신규 제출 일시 중지)',
+      '訪客回饋欄目已關閉（前台已暫停接收新回饋）',
+      'Muro de sugerencias cerrado (envíos pausados)',
+      'Mur de retours désactivé (envois suspendus)',
+      'Gäste-Feedback deaktiviert (neue Einsendungen pausiert)'
+    ],
+    '关闭后前台将暂停新反馈提交并隐藏侧栏入口': [
+      'When off, new submissions are blocked and the sidebar link is hidden',
+      'OFFにすると新規投稿が停止され、フロントのサイドバーから非表示になります',
+      '끄면 신규 피드백 제출이 차단되고 사이드바 메뉴가 숨겨집니다',
+      '關閉後前台將暫停新回饋提交並隱藏側欄入口',
+      'Al desactivar se bloquean nuevos envíos y se oculta el enlace lateral',
+      'Désactivé : bloque les nouveaux envois et masque l’entrée du menu',
+      'Deaktiviert: blockiert neue Beiträge und blendet den Menüpunkt aus'
+    ],
+    '新提交直接公开上墙（当前：直接公开）': [
+      'Auto-Publish New Submissions (Current: Instant Public)',
+      '新規投稿を即時公開（現在：即時公開）',
+      '신규 제출 즉시 공개 (현재: 즉시 공개)',
+      '新提交直接公開上牆（目前：直接公開）',
+      'Publicar envíos al instante (Actual: Público directo)',
+      'Publication directe des nouveaux retours (Actuel : Direct)',
+      'Neue Beiträge sofort veröffentlichen (Aktuell: Direkt öffentlich)'
+    ],
+    '新提交直接公开上墙（当前：直接公开，可随时隐藏）': [
+      'Auto-Publish New Submissions (Active: Instant public, hide anytime)',
+      '新規投稿を即時公開（現在：即時公開・いつでも非表示可）',
+      '신규 제출 즉시 공개 (현재: 즉시 공개, 언제든 숨김 가능)',
+      '新提交直接公開上牆（目前：直接公開，可隨時隱藏）',
+      'Publicación directa activa (puedes ocultar elementos en cualquier momento)',
+      'Publication directe activée (masquable à tout moment)',
+      'Direktveröffentlichung aktiv (jederzeit ausblendbar)'
+    ],
+    '先审后发模式（当前：需管理员回复、采纳或设为公开后才上墙）': [
+      'Pre-Moderation Mode (Hidden until admin replies, adopts, or approves)',
+      '事前承認モード（管理者が返信・採用・公開設定するまで非公開）',
+      '사전 검토 모드 (관리자가 답변, 채택 또는 공개로 설정한 후 노출)',
+      '先審後發模式（目前：需管理員回覆、採納或設為公開後才上牆）',
+      'Modo moderación previa (oculto hasta que el admin responda, adopte o apruebe)',
+      'Mode modération préalable (masqué jusqu’à réponse, adoption ou publication)',
+      'Vorab-Moderation (erst nach Antwort, Annahme oder Freigabe öffentlich)'
+    ],
+    '关闭则启用「先审后发」，需管理员回复、采纳或手动设为公开后才上墙': [
+      'Turn off to enable Pre-Moderation (items appear publicly only after reply, adoption, or manual approval)',
+      'OFFで「事前承認モード」になり、返信・採用・公開操作後にのみ公開ボードへ表示されます',
+      '끄면 "사전 검토" 모드가 켜지며 답변·채택·공개 승인 후에만 게시판에 표시됩니다',
+      '關閉則啟用「先審後發」，需管理員回覆、採納或手動設為公開後才上牆',
+      'Desactívalo para requerir aprobación, respuesta o adopción antes de publicar',
+      'Désactivez pour exiger une validation, réponse ou adoption avant publication',
+      'Ausschalten für Vorab-Moderation vor öffentlicher Anzeige'
+    ],
+    '保存反馈展示模式': ['Save Feedback Mode', '公開モードを保存', '피드백 표시 모드 저장', '儲存回饋展示模式', 'Guardar modo de visibilidad', 'Enregistrer le mode', 'Modus speichern'],
+    '处理状态': ['Workflow Status', '対応ステータス', '처리 상태', '處理狀態', 'Estado', 'Statut', 'Bearbeitungsstatus'],
+    '公开状态': ['Visibility', '公開状態', '공개 여부', '公開狀態', 'Visibilidad', 'Visibilité', 'Sichtbarkeit'],
+    '公开上墙': ['Public', '公開中', '공개됨', '公開上牆', 'Público', 'Public', 'Öffentlich'],
+    '待审 / 已隐藏': ['Hidden / Pending Review', '承認待ち / 非表示', '검토 대기 / 숨김', '待審 / 已隱藏', 'Oculto / En revisión', 'Masqué / En attente', 'Versteckt / Prüfung'],
+    '待审 / 隐藏': ['Hidden', '非表示', '숨김', '待審 / 隱藏', 'Oculto', 'Masqué', 'Versteckt'],
+    '类型': ['Type', '種別', '유형', '類型', 'Tipo', 'Type', 'Typ'],
+    '其他': ['Other', 'その他', '기타', '其他', 'Otro', 'Autre', 'Sonstiges'],
+    '搜索标题、正文、游客昵称、私密联系方式、IP 或管理员回复...': [
+      'Search title, content, nickname, private contact, IP, or reply...',
+      'タイトル・本文・ニックネーム・連絡先・IP・返信を検索...',
+      '제목, 본문, 닉네임, 비공개 연락처, IP 또는 답변 검색...',
+      '搜尋標題、正文、訪客暱稱、私密聯絡方式、IP 或管理員回覆...',
+      'Buscar título, texto, apodo, contacto privado, IP o respuesta...',
+      'Rechercher titre, texte, pseudo, contact privé, IP ou réponse...',
+      'Titel, Text, Name, Kontakt, IP oder Antwort durchsuchen...'
+    ],
+    '暂无匹配的游客反馈建议': ['No matching guest feedback entries', '該当するフィードバックはありません', '일치하는 방문자 피드백이 없습니다', '暫無匹配的訪客回饋建議', 'Sin sugerencias coincidentes', 'Aucun retour correspondant', 'Keine passenden Feedback-Einträge'],
+    '当游客在前台 /feedback 提交功能许愿或问题报告后，将在此集中展示以便回复与采纳': [
+      'Submissions from /feedback appear here for official replies, adoption, and visibility control',
+      'フロントの /feedback から投稿された要望や不具合報告がここに一覧表示されます',
+      '프런트엔드 /feedback에서 제출된 제안과 제보가 이곳에 표시되어 답변 및 채택할 수 있습니다',
+      '當訪客在前台 /feedback 提交功能許願或問題報告後，將在此集中展示以便回覆與採納',
+      'Las sugerencias enviadas en /feedback aparecerán aquí para responder y adoptar',
+      'Les suggestions soumises sur /feedback s’afficheront ici pour réponse et adoption',
+      'Beiträge aus /feedback erscheinen hier zum Beantworten und Annehmen'
+    ],
+    '回复': ['Reply', '返信', '답변', '回覆', 'Responder', 'Répondre', 'Antworten'],
+    '编辑回复': ['Edit Reply', '返信を編集', '답변 수정', '編輯回覆', 'Editar respuesta', 'Modifier réponse', 'Antwort bearbeiten'],
+    '采纳': ['Adopt', '採用する', '채택', '採納', 'Adoptar', 'Adopter', 'Annehmen'],
+    '取消采纳': ['Unadopt', '採用解除', '채택 취소', '取消採納', 'Quitar adopción', 'Retirer adoption', 'Annahme aufheben'],
+    '隐藏': ['Hide', '非表示', '숨기기', '隱藏', 'Ocultar', 'Masquer', 'Ausblenden'],
+    '设为公开': ['Publish', '公開する', '공개로 전환', '設為公開', 'Hacer público', 'Rendre public', 'Veröffentlichen'],
+    '删除': ['Delete', '削除', '삭제', '刪除', 'Eliminar', 'Supprimer', 'Löschen'],
+    '管理员回复': ['Admin Reply', '管理者返信', '관리자 답변', '管理員回覆', 'Respuesta admin', 'Réponse admin', 'Admin-Antwort'],
+    '未填写': ['Not provided', '未記入', '미입력', '未填寫', 'No indicado', 'Non renseigné', 'Nicht angegeben'],
+    '回复与处理游客反馈': ['Reply & Process Guest Feedback', 'フィードバックへの返信・対応', '방문자 피드백 답변 및 처리', '回覆與處理訪客回饋', 'Responder y Gestionar Sugerencia', 'Répondre et Traiter le Retour', 'Feedback beantworten & bearbeiten'],
+    '已回复 (replied)': ['Replied (replied)', '返信済み (replied)', '답변 완료 (replied)', '已回覆 (replied)', 'Respondida (replied)', 'Répondue (replied)', 'Beantwortet (replied)'],
+    '已采纳 (adopted)': ['Adopted (adopted)', '採用済み (adopted)', '채택됨 (adopted)', '已採納 (adopted)', 'Adoptada (adopted)', 'Adoptée (adopted)', 'Angenommen (adopted)'],
+    '待处理 (pending)': ['Pending (pending)', '対応待ち (pending)', '검토 대기 (pending)', '待處理 (pending)', 'Pendiente (pending)', 'En attente (pending)', 'Ausstehend (pending)'],
+    '已归档 / 暂不考虑 (closed)': ['Archived / Closed (closed)', 'アーカイブ / 見送り (closed)', '보관 / 종료 (closed)', '已歸檔 / 暫不考慮 (closed)', 'Archivada / Cerrada (closed)', 'Archivée / Fermée (closed)', 'Archiviert / Geschlossen (closed)'],
+    '公开展示在前台反馈墙': ['Display publicly on frontend feedback board', 'フロントの公開フィードバックボードに表示する', '프런트엔드 공개 피드백 게시판에 표시', '公開展示在前台回饋牆', 'Mostrar públicamente en el muro frontal', 'Afficher publiquement sur le mur', 'Öffentlich auf der Feedback-Wand anzeigen'],
+    '管理员官方回复内容（最多 2000 字，留空可清除旧回复）': [
+      'Official Admin Reply (up to 2,000 chars; leave empty to clear reply)',
+      '管理者からの公式返信（最大2000文字、空欄で返信をクリア）',
+      '관리자 공식 답변 내용 (최대 2000자, 비워두면 기존 답변 삭제)',
+      '管理員官方回覆內容（最多 2000 字，留空可清除舊回覆）',
+      'Respuesta oficial del administrador (máx. 2000 caracteres; vacío borra respuesta)',
+      'Réponse officielle de l’admin (max 2000 caractères ; vide pour effacer)',
+      'Offizielle Admin-Antwort (max. 2000 Zeichen; leer lassen zum Löschen)'
+    ],
+    '输入对游客建议的回复说明、排期计划或感谢语...': [
+      'Write your official response, roadmap note, or thank-you message...',
+      '提案への回答、実装予定、感謝のメッセージなどを入力...',
+      '방문자 제안에 대한 답변, 반영 일정 또는 감사 메시지를 입력하세요...',
+      '輸入對訪客建議的回覆說明、排期計畫或感謝語...',
+      'Escribe tu respuesta oficial, plan de implementación o agradecimiento...',
+      'Saisissez votre réponse officielle, feuille de route ou remerciement...',
+      'Offizielle Antwort, Umsetzungsplan oder Dankesnachricht eingeben...'
+    ],
+    '保存回复与状态': ['Save Reply & Status', '返信とステータスを保存', '답변 및 상태 저장', '儲存回覆與狀態', 'Guardar respuesta y estado', 'Enregistrer réponse & statut', 'Antwort & Status speichern'],
+    '保存并标记「已采纳」': ['Save & Mark "Adopted"', '保存して「採用済み」にする', '저장 및 "채택됨" 표시', '儲存並標記「已採納」', 'Guardar y marcar «Adoptada»', 'Enregistrer et « Adopter »', 'Speichern & als „Angenommen“ markieren'],
+    '永久删除反馈记录': ['Delete Feedback Permanently', 'フィードバックを完全削除', '피드백 영구 삭제', '永久刪除回饋記錄', 'Eliminar sugerencia permanentemente', 'Supprimer définitivement le retour', 'Feedback dauerhaft löschen'],
+    '确认删除': ['Delete', '削除する', '삭제 확인', '確認刪除', 'Confirmar eliminación', 'Confirmer la suppression', 'Endgültig löschen'],
+    '已刷新游客反馈列表': ['Guest feedback list refreshed', 'フィードバック一覧を更新しました', '방문자 피드백 목록을 새로고침했습니다', '已重新整理訪客回饋列表', 'Lista de sugerencias actualizada', 'Liste des retours actualisée', 'Feedback-Liste aktualisiert'],
+    '单 IP 防刷池与双重体积配额（公益 / 公网防滥用）': [
+      'Per-IP Anti-Flood & Dual Size Quotas (Public Fair-Use Protection)',
+      '単一IPフラッド防止＆二重容量クォータ（パブリック悪用防止）',
+      '단일 IP 플러드 방지 및 이중 용량 쿼터 (공공 배포 남용 방지)',
+      '單 IP 防刷池與雙重體積配額（公益 / 公網防濫用）',
+      'Protección Anti-Inundación y Doble Cuota de Tamaño por IP',
+      'Protection Anti-Flood & Double Quota de Volume par IP',
+      'Pro-IP-Anti-Flood & doppeltes Volumenkontingent (Fair-Use-Schutz)'
+    ],
+    '单 IP 同时在存总空间上限 (MB)': [
+      'Max Concurrent Active Storage per IP (MB)',
+      '単一IPの同時保管総容量上限 (MB)',
+      '단일 IP 동시 보관 총용량 상한 (MB)',
+      '單 IP 同時在存總空間上限 (MB)',
+      'Almacenamiento activo simultáneo máx. por IP (MB)',
+      'Espace actif simultané max par IP (Mo)',
+      'Max. gleichzeitig belegter Speicher pro IP (MB)'
+    ],
+    '旧文件销毁或到期后立即释放空间；填 0 表示不限制（默认 512 MB）': [
+      'Frees space immediately when items expire or are destroyed; 0 = unlimited (default: 512 MB)',
+      '期限切れや手動消去で即座に容量が解放されます。0で無制限（既定：512 MB）',
+      '항목이 만료되거나 파기되면 즉시 공간이 반환됩니다. 0 입력 시 무제한 (기본 512 MB)',
+      '舊檔案銷毀或到期後立即釋放空間；填 0 表示不限制（預設 512 MB）',
+      'Se libera al instante al caducar o destruir; 0 = sin límite (por defecto: 512 MB)',
+      'Libéré dès expiration ou destruction ; 0 = illimité (défaut : 512 Mo)',
+      'Wird nach Ablauf/Löschung sofort frei; 0 = unbegrenzt (Standard: 512 MB)'
+    ],
+    '单 IP 窗口累计上传流量上限 (MB)': [
+      'Max Cumulative Upload Traffic per IP in Window (MB)',
+      '単一IPの時間枠内累計アップロード通信量上限 (MB)',
+      '단일 IP 시간 창 내 누적 업로드 트래픽 상한 (MB)',
+      '單 IP 視窗累計上傳流量上限 (MB)',
+      'Tráfico acumulado de subida máx. por IP en ventana (MB)',
+      'Trafic d’envoi cumulé max par IP sur la fenêtre (Mo)',
+      'Max. kumuliertes Upload-Volumen pro IP im Zeitfenster (MB)'
+    ],
+    '约束统计窗口内累计上传总体积防恶意刷流；填 0 表示不限制（默认 1024 MB）': [
+      'Caps cumulative bytes uploaded per IP within the sliding window; 0 = unlimited (default: 1024 MB)',
+      '時間枠内の累計アップロード量を制限し帯域濫用を防止します。0で無制限（既定：1024 MB）',
+      '슬라이딩 윈도우 내 누적 업로드 용량을 제한해 대역폭 남용을 방지합니다. 0은 무제한 (기본 1024 MB)',
+      '約束統計視窗內累計上傳總體積防惡意刷流；填 0 表示不限制（預設 1024 MB）',
+      'Limita el volumen acumulado subido en la ventana deslizante; 0 = sin límite (1024 MB)',
+      'Limite le volume cumulé envoyé dans la fenêtre ; 0 = illimité (défaut : 1024 Mo)',
+      'Begrenzt das kumulierte Upload-Volumen im Zeitfenster; 0 = unbegrenzt (1024 MB)'
+    ],
+    '游客反馈栏目字数与防灌水限流策略': [
+      'Guest Feedback Length & Anti-Spam Rate Limits',
+      'ゲストフィードバック文字数＆スパム防止制限',
+      '방문자 피드백 글자 수 및 도배 방지 제한 정책',
+      '訪客回饋欄目字數與防灌水限流策略',
+      'Límites de Longitud y Antispam del Muro de Sugerencias',
+      'Limites de Taille et Anti-Spam des Retours Visiteurs',
+      'Gäste-Feedback Zeichenlimit & Anti-Spam-Ratenbegrenzung'
+    ],
+    '单条反馈最大字符数 (字)': [
+      'Max Characters per Feedback Entry',
+      '1件あたりの最大文字数',
+      '피드백 1건당 최대 글자 수',
+      '單條回饋最大字元數 (字)',
+      'Máx. caracteres por sugerencia',
+      'Caractères max par retour',
+      'Max. Zeichen pro Feedback-Eintrag'
+    ],
+    '限制单条游客反馈正文最大长度（默认 1000 字）': [
+      'Caps maximum character length of a single feedback post (default: 1000)',
+      'フィードバック本文の最大文字数を制限します（既定：1000文字）',
+      '단일 피드백 본문의 최대 글자 수를 제한합니다 (기본 1000자)',
+      '限制單條訪客回饋正文最大長度（預設 1000 字）',
+      'Limita la longitud máxima de cada sugerencia (por defecto: 1000)',
+      'Limite la longueur maximale d’un message (défaut : 1000)',
+      'Maximale Zeichenlänge eines Feedback-Beitrags (Standard: 1000)'
+    ],
+    '单 IP 窗口反馈提交上限 (条)': [
+      'Max Feedback Submissions per IP in Window',
+      '単一IPの時間枠内フィードバック投稿上限 (件)',
+      '단일 IP 시간 창 내 피드백 제출 상한 (건)',
+      '單 IP 視窗回饋提交上限 (條)',
+      'Máx. sugerencias enviadas por IP en ventana',
+      'Envois de retours max par IP sur la fenêtre',
+      'Max. Feedback-Beiträge pro IP im Zeitfenster'
+    ],
+    '防止公网恶意刷屏灌水；填 0 表示不限制（默认 5 条）': [
+      'Prevents public spam flooding; 0 = unlimited (default: 5 entries)',
+      '公開ボードへの連投スパムを防止します。0で無制限（既定：5件）',
+      '공개 게시판 도배 스팸을 방지합니다. 0 입력 시 무제한 (기본 5건)',
+      '防止公網惡意刷屏灌水；填 0 表示不限制（預設 5 條）',
+      'Evita inundaciones de spam público; 0 = sin límite (por defecto: 5)',
+      'Empêche le spam massif ; 0 = illimité (défaut : 5)',
+      'Schützt vor Spam-Fluten; 0 = unbegrenzt (Standard: 5)'
+    ],
+    '反馈防刷统计时间窗口 (秒)': [
+      'Feedback Rate-Limit Window (sec)',
+      'フィードバック制限の集計時間枠 (秒)',
+      '피드백 도배 방지 집계 시간 창 (초)',
+      '回饋防刷統計時間視窗 (秒)',
+      'Ventana antispam de sugerencias (seg)',
+      'Fenêtre anti-spam des retours (s)',
+      'Feedback-Anti-Spam-Zeitfenster (Sek.)'
+    ],
+    '默认 600 秒（10 分钟）内按单 IP 考核反馈次数': [
+      'Evaluates per-IP feedback submissions over a 600s (10m) window by default',
+      '既定では 600秒（10分間）あたりの単一IP投稿回数を集計します',
+      '기본 600초(10분) 동안 단일 IP당 제출 횟수를 집계합니다',
+      '預設 600 秒（10 分鐘）內按單 IP 考核回饋次數',
+      'Evalúa los envíos por IP en una ventana de 600 s (10 min) por defecto',
+      'Évalue les envois par IP sur une fenêtre de 600 s (10 min) par défaut',
+      'Prüft Einsendungen pro IP standardmäßig über ein 600-Sekunden-Fenster (10 Min.)'
+    ],
+    '当前不限制单 IP 在存空间（0 = 不限制）': [
+      'Per-IP active storage cap disabled (0 = unlimited)',
+      '現在、単一IPの同時保管容量は無制限です（0 = 無制限）',
+      '현재 단일 IP 동시 보관 공간 제한 없음 (0 = 무제한)',
+      '目前不限制單 IP 在存空間（0 = 不限制）',
+      'Sin límite de espacio activo por IP (0 = ilimitado)',
+      'Aucune limite d’espace actif par IP (0 = illimité)',
+      'Kein Pro-IP-Speicherlimit aktiv (0 = unbegrenzt)'
+    ],
+    '当前不限制窗口累计流量（0 = 不限制）': [
+      'Per-IP window upload traffic cap disabled (0 = unlimited)',
+      '現在、時間枠内の累計アップロード量は無制限です（0 = 無制限）',
+      '현재 시간 창 누적 업로드 트래픽 제한 없음 (0 = 무제한)',
+      '目前不限制視窗累計流量（0 = 不限制）',
+      'Sin límite de tráfico acumulado por ventana (0 = ilimitado)',
+      'Aucune limite de trafic cumulé par fenêtre (0 = illimité)',
+      'Kein kumuliertes Traffic-Limit im Zeitfenster (0 = unbegrenzt)'
+    ],
+    '已采纳该游客建议并同步公开标记': [
+      'Suggestion marked as Adopted and published to the feedback board',
+      '提案を「採用済み」としてマークし公開ボードに反映しました',
+      '제안을 "채택됨"으로 표시하고 공개 게시판에 반영했습니다',
+      '已採納該訪客建議並同步公開標記',
+      'Sugerencia marcada como Adoptada y publicada en el muro',
+      'Suggestion marquée comme Adoptée et publiée sur le mur',
+      'Vorschlag als „Angenommen“ markiert und veröffentlicht'
+    ],
+    '管理员回复已保存': [
+      'Official admin reply saved',
+      '管理者返信を保存しました',
+      '관리자 답변이 저장되었습니다',
+      '管理員回覆已儲存',
+      'Respuesta del administrador guardada',
+      'Réponse de l’administrateur enregistrée',
+      'Admin-Antwort gespeichert'
+    ],
+    '反馈状态已更新': [
+      'Feedback status updated',
+      'フィードバック状態を更新しました',
+      '피드백 상태가 업데이트되었습니다',
+      '回饋狀態已更新',
+      'Estado de la sugerencia actualizado',
+      'Statut du retour mis à jour',
+      'Feedback-Status aktualisiert'
+    ],
+    '已永久删除该条反馈记录': [
+      'Feedback entry permanently deleted',
+      'フィードバックを完全に削除しました',
+      '피드백 기록을 영구 삭제했습니다',
+      '已永久刪除該條回饋記錄',
+      'Sugerencia eliminada permanentemente',
+      'Retour supprimé définitivement',
+      'Feedback-Eintrag dauerhaft gelöscht'
+    ],
+    '游客反馈栏目设置已热更新生效': [
+      'Guest feedback settings hot-reloaded immediately',
+      'フィードバック設定を即時反映しました',
+      '방문자 피드백 설정이 즉시 적용되었습니다',
+      '訪客回饋欄目設定已熱更新生效',
+      'Ajustes del muro de sugerencias aplicados en caliente',
+      'Paramètres des retours appliqués immédiatement',
+      'Feedback-Einstellungen sofort übernommen'
     ]
   };
 

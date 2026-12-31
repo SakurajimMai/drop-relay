@@ -63,12 +63,12 @@ func parseAuditFilter(r *http.Request) (db.AuditFilter, int, int, error) {
 func (s *Server) handleAdminAuditLogs(w http.ResponseWriter, r *http.Request) {
 	filter, page, pageSize, err := parseAuditFilter(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, err.Error(), "", nil)
 		return
 	}
 	items, total, err := s.store.Audit().Query(r.Context(), filter)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "查询审计日志失败: " + err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "查询审计日志失败: "+err.Error(), "", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -84,7 +84,7 @@ func (s *Server) handleAdminAuditLogs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	filter, _, _, err := parseAuditFilter(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, err.Error(), "", nil)
 		return
 	}
 	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
@@ -92,13 +92,13 @@ func (s *Server) handleAdminExportAuditLogs(w http.ResponseWriter, r *http.Reque
 		format = "csv"
 	}
 	if format != "csv" && format != "json" {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "导出格式仅支持 csv 或 json"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "导出格式仅支持 csv 或 json", "", nil)
 		return
 	}
 
 	items, err := s.store.Audit().QueryAll(r.Context(), filter, 10000)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "导出审计日志失败: " + err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "导出审计日志失败: "+err.Error(), "", nil)
 		return
 	}
 
@@ -151,14 +151,14 @@ func (s *Server) handleAdminCleanupAuditLogs(w http.ResponseWriter, r *http.Requ
 	if v := strings.TrimSpace(q.Get("keep_days")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 3650 {
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "keep_days 需为 0 ~ 3650 的整数"})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "keep_days 需为 0 ~ 3650 的整数", "", nil)
 			return
 		}
 		keepDays = n
 	} else if v := strings.TrimSpace(q.Get("days")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 3650 {
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "days 需为 0 ~ 3650 的整数"})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "days 需为 0 ~ 3650 的整数", "", nil)
 			return
 		}
 		keepDays = n
@@ -184,7 +184,7 @@ func (s *Server) handleAdminCleanupAuditLogs(w http.ResponseWriter, r *http.Requ
 		deleted, err = s.store.Audit().DeleteBefore(r.Context(), cutoff)
 	}
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "清理审计日志失败: " + err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "清理审计日志失败: "+err.Error(), "", nil)
 		return
 	}
 

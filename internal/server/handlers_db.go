@@ -74,7 +74,7 @@ func dbConfigTarget(c db.Config) string {
 func (s *Server) handleAdminGetDB(w http.ResponseWriter, r *http.Request) {
 	mgr := s.store.Database()
 	if mgr == nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "数据库管理器未初始化"})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "数据库管理器未初始化", "", nil)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -99,14 +99,14 @@ func (s *Server) handleAdminTestDB(w http.ResponseWriter, r *http.Request) {
 	var req dbConfigRequest
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBTest, audit.ActorAdmin, "db", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 	merged := s.resolveIncomingDBConfig(req)
 	target := dbConfigTarget(merged)
 	if err := merged.Validate(); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBTest, audit.ActorAdmin, target, "reason=validation_failed", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 
@@ -115,7 +115,7 @@ func (s *Server) handleAdminTestDB(w http.ResponseWriter, r *http.Request) {
 	status, err := db.TestConnection(ctx, merged, s.cfg.DataDir)
 	if err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBTest, audit.ActorAdmin, target, dbConfigDetail(merged), err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeDBError, err.Error(), "", nil)
 		return
 	}
 	s.logAudit(r, audit.CategoryAdmin, audit.ActionDBTest, audit.ActorAdmin, target, audit.StatusSuccess,
@@ -134,14 +134,14 @@ func (s *Server) handleAdminUpdateDB(w http.ResponseWriter, r *http.Request) {
 	var req dbConfigRequest
 	if err := decodeAdminJSON(r, &req); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBUpdate, audit.ActorAdmin, "db", "reason=bad_request", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
 		return
 	}
 	merged := s.resolveIncomingDBConfig(req)
 	target := dbConfigTarget(merged)
 	if err := merged.Validate(); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBUpdate, audit.ActorAdmin, target, "reason=validation_failed", err)
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeValidationFailed, err.Error(), "", nil)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (s *Server) handleAdminUpdateDB(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.store.Database().SaveBootstrap(merged); err != nil {
 		s.logAuditError(r, audit.CategoryAdmin, audit.ActionDBUpdate, audit.ActorAdmin, target, "reason=save_bootstrap", err)
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: err.Error()})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, err.Error(), "", nil)
 		return
 	}
 

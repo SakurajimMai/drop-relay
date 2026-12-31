@@ -62,7 +62,7 @@ type Store struct {
 	mu              sync.Mutex
 	items           map[string]*RelayItem
 	reserved        map[string]inFlightReservation
-	ipCreateHistory map[string][]time.Time
+	ipCreateHistory map[string][]ipCreateEvent
 	ipRateAudit     map[string]ipAuditDebounceState
 	totalProcessed  int64
 	secret         []byte
@@ -135,7 +135,7 @@ func New(cfg config.Config) (*Store, error) {
 		audit:              audit.NewService(dbMgr),
 		items:              make(map[string]*RelayItem),
 		reserved:           make(map[string]inFlightReservation),
-		ipCreateHistory:    make(map[string][]time.Time),
+		ipCreateHistory:    make(map[string][]ipCreateEvent),
 		ipRateAudit:        make(map[string]ipAuditDebounceState),
 		secret:             secret,
 		itemsDir:           itemsDir,
@@ -802,7 +802,13 @@ func (s *Store) normalizeTTL(ttl int, pol admin.PolicyConfig) int {
 
 func (s *Store) allocateCodeLocked() (string, error) {
 	if len(s.items)+len(s.reserved) >= 9999 {
-		return "", ErrQuotaExceeded
+		return "", &QuotaError{
+			Reason:    QuotaReasonCodePool,
+			ErrorCode: "CODE_POOL_EXHAUSTED",
+			UsedItems: len(s.items) + len(s.reserved),
+			MaxItems:  9999,
+			Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+		}
 	}
 	isTaken := func(c string) bool {
 		if _, ok := s.items[c]; ok {
@@ -834,7 +840,13 @@ func (s *Store) allocateCodeLocked() (string, error) {
 			return code, nil
 		}
 	}
-	return "", ErrQuotaExceeded
+	return "", &QuotaError{
+		Reason:    QuotaReasonCodePool,
+		ErrorCode: "CODE_POOL_EXHAUSTED",
+		UsedItems: len(s.items) + len(s.reserved),
+		MaxItems:  9999,
+		Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+	}
 }
 
 func (s *Store) countKindAndBytesLocked(now time.Time) (panCount, imgCount, txtCount int, totalBytes int64) {
@@ -919,22 +931,45 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 
 	s.mu.Lock()
 	now := s.nowFn()
-	if err := s.checkIPCreateLocked(clientIP, now, pol); err != nil {
+	if err := s.checkIPCreateLocked(clientIP, totalSize, now, pol); err != nil {
 		s.mu.Unlock()
 		return ItemView{}, "", err
 	}
 	panCount, imgCount, _, usedBytes := s.countKindAndBytesLocked(now)
-	if usedBytes+totalSize > pol.MaxTotalStorageMB*1024*1024 {
+	maxTotalBytes := pol.MaxTotalStorageMB * 1024 * 1024
+	if usedBytes+totalSize > maxTotalBytes {
 		s.mu.Unlock()
-		return ItemView{}, "", ErrQuotaExceeded
+		return ItemView{}, "", &QuotaError{
+			Reason:        QuotaReasonTotalStorage,
+			ErrorCode:     "TOTAL_STORAGE_EXCEEDED",
+			Kind:          opts.Kind,
+			UsedBytes:     usedBytes,
+			MaxBytes:      maxTotalBytes,
+			IncomingBytes: totalSize,
+			Message:       fmt.Sprintf("服务器总存储配额已满（已用 %s / 上限 %d MB），请稍后再试", formatBytesShort(usedBytes), pol.MaxTotalStorageMB),
+		}
 	}
 	if opts.Kind == KindPan && panCount >= pol.MaxPanItems {
 		s.mu.Unlock()
-		return ItemView{}, "", ErrQuotaExceeded
+		return ItemView{}, "", &QuotaError{
+			Reason:    QuotaReasonPoolCapacity,
+			ErrorCode: "POOL_CAPACITY_EXCEEDED",
+			Kind:      KindPan,
+			UsedItems: panCount,
+			MaxItems:  pol.MaxPanItems,
+			Message:   fmt.Sprintf("文件中转池在存批数已满（%d / %d 批），请稍后再试", panCount, pol.MaxPanItems),
+		}
 	}
 	if opts.Kind == KindImg && imgCount >= pol.MaxImgItems {
 		s.mu.Unlock()
-		return ItemView{}, "", ErrQuotaExceeded
+		return ItemView{}, "", &QuotaError{
+			Reason:    QuotaReasonPoolCapacity,
+			ErrorCode: "POOL_CAPACITY_EXCEEDED",
+			Kind:      KindImg,
+			UsedItems: imgCount,
+			MaxItems:  pol.MaxImgItems,
+			Message:   fmt.Sprintf("图片中转池在存容量已满（%d / %d 批），请稍后再试", imgCount, pol.MaxImgItems),
+		}
 	}
 
 	code, err := s.allocateCodeLocked()
@@ -1018,7 +1053,7 @@ func (s *Store) CreateFilesItemWithContext(ctx context.Context, opts CreateOptio
 		creatorIP:     clientIP,
 	}
 	s.items[code] = item
-	s.recordIPCreateLocked(clientIP, commitNow, pol)
+	s.recordIPCreateLocked(clientIP, totalSize, commitNow, pol)
 	s.totalProcessed++
 	s.saveSnapshotLocked()
 	view := item.ToView(commitNow, true, false)
@@ -1071,14 +1106,35 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 
 	s.mu.Lock()
 	now := s.nowFn()
-	if err := s.checkIPCreateLocked(clientIP, now, pol); err != nil {
+	contentSize := int64(len(content))
+	if err := s.checkIPCreateLocked(clientIP, contentSize, now, pol); err != nil {
 		s.mu.Unlock()
 		return ItemView{}, "", err
 	}
 	_, _, txtCount, usedBytes := s.countKindAndBytesLocked(now)
-	if txtCount >= pol.MaxTxtItems || usedBytes+int64(len(content)) > pol.MaxTotalStorageMB*1024*1024 {
+	if txtCount >= pol.MaxTxtItems {
 		s.mu.Unlock()
-		return ItemView{}, "", ErrQuotaExceeded
+		return ItemView{}, "", &QuotaError{
+			Reason:    QuotaReasonPoolCapacity,
+			ErrorCode: "POOL_CAPACITY_EXCEEDED",
+			Kind:      KindTxt,
+			UsedItems: txtCount,
+			MaxItems:  pol.MaxTxtItems,
+			Message:   fmt.Sprintf("文本便签池在存条数已满（%d / %d 条），请稍后再试", txtCount, pol.MaxTxtItems),
+		}
+	}
+	maxTotalBytes := pol.MaxTotalStorageMB * 1024 * 1024
+	if usedBytes+contentSize > maxTotalBytes {
+		s.mu.Unlock()
+		return ItemView{}, "", &QuotaError{
+			Reason:        QuotaReasonTotalStorage,
+			ErrorCode:     "TOTAL_STORAGE_EXCEEDED",
+			Kind:          KindTxt,
+			UsedBytes:     usedBytes,
+			MaxBytes:      maxTotalBytes,
+			IncomingBytes: contentSize,
+			Message:       fmt.Sprintf("服务器总存储配额已满（已用 %s / 上限 %d MB），请稍后再试", formatBytesShort(usedBytes), pol.MaxTotalStorageMB),
+		}
 	}
 
 	code, err := s.allocateCodeLocked()
@@ -1123,7 +1179,7 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 		creatorIP:     clientIP,
 	}
 	s.items[code] = item
-	s.recordIPCreateLocked(clientIP, commitNow, pol)
+	s.recordIPCreateLocked(clientIP, contentSize, commitNow, pol)
 	s.totalProcessed++
 	s.saveSnapshotLocked()
 	view := item.ToView(commitNow, false, false)

@@ -21,6 +21,7 @@ func TableNames() []string {
 		"admin_kv_settings",
 		"audit_logs",
 		"mcp_tokens",
+		"feedback_items",
 		"schema_migrations",
 	}
 }

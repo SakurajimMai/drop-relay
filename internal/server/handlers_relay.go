@@ -25,40 +25,11 @@ import (
 
 const errMaintenanceUploadDisabled = "系统当前处于维护模式，暂停新文件上传"
 
-type apiError struct {
-	OK        bool   `json:"ok"`
-	Error     string `json:"error"`
-	ErrorCode string `json:"error_code,omitempty"`
-}
-
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeStoreErr(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		writeJSON(w, http.StatusNotFound, apiError{OK: false, Error: err.Error(), ErrorCode: "NOT_FOUND"})
-	case errors.Is(err, store.ErrBurned):
-		writeJSON(w, http.StatusGone, apiError{OK: false, Error: err.Error(), ErrorCode: "BURNED"})
-	case errors.Is(err, store.ErrPasswordRequired):
-		writeJSON(w, http.StatusUnauthorized, apiError{OK: false, Error: err.Error(), ErrorCode: "PASSWORD_REQUIRED"})
-	case errors.Is(err, store.ErrInvalidPassword):
-		writeJSON(w, http.StatusForbidden, apiError{OK: false, Error: err.Error(), ErrorCode: "INVALID_PASSWORD"})
-	case errors.Is(err, store.ErrQuotaExceeded):
-		writeJSON(w, http.StatusInsufficientStorage, apiError{OK: false, Error: err.Error(), ErrorCode: "QUOTA_EXCEEDED"})
-	case errors.Is(err, store.ErrRateLimited):
-		var rlErr *store.RateLimitError
-		if errors.As(err, &rlErr) && rlErr.RetryAfterSec > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(rlErr.RetryAfterSec))
-		}
-		writeJSON(w, http.StatusTooManyRequests, apiError{OK: false, Error: err.Error(), ErrorCode: "RATE_LIMITED"})
-	default:
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: err.Error(), ErrorCode: "BAD_REQUEST"})
-	}
 }
 
 func extractToken(r *http.Request) string {
@@ -84,22 +55,30 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		"active_storage":           s.store.ActiveStorage(),
 		"mcp_enabled":              pol.MCPEnabled,
 		"mcp_require_token":        pol.MCPRequireToken,
-		"ip_upload_limit_count":    pol.IPUploadLimitCount,
-		"ip_upload_window_seconds": pol.IPUploadWindowSeconds,
-		"ip_max_active_items":      pol.IPMaxActiveItems,
+		"ip_upload_limit_count":      pol.IPUploadLimitCount,
+		"ip_upload_window_seconds":   pol.IPUploadWindowSeconds,
+		"ip_max_active_items":        pol.IPMaxActiveItems,
+		"ip_max_active_mb":           pol.IPMaxActiveMB,
+		"ip_upload_max_mb":           pol.IPUploadMaxMB,
+		"feedback_enabled":           pol.FeedbackEnabled,
+		"feedback_auto_public":       pol.FeedbackAutoPublic,
+		"feedback_max_chars":         pol.FeedbackMaxChars,
+		"feedback_ip_limit_count":    pol.FeedbackIPLimitCount,
+		"feedback_ip_window_seconds": pol.FeedbackIPWindowSeconds,
 	})
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 	text := strings.TrimSpace(r.URL.Query().Get("text"))
 	if text == "" || len(text) > 1024 {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "二维码内容为空或过长"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeQRInvalidText, "二维码内容为空或过长（最多 1024 字节）",
+			"请提供 1~1024 字节以内的文本或链接参数 text", map[string]any{"max_bytes": 1024})
 		return
 	}
 	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
 	svg, err := qr.EncodeSVG(text, size)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "生成二维码失败"})
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeQREncodeFailed, "生成二维码失败", "", nil)
 		return
 	}
 	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
@@ -113,11 +92,8 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	pol := s.store.Policy()
 	if !pol.AllowUpload {
-		writeJSON(w, http.StatusServiceUnavailable, apiError{
-			OK:        false,
-			Error:     errMaintenanceUploadDisabled,
-			ErrorCode: "MAINTENANCE_MODE",
-		})
+		writeAPIError(w, http.StatusServiceUnavailable, ErrCodeMaintenanceMode, errMaintenanceUploadDisabled,
+			"已有 4 位提取码仍可正常提取与下载", nil)
 		return
 	}
 
@@ -134,12 +110,22 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	maxFilesPerBatch := pol.MaxFilesPerBatch
 	maxImagesPerBatch := pol.MaxImagesPerBatch
 
+	// Fast Content-Length pre-check before reading multipart stream when header is known.
+	if r.ContentLength > maxBatchSize+2*1024*1024 {
+		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeBatchTooLarge,
+			fmt.Sprintf("单次上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
+			"请拆分为多个批次上传，或使用 /p2p 局域网直连飞传",
+			map[string]any{"max_batch_mb": pol.MaxBatchMB, "max_batch_bytes": maxBatchSize, "content_length": r.ContentLength})
+		return
+	}
+
 	// Cap total body size to MaxBatchSize + 2MB multipart framing overhead.
 	r.Body = http.MaxBytesReader(w, r.Body, maxBatchSize+2*1024*1024)
 
 	mr, err := r.MultipartReader()
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请使用 multipart/form-data 上传文件"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidMultipart, "请使用 multipart/form-data 上传文件",
+			"请确认请求头 Content-Type 为 multipart/form-data 并携带 boundary", nil)
 		return
 	}
 
@@ -172,13 +158,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(err, &maxErr) {
-				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
-					OK:    false,
-					Error: fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
-				})
+				writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeBatchTooLarge,
+					fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
+					"请分批上传或移除超大文件后重试",
+					map[string]any{"max_batch_mb": pol.MaxBatchMB, "max_batch_bytes": maxBatchSize})
 				return
 			}
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "解析上传数据流失败"})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidMultipart, "解析上传数据流失败",
+				"请检查网络连接或重新选择文件上传", nil)
 			return
 		}
 
@@ -214,7 +201,8 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				opts.BurnAfterRead = val == "1" || strings.EqualFold(val, "true") || val == "on"
 			case "password":
 				if len(val) > 64 {
-					writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "访问密码长度不能超过 64 位"})
+					writeAPIError(w, http.StatusBadRequest, ErrCodePasswordTooLong, "访问密码长度不能超过 64 位",
+						"请设置 4~64 位以内的访问密码", map[string]any{"max_length": 64})
 					return
 				}
 				opts.Password = val
@@ -226,24 +214,26 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		maxCount := maxFilesPerBatch
 		maxSingle := maxFileSize
 		maxSingleMB := pol.MaxFileMB
+		singleErrCode := ErrCodeFileTooLarge
 		if opts.Kind == store.KindImg {
 			maxCount = maxImagesPerBatch
 			maxSingle = maxImageSize
 			maxSingleMB = pol.MaxImageMB
+			singleErrCode = ErrCodeImageTooLarge
 		}
 		if len(staged) >= maxCount {
 			_ = part.Close()
-			writeJSON(w, http.StatusBadRequest, apiError{
-				OK:    false,
-				Error: fmt.Sprintf("单次最多支持上传 %d 个文件", maxCount),
-			})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeTooManyFiles,
+				fmt.Sprintf("单次最多支持上传 %d 个文件", maxCount),
+				"请减少单批文件数量或先打包为单个 ZIP 文件后上传",
+				map[string]any{"max_files": maxCount, "kind": string(opts.Kind)})
 			return
 		}
 
 		tmpFile, err := s.store.NewTempFile()
 		if err != nil {
 			_ = part.Close()
-			writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "创建服务端暂存区失败"})
+			writeAPIError(w, http.StatusInternalServerError, ErrCodeStorageError, "创建服务端暂存区失败", "", nil)
 			return
 		}
 		tmpPath := tmpFile.Name()
@@ -267,20 +257,28 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
-					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
-						OK:    false,
-						Error: fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, fileName),
-					})
+					writeAPIError(w, http.StatusRequestEntityTooLarge, singleErrCode,
+						fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, fileName),
+						"请压缩文件或改用 /p2p 局域网飞传直连传输",
+						map[string]any{"max_single_mb": maxSingleMB, "max_single_bytes": maxSingle, "filename": fileName})
 					return
 				}
 				if totalBytes > maxBatchSize {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
-					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
-						OK:    false,
-						Error: fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB),
-					})
+					writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeBatchTooLarge,
+						fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB),
+						"请拆分为多个批次分别上传",
+						map[string]any{"max_batch_mb": pol.MaxBatchMB, "max_batch_bytes": maxBatchSize})
+					return
+				}
+				if ipErr := s.store.CheckIPCreateWithBytes(clientIP, totalBytes); ipErr != nil {
+					_ = tmpFile.Close()
+					_ = os.Remove(tmpPath)
+					_ = part.Close()
+					s.logRelayError(r, audit.ActionRelayCreate, "upload", ipErr)
+					writeStoreErr(w, ipErr)
 					return
 				}
 
@@ -288,7 +286,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
-					writeJSON(w, http.StatusInternalServerError, apiError{OK: false, Error: "写入暂存区失败"})
+					writeAPIError(w, http.StatusInternalServerError, ErrCodeStorageError, "写入暂存区失败", "", nil)
 					return
 				}
 				hasher.Write(buf[:n])
@@ -302,13 +300,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				_ = part.Close()
 				var maxErr *http.MaxBytesError
 				if errors.As(rErr, &maxErr) {
-					writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
-						OK:    false,
-						Error: fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
-					})
+					writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeBatchTooLarge,
+						fmt.Sprintf("上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
+						"请拆分为多个批次分别上传",
+						map[string]any{"max_batch_mb": pol.MaxBatchMB, "max_batch_bytes": maxBatchSize})
 					return
 				}
-				writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "文件传输中断"})
+				writeAPIError(w, http.StatusBadRequest, ErrCodeUploadInterrupted, "文件传输中断",
+					"请检查网络稳定性后重新上传", nil)
 				return
 			}
 		}
@@ -317,17 +316,18 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 		if fileSize == 0 {
 			_ = os.Remove(tmpPath)
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "不支持上传 0 字节的空文件"})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyFile, "不支持上传 0 字节的空文件",
+				"请移除 0 字节空文件后重新提交", map[string]any{"filename": fileName})
 			return
 		}
 
 		detectedMime := detectMime(fileName, part.Header.Get("Content-Type"), sniffBuf[:sniffN])
 		if opts.Kind == store.KindImg && !strings.HasPrefix(detectedMime, "image/") {
 			_ = os.Remove(tmpPath)
-			writeJSON(w, http.StatusBadRequest, apiError{
-				OK:    false,
-				Error: fmt.Sprintf("图片中转站仅允许上传图片格式 (%s 为 %s)", fileName, detectedMime),
-			})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeUnsupportedMediaType,
+				fmt.Sprintf("图片中转站仅允许上传图片格式 (%s 为 %s)", fileName, detectedMime),
+				"非图片文件请切换至 /pan 小文件中转站上传",
+				map[string]any{"filename": fileName, "detected_mime": detectedMime, "allowed_prefix": "image/"})
 			return
 		}
 
@@ -343,23 +343,32 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	// Re-validate image MIME types & limits if kind="img" field arrived AFTER file parts in multipart stream.
 	if opts.Kind == store.KindImg {
 		if len(staged) > maxImagesPerBatch {
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: fmt.Sprintf("单次最多上传 %d 张图片", maxImagesPerBatch)})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeTooManyFiles,
+				fmt.Sprintf("单次最多上传 %d 张图片", maxImagesPerBatch),
+				"请减少单批图片张数后重试", map[string]any{"max_files": maxImagesPerBatch, "kind": "img"})
 			return
 		}
 		for _, f := range staged {
 			if f.Size > maxImageSize {
-				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{OK: false, Error: fmt.Sprintf("单张图片不能超过 %d MB", pol.MaxImageMB)})
+				writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeImageTooLarge,
+					fmt.Sprintf("单张图片不能超过 %d MB (%s)", pol.MaxImageMB, f.Name),
+					"请压缩图片或改用 /pan 通用文件中转站上传",
+					map[string]any{"max_single_mb": pol.MaxImageMB, "max_single_bytes": maxImageSize, "filename": f.Name, "actual_bytes": f.Size})
 				return
 			}
 			if !strings.HasPrefix(f.MimeType, "image/") {
-				writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "图片中转站仅支持上传图片格式文件"})
+				writeAPIError(w, http.StatusBadRequest, ErrCodeUnsupportedMediaType,
+					fmt.Sprintf("图片中转站仅支持上传图片格式文件 (%s 为 %s)", f.Name, f.MimeType),
+					"非图片文件请切换至 /pan 小文件中转站上传",
+					map[string]any{"filename": f.Name, "detected_mime": f.MimeType})
 				return
 			}
 		}
 	}
 
 	if len(staged) == 0 {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请至少选择一个需要中转的文件"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "请至少选择一个需要中转的文件",
+			"请在表单 files 字段中添加至少 1 个非空文件", nil)
 		return
 	}
 
@@ -393,11 +402,8 @@ type textCreateReq struct {
 func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 	pol := s.store.Policy()
 	if !pol.AllowUpload {
-		writeJSON(w, http.StatusServiceUnavailable, apiError{
-			OK:        false,
-			Error:     errMaintenanceUploadDisabled,
-			ErrorCode: "MAINTENANCE_MODE",
-		})
+		writeAPIError(w, http.StatusServiceUnavailable, ErrCodeMaintenanceMode, errMaintenanceUploadDisabled,
+			"已有 4 位提取码仍可正常提取与下载", nil)
 		return
 	}
 
@@ -417,15 +423,27 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(err, &maxErr) {
-				writeJSON(w, http.StatusRequestEntityTooLarge, apiError{OK: false, Error: fmt.Sprintf("文本大小超过上限 (%d KB)", pol.MaxTextKB)})
+				writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeTextTooLarge,
+					fmt.Sprintf("文本大小超过上限 (%d KB)", pol.MaxTextKB),
+					"超长日志或大文本请保存为文件后通过 /pan 文件中转站上传",
+					map[string]any{"max_text_kb": pol.MaxTextKB, "max_text_bytes": maxTextBytes})
 				return
 			}
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "JSON 格式解析失败"})
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, "JSON 格式解析失败",
+				"请确认请求体为合法的 UTF-8 JSON 对象", nil)
 			return
 		}
 	} else {
 		if err := r.ParseForm(); err != nil {
-			writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "表单解析失败"})
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeTextTooLarge,
+					fmt.Sprintf("文本大小超过上限 (%d KB)", pol.MaxTextKB),
+					"超长日志或大文本请保存为文件后通过 /pan 文件中转站上传",
+					map[string]any{"max_text_kb": pol.MaxTextKB, "max_text_bytes": maxTextBytes})
+				return
+			}
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidForm, "表单解析失败", "", nil)
 			return
 		}
 		req.Content = r.FormValue("content")
@@ -438,18 +456,20 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(req.Content) == 0 {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "文本内容不能为空"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "文本内容不能为空",
+			"请输入需要暂存的纯文本、代码或配置内容", nil)
 		return
 	}
 	if int64(len(req.Content)) > maxTextBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, apiError{
-			OK:    false,
-			Error: fmt.Sprintf("文本长度不能超过 %d KB", pol.MaxTextKB),
-		})
+		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeTextTooLarge,
+			fmt.Sprintf("文本长度不能超过 %d KB（当前 %.1f KB）", pol.MaxTextKB, float64(len(req.Content))/1024.0),
+			"超长文本请保存为 .txt/.log 文件后通过 /pan 文件中转站上传",
+			map[string]any{"max_text_kb": pol.MaxTextKB, "max_text_bytes": maxTextBytes, "actual_bytes": len(req.Content)})
 		return
 	}
 	if len(req.Password) > 64 {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "访问密码长度不能超过 64 位"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodePasswordTooLong, "访问密码长度不能超过 64 位",
+			"请设置 4~64 位以内的访问密码", map[string]any{"max_length": 64})
 		return
 	}
 
@@ -494,7 +514,8 @@ func validateCode(code string) bool {
 func (s *Server) handlePeek(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	if !validateCode(code) {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码",
+			"提取码必须为 0000~9999 的 4 位纯数字", nil)
 		return
 	}
 	view, err := s.store.Peek(code, extractToken(r))
@@ -527,7 +548,8 @@ func readAuthBody(r *http.Request) authBody {
 func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	if !validateCode(code) {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码",
+			"提取码必须为 0000~9999 的 4 位纯数字", nil)
 		return
 	}
 	auth := readAuthBody(r)
@@ -598,8 +620,12 @@ func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	fileID := r.PathValue("fileID")
-	if !validateCode(code) || fileID == "" {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "参数错误"})
+	if !validateCode(code) {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码", "", nil)
+		return
+	}
+	if fileID == "" {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "缺少文件编号 fileID", "", nil)
 		return
 	}
 	token := extractToken(r)
@@ -666,7 +692,7 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	if !validateCode(code) {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "提取码格式无效"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "提取码格式无效（需为 4 位数字）", "", nil)
 		return
 	}
 	token := extractToken(r)
@@ -731,7 +757,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	if !validateCode(code) {
-		writeJSON(w, http.StatusBadRequest, apiError{OK: false, Error: "请输入有效的 4 位数字提取码"})
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码", "", nil)
 		return
 	}
 	auth := readAuthBody(r)

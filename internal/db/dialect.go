@@ -137,6 +137,23 @@ func (sqliteDialect) SchemaStatements() []string {
 			last_used_at INTEGER NOT NULL DEFAULT 0,
 			use_count INTEGER NOT NULL DEFAULT 0
 		)`,
+		`CREATE TABLE IF NOT EXISTS feedback_items (
+			id TEXT PRIMARY KEY,
+			category TEXT NOT NULL DEFAULT 'feature',
+			nickname TEXT NOT NULL DEFAULT '',
+			contact TEXT NOT NULL DEFAULT '',
+			title TEXT NOT NULL DEFAULT '',
+			content TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'pending',
+			is_public INTEGER NOT NULL DEFAULT 1,
+			admin_reply TEXT NOT NULL DEFAULT '',
+			replied_at INTEGER NOT NULL DEFAULT 0,
+			adopted_at INTEGER NOT NULL DEFAULT 0,
+			client_ip TEXT NOT NULL DEFAULT '',
+			receipt_token TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL DEFAULT 0
+		)`,
 	}
 }
 func (sqliteDialect) IndexDefinitions() []IndexDef {
@@ -153,6 +170,10 @@ func (sqliteDialect) IndexDefinitions() []IndexDef {
 		{Name: "idx_audit_logs_status_created_at", Table: "audit_logs", Columns: "status, created_at"},
 		{Name: "uq_mcp_tokens_hash", Table: "mcp_tokens", Columns: "token_hash", Unique: true},
 		{Name: "idx_mcp_tokens_created_at", Table: "mcp_tokens", Columns: "created_at"},
+		{Name: "idx_feedback_created_at", Table: "feedback_items", Columns: "created_at"},
+		{Name: "idx_feedback_status_created_at", Table: "feedback_items", Columns: "status, created_at"},
+		{Name: "idx_feedback_public_created_at", Table: "feedback_items", Columns: "is_public, created_at"},
+		{Name: "idx_feedback_ip_created_at", Table: "feedback_items", Columns: "client_ip, created_at"},
 	}
 }
 func (sqliteDialect) HasIndexQuery() string {
@@ -256,6 +277,24 @@ func (mysqlDialect) SchemaStatements() []string {
 			use_count BIGINT NOT NULL DEFAULT 0,
 			PRIMARY KEY (id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+		`CREATE TABLE IF NOT EXISTS feedback_items (
+			id VARCHAR(32) NOT NULL,
+			category VARCHAR(32) NOT NULL DEFAULT 'feature',
+			nickname VARCHAR(64) NOT NULL DEFAULT '',
+			contact VARCHAR(255) NOT NULL DEFAULT '',
+			title VARCHAR(191) NOT NULL DEFAULT '',
+			content TEXT NOT NULL,
+			status VARCHAR(32) NOT NULL DEFAULT 'pending',
+			is_public TINYINT(1) NOT NULL DEFAULT 1,
+			admin_reply TEXT NOT NULL,
+			replied_at BIGINT NOT NULL DEFAULT 0,
+			adopted_at BIGINT NOT NULL DEFAULT 0,
+			client_ip VARCHAR(64) NOT NULL DEFAULT '',
+			receipt_token VARCHAR(128) NOT NULL DEFAULT '',
+			created_at BIGINT NOT NULL,
+			updated_at BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 }
 func (mysqlDialect) IndexDefinitions() []IndexDef {
@@ -272,6 +311,10 @@ func (mysqlDialect) IndexDefinitions() []IndexDef {
 		{Name: "idx_audit_logs_status_created_at", Table: "audit_logs", Columns: "status, created_at"},
 		{Name: "uq_mcp_tokens_hash", Table: "mcp_tokens", Columns: "token_hash", Unique: true},
 		{Name: "idx_mcp_tokens_created_at", Table: "mcp_tokens", Columns: "created_at"},
+		{Name: "idx_feedback_created_at", Table: "feedback_items", Columns: "created_at"},
+		{Name: "idx_feedback_status_created_at", Table: "feedback_items", Columns: "status, created_at"},
+		{Name: "idx_feedback_public_created_at", Table: "feedback_items", Columns: "is_public, created_at"},
+		{Name: "idx_feedback_ip_created_at", Table: "feedback_items", Columns: "client_ip, created_at"},
 	}
 }
 func (mysqlDialect) HasIndexQuery() string {

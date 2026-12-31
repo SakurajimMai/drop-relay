@@ -11,7 +11,15 @@
       allowUpload: true,
       activeStorage: '',
       mcpEnabled: true,
-      mcpRequireToken: false
+      mcpRequireToken: false,
+      ipUploadLimitCount: 20,
+      ipUploadWindowSeconds: 60,
+      ipMaxActiveItems: 30,
+      ipMaxActiveMB: 512,
+      ipUploadMaxMB: 1024,
+      feedbackEnabled: true,
+      feedbackAutoPublic: true,
+      feedbackMaxChars: 1000
     },
     cleanupCurrentView: null,
     lightboxList: [],
@@ -64,7 +72,7 @@
       return s.replace(/\D/g, '').slice(0, digits);
     },
 
-    toast(message, type = 'info') {
+    toast(message, type = 'info', durationMs = 2900) {
       const stack = document.getElementById('toastStack');
       if (!stack) return;
       const el = document.createElement('div');
@@ -76,7 +84,23 @@
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s ease';
         setTimeout(() => el.remove(), 260);
-      }, 2900);
+      }, durationMs);
+    },
+
+    formatApiError(data, fallback = '请求处理失败，请稍后重试') {
+      if (!data || typeof data !== 'object') return fallback;
+      const msg = String(data.error || fallback).trim();
+      const code = String(data.error_code || '').trim();
+      const hint = String(data.hint || '').trim();
+      let full = code ? `[${code}] ${msg}` : msg;
+      if (hint && !msg.includes(hint)) {
+        full += `（${hint}）`;
+      }
+      return full;
+    },
+
+    toastApiError(data, fallback = '请求处理失败，请稍后重试') {
+      ViApp.toast(ViApp.formatApiError(data, fallback), 'error', 4600);
     },
 
     async copyText(text, successMsg = '已复制到剪贴板') {
@@ -255,7 +279,8 @@
         img: `临时图片中转站 - 剪贴板贴图与阅后自毁 - ${brand}`,
         txt: `文本临时中转站 - 纯文本与密码安全暂存 - ${brand}`,
         p2p: `局域网飞传 - P2P极速互传与同网设备发现 - ${brand}`,
-        'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`
+        'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`,
+        feedback: `游客反馈与功能建议 - 社区共建与采纳回复 - ${brand}`
       };
       document.title = titles[ViApp.currentRoute] || titles.pan;
     },
@@ -328,6 +353,34 @@
           if (typeof data.mcp_require_token === 'boolean') {
             ViApp.siteConfig.mcpRequireToken = data.mcp_require_token;
           }
+          if (typeof data.ip_upload_limit_count === 'number') {
+            ViApp.siteConfig.ipUploadLimitCount = data.ip_upload_limit_count;
+          }
+          if (typeof data.ip_upload_window_seconds === 'number') {
+            ViApp.siteConfig.ipUploadWindowSeconds = data.ip_upload_window_seconds;
+          }
+          if (typeof data.ip_max_active_items === 'number') {
+            ViApp.siteConfig.ipMaxActiveItems = data.ip_max_active_items;
+          }
+          if (typeof data.ip_max_active_mb === 'number') {
+            ViApp.siteConfig.ipMaxActiveMB = data.ip_max_active_mb;
+          }
+          if (typeof data.ip_upload_max_mb === 'number') {
+            ViApp.siteConfig.ipUploadMaxMB = data.ip_upload_max_mb;
+          }
+          if (typeof data.feedback_enabled === 'boolean') {
+            ViApp.siteConfig.feedbackEnabled = data.feedback_enabled;
+          }
+          if (typeof data.feedback_auto_public === 'boolean') {
+            ViApp.siteConfig.feedbackAutoPublic = data.feedback_auto_public;
+          }
+          if (typeof data.feedback_max_chars === 'number') {
+            ViApp.siteConfig.feedbackMaxChars = data.feedback_max_chars;
+          }
+          const fbNav = document.querySelector('.nav-item[data-route="feedback"]');
+          if (fbNav) {
+            fbNav.style.display = ViApp.siteConfig.feedbackEnabled === false && ViApp.currentRoute !== 'feedback' ? 'none' : '';
+          }
           ViApp.updatePageTitle();
           ViApp.renderStageCallout();
 
@@ -345,6 +398,7 @@
       if (pathname === '/txt') return 'txt';
       if (pathname === '/p2p' || pathname === '/qq') return 'p2p';
       if (pathname === '/mcp-hub') return 'mcp-hub';
+      if (pathname === '/feedback') return 'feedback';
       return 'pan';
     },
 
@@ -373,7 +427,7 @@
       });
 
       const stage = document.getElementById('mainStage');
-      stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub');
+      stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub' || route === 'feedback');
 
       ViApp.updatePageTitle();
 
@@ -381,6 +435,8 @@
         ViApp.cleanupCurrentView = window.ViP2P.mount(stage);
       } else if (route === 'mcp-hub') {
         ViApp.cleanupCurrentView = window.ViMCP.mount(stage);
+      } else if (route === 'feedback' && window.ViFeedback) {
+        ViApp.cleanupCurrentView = window.ViFeedback.mount(stage);
       } else {
         ViApp.cleanupCurrentView = window.ViRelay.mount(stage, route);
       }
@@ -398,7 +454,7 @@
         const res = await fetch(`/api/relay/${code}`);
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          ViApp.toast(data.error || '提取码不存在或已过期销毁', 'error');
+          ViApp.toastApiError(data, '提取码不存在或已过期销毁');
           return;
         }
         const kind = data.item.kind;

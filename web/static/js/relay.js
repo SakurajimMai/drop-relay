@@ -73,8 +73,10 @@
 
         <!-- Tab 1: Create / Upload -->
         <section id="secCreate">
+          <div id="relayQuotaSpecsBar" class="quota-specs-bar"></div>
           ${renderCreateBody(kind, cfg)}
           <div id="uploadProgressMount"></div>
+          <div id="createErrorMount"></div>
           <div id="createResultMount"></div>
           ${renderNoticeBox(kind)}
         </section>
@@ -145,6 +147,56 @@
       }
       const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
       barEl.style.width = `${pct}%`;
+      updateQuotaSpecsBar();
+    }
+
+    function renderInlineApiError(mountId, data, fallbackMsg) {
+      const el = document.getElementById(mountId);
+      if (!el) return;
+      if (!data) {
+        el.innerHTML = '';
+        return;
+      }
+      const code = String(data.error_code || 'ERROR').trim();
+      const msg = String(data.error || fallbackMsg || '操作未成功').trim();
+      const hint = String(data.hint || '').trim();
+      el.innerHTML = `
+        <div class="api-error-card" role="alert">
+          <div class="api-error-top">
+            <span class="api-error-icon">${viIcon('alert', 16)}</span>
+            <strong class="api-error-msg">${ViApp.escapeHtml(msg)}</strong>
+            <code class="error-code-pill" data-no-i18n="1">${ViApp.escapeHtml(code)}</code>
+          </div>
+          ${hint ? `<div class="api-error-hint">${ViApp.escapeHtml(hint)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function updateQuotaSpecsBar() {
+      const specEl = document.getElementById('relayQuotaSpecsBar');
+      const st = ViApp.stats;
+      if (!specEl || !st) return;
+      const ipActiveMB = Number(ViApp.siteConfig.ipMaxActiveMB || 0);
+      const ipTrafficMB = Number(ViApp.siteConfig.ipUploadMaxMB || 0);
+      const pills = [];
+      if (kind === 'pan') {
+        pills.push(`单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`);
+        pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
+        pills.push(`单批最多 ${st.max_files_per_batch || 20} 个`);
+      } else if (kind === 'img') {
+        pills.push(`单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`);
+        pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
+        pills.push(`单批最多 ${st.max_images_per_batch || 20} 张`);
+      } else {
+        pills.push(`单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`);
+      }
+      if (ipActiveMB > 0) {
+        pills.push(`单 IP 在存空间 ≤ ${ipActiveMB} MB`);
+      }
+      if (ipTrafficMB > 0) {
+        pills.push(`单 IP 窗口流量 ≤ ${ipTrafficMB} MB`);
+      }
+      specEl.innerHTML = pills.map((t) => `<span class="quota-spec-chip">${ViApp.escapeHtml(t)}</span>`).join('');
     }
 
     const onStatsEvent = () => updateStatusBar();
@@ -218,32 +270,81 @@
         const maxSingle = kind === 'img'
           ? (ViApp.stats?.max_image_size || 25 * 1024 * 1024)
           : (ViApp.stats?.max_file_size || 100 * 1024 * 1024);
+        const maxBatch = ViApp.stats?.max_batch_size || 300 * 1024 * 1024;
+        const ipMaxActiveBytes = Number(ViApp.siteConfig.ipMaxActiveMB || 0) * 1024 * 1024;
         const maxCount = kind === 'img'
           ? (ViApp.stats?.max_images_per_batch || 20)
           : (ViApp.stats?.max_files_per_batch || 20);
 
+        let runningBytes = selectedFiles.reduce((sum, x) => sum + x.size, 0);
         let added = 0;
         for (const f of arr) {
           if (kind === 'img' && !f.type.startsWith('image/')) {
-            ViApp.toast(`已跳过非图片文件: ${f.name}`, 'error');
+            const errObj = {
+              error_code: 'UNSUPPORTED_MEDIA_TYPE',
+              error: `已跳过非图片文件: ${f.name}`,
+              hint: '非图片格式请切换至「小文件中转站 (/pan)」上传'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
             continue;
           }
           if (f.size === 0) {
-            ViApp.toast(`不支持 0 字节空文件: ${f.name}`, 'error');
+            const errObj = {
+              error_code: 'EMPTY_FILE',
+              error: `不支持 0 字节空文件: ${f.name}`,
+              hint: '请移除空文件后重新选择'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
             continue;
           }
           if (f.size > maxSingle) {
-            ViApp.toast(`${f.name} 超过单文件限制 (${ViApp.formatBytes(maxSingle)})`, 'error');
+            const errObj = {
+              error_code: kind === 'img' ? 'IMAGE_TOO_LARGE' : 'FILE_TOO_LARGE',
+              error: `${f.name} (${ViApp.formatBytes(f.size)}) 超过单文件上限 (${ViApp.formatBytes(maxSingle)})`,
+              hint: '请压缩分卷或使用「局域网飞传 (/p2p)」无限制直连传输'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
             continue;
           }
+          if (runningBytes + f.size > maxBatch) {
+            const errObj = {
+              error_code: 'BATCH_TOO_LARGE',
+              error: `加入 ${f.name} 后总大小将超过单批上限 (${ViApp.formatBytes(maxBatch)})`,
+              hint: '请分批上传，或移除队列中体积较大的文件'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
+            break;
+          }
+          if (ipMaxActiveBytes > 0 && runningBytes + f.size > ipMaxActiveBytes) {
+            const errObj = {
+              error_code: 'IP_ACTIVE_STORAGE_EXCEEDED',
+              error: `单批体积超过当前单 IP 在存空间上限 (${ViApp.formatBytes(ipMaxActiveBytes)})`,
+              hint: '请精简文件大小或分时中转'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
+            break;
+          }
           if (selectedFiles.length >= maxCount) {
-            ViApp.toast(`单批最多支持添加 ${maxCount} 个文件`, 'error');
+            const errObj = {
+              error_code: 'TOO_MANY_FILES',
+              error: `单批最多支持添加 ${maxCount} 个文件`,
+              hint: '更多零散小文件建议先打包为单个压缩包再上传'
+            };
+            renderInlineApiError('createErrorMount', errObj);
+            ViApp.toastApiError(errObj);
             break;
           }
           selectedFiles.push(f);
+          runningBytes += f.size;
           added++;
         }
         if (added > 0) {
+          renderInlineApiError('createErrorMount', null);
           switchTab('create');
           renderSelectedFiles();
         }
@@ -410,6 +511,7 @@
         const progMount = document.getElementById('uploadProgressMount');
         const resMount = document.getElementById('createResultMount');
         resMount.innerHTML = '';
+        renderInlineApiError('createErrorMount', null);
 
         const fd = new FormData();
         fd.append('kind', kind);
@@ -471,7 +573,12 @@
             ViApp.refreshStats();
             ViApp.toast('上传成功，已生成 4 位提取码与二维码！', 'success');
           } else {
-            ViApp.toast(resp?.error || '上传失败，请稍后重试', 'error');
+            const errPayload = resp || {
+              error_code: xhr.status === 413 ? 'BATCH_TOO_LARGE' : xhr.status === 429 ? 'RATE_LIMITED' : 'UPLOAD_FAILED',
+              error: `上传失败 (HTTP ${xhr.status})`
+            };
+            renderInlineApiError('createErrorMount', errPayload, '上传失败，请稍后重试');
+            ViApp.toastApiError(errPayload, '上传失败，请稍后重试');
           }
         };
 
@@ -487,12 +594,16 @@
       // Text Relay (/txt) bindings
       const ta = document.getElementById('txtContentInput');
       const counter = document.getElementById('txtByteCounter');
+      const getMaxTxtBytes = () => ViApp.stats?.max_text_bytes || 512 * 1024;
       const updateCounter = () => {
         const val = ta.value;
         const bytes = new TextEncoder().encode(val).length;
-        counter.textContent = `${val.length} 字符 · ${ViApp.formatBytes(bytes)}`;
+        const maxBytes = getMaxTxtBytes();
+        counter.textContent = `${val.length} 字符 · ${ViApp.formatBytes(bytes)} / ${ViApp.formatBytes(maxBytes)}`;
+        counter.style.color = bytes > maxBytes ? '#f87171' : '';
       };
       ta.addEventListener('input', updateCounter);
+      updateCounter();
 
       document.getElementById('btnPasteClipboard').addEventListener('click', async () => {
         try {
@@ -519,7 +630,22 @@
       document.getElementById('submitTxtBtn').addEventListener('click', async () => {
         const content = ta.value;
         if (!content) {
-          ViApp.toast('文本内容不能为空', 'error');
+          const errObj = { error_code: 'EMPTY_CONTENT', error: '文本内容不能为空', hint: '请输入或粘贴需要暂存的文本、代码或凭据' };
+          renderInlineApiError('createErrorMount', errObj);
+          ViApp.toastApiError(errObj);
+          ta.focus();
+          return;
+        }
+        const byteLen = new TextEncoder().encode(content).length;
+        const maxTxtBytes = getMaxTxtBytes();
+        if (byteLen > maxTxtBytes) {
+          const errObj = {
+            error_code: 'TEXT_TOO_LARGE',
+            error: `文本体积 (${ViApp.formatBytes(byteLen)}) 超过上限 (${ViApp.formatBytes(maxTxtBytes)})`,
+            hint: '超长日志或大文本请保存为文件后通过「小文件中转站 (/pan)」上传'
+          };
+          renderInlineApiError('createErrorMount', errObj);
+          ViApp.toastApiError(errObj);
           ta.focus();
           return;
         }
@@ -528,6 +654,7 @@
           pwdInput.focus();
           return;
         }
+        renderInlineApiError('createErrorMount', null);
 
         const btn = document.getElementById('submitTxtBtn');
         btn.disabled = true;
@@ -554,7 +681,8 @@
             ViApp.refreshStats();
             ViApp.toast('文本暂存成功，已生成 4 位提取码！', 'success');
           } else {
-            ViApp.toast(data.error || '暂存失败', 'error');
+            renderInlineApiError('createErrorMount', data, '暂存失败');
+            ViApp.toastApiError(data, '暂存失败');
           }
         } catch (_) {
           ViApp.toast('网络异常，暂存失败', 'error');
@@ -650,7 +778,8 @@
         const peekData = await peekRes.json();
         if (!peekRes.ok || !peekData.ok) {
           resMount.innerHTML = '';
-          ViApp.toast(peekData.error || '提取码不存在或已过期销毁', 'error');
+          renderInlineApiError('extractResultMount', peekData, '提取码不存在或已过期销毁');
+          ViApp.toastApiError(peekData, '提取码不存在或已过期销毁');
           return;
         }
 
@@ -683,11 +812,11 @@
         const extData = await extRes.json();
         if (!extRes.ok || !extData.ok) {
           if (extData.error_code === 'PASSWORD_REQUIRED' || extData.error_code === 'INVALID_PASSWORD') {
-            renderPasswordPrompt(code, peekItem, extData.error);
+            renderPasswordPrompt(code, peekItem, ViApp.formatApiError(extData, '访问密码错误'));
           } else {
-            resMount.innerHTML = '';
+            renderInlineApiError('extractResultMount', extData, '提取失败');
           }
-          ViApp.toast(extData.error || '提取失败', 'error');
+          ViApp.toastApiError(extData, '提取失败');
           return;
         }
 
@@ -960,7 +1089,7 @@
           ViApp.refreshStats();
           ViApp.toast('云端文件已完成零覆写并彻底物理擦除', 'success');
         } else {
-          ViApp.toast(data.error || '销毁失败', 'error');
+          ViApp.toastApiError(data, '销毁失败');
         }
       } catch (_) {
         ViApp.toast('网络请求异常，销毁失败', 'error');

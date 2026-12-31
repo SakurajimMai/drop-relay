@@ -260,15 +260,89 @@ func jsonTextResult(payload any) *CallToolResult {
 }
 
 func toolErrorResult(msg string) *CallToolResult {
-	raw, _ := json.MarshalIndent(map[string]any{
-		"ok":    false,
-		"error": msg,
-	}, "", "  ")
+	return toolErrorWithCode("BAD_REQUEST", msg, "", nil)
+}
+
+func toolErrorWithCode(code, msg, hint string, details map[string]any) *CallToolResult {
+	if code == "" {
+		code = "BAD_REQUEST"
+	}
+	payload := map[string]any{
+		"ok":         false,
+		"error":      msg,
+		"error_code": code,
+	}
+	if hint != "" {
+		payload["hint"] = hint
+	}
+	if len(details) > 0 {
+		payload["details"] = details
+	}
+	raw, _ := json.MarshalIndent(payload, "", "  ")
 	return &CallToolResult{
 		IsError: true,
 		Content: []ContentBlock{
 			{Type: "text", Text: string(raw)},
 		},
+	}
+}
+
+func toolStoreErrorResult(err error) *CallToolResult {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return toolErrorWithCode("NOT_FOUND", err.Error(), "请核对 4 位提取码是否正确或是否已过期销毁", nil)
+	case errors.Is(err, store.ErrBurned):
+		return toolErrorWithCode("BURNED", err.Error(), "阅后即焚数据已完成物理擦除，无法再次读取", nil)
+	case errors.Is(err, store.ErrPasswordRequired):
+		return toolErrorWithCode("PASSWORD_REQUIRED", err.Error(), "请传入 password 或 manage_token 解锁访问", nil)
+	case errors.Is(err, store.ErrInvalidPassword):
+		return toolErrorWithCode("INVALID_PASSWORD", err.Error(), "访问密码不正确，请核对后重试", nil)
+	case errors.Is(err, store.ErrQuotaExceeded):
+		code := "QUOTA_EXCEEDED"
+		var details map[string]any
+		var qErr *store.QuotaError
+		if errors.As(err, &qErr) {
+			if qErr.ErrorCode != "" {
+				code = qErr.ErrorCode
+			}
+			details = map[string]any{"reason": qErr.Reason}
+			if qErr.MaxItems > 0 {
+				details["used_items"] = qErr.UsedItems
+				details["max_items"] = qErr.MaxItems
+			}
+			if qErr.MaxBytes > 0 {
+				details["used_bytes"] = qErr.UsedBytes
+				details["max_bytes"] = qErr.MaxBytes
+			}
+		}
+		return toolErrorWithCode(code, err.Error(), "服务器中转池或总存储配额已满，请稍后再试", details)
+	case errors.Is(err, store.ErrRateLimited):
+		code := "RATE_LIMITED"
+		var details map[string]any
+		var rlErr *store.RateLimitError
+		if errors.As(err, &rlErr) {
+			if rlErr.ErrorCode != "" {
+				code = rlErr.ErrorCode
+			}
+			details = map[string]any{
+				"reason":              rlErr.Reason,
+				"retry_after_seconds": rlErr.RetryAfterSec,
+			}
+			if rlErr.Limit > 0 {
+				details["limit_count"] = rlErr.Limit
+			}
+			if rlErr.WindowSec > 0 {
+				details["window_seconds"] = rlErr.WindowSec
+			}
+			if rlErr.LimitBytes > 0 {
+				details["limit_bytes"] = rlErr.LimitBytes
+				details["limit_mb"] = rlErr.LimitBytes / (1024 * 1024)
+				details["used_bytes"] = rlErr.UsedBytes
+			}
+		}
+		return toolErrorWithCode(code, err.Error(), "请按 retry_after_seconds 等待或调用 relay_destroy 释放旧中转项配额", details)
+	default:
+		return toolErrorWithCode("BAD_REQUEST", err.Error(), "", nil)
 	}
 }
 
@@ -439,28 +513,30 @@ func (s *Server) toolCreateText(ctx context.Context, callCtx CallContext, rawArg
 		Password      string `json:"password"`
 	}
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
-		return toolErrorResult("参数解析失败: " + err.Error())
+		return toolErrorWithCode("INVALID_JSON", "参数解析失败: "+err.Error(), "", nil)
 	}
 
 	pol := s.store.Policy()
 	if !pol.AllowUpload {
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, "", audit.StatusFailed, "via=mcp, kind=txt, reason=maintenance_mode")
-		return toolErrorResult(errMaintenanceUploadDisabled)
+		return toolErrorWithCode("MAINTENANCE_MODE", errMaintenanceUploadDisabled, "已有提取码仍可正常查询提取", nil)
 	}
-	if err := s.store.CheckIPCreateAllowed(callCtx.ClientIP); err != nil {
+	if err := s.store.CheckIPCreateWithBytes(callCtx.ClientIP, int64(len(args.Content))); err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "mcp_text", err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	if len(args.Content) == 0 {
-		return toolErrorResult("文本内容 (content) 不能为空")
+		return toolErrorWithCode("EMPTY_CONTENT", "文本内容 (content) 不能为空", "", nil)
 	}
 	maxTextBytes := pol.MaxTextKB * 1024
 	if int64(len(args.Content)) > maxTextBytes {
-		return toolErrorResult(fmt.Sprintf("文本长度超过当前系统上限 (%d KB)", pol.MaxTextKB))
+		return toolErrorWithCode("TEXT_TOO_LARGE", fmt.Sprintf("文本长度超过当前系统上限 (%d KB)", pol.MaxTextKB),
+			"超长内容请改用 relay_upload_file 作为文件上传",
+			map[string]any{"max_text_kb": pol.MaxTextKB, "max_text_bytes": maxTextBytes, "actual_bytes": len(args.Content)})
 	}
 	if len(args.Password) > 64 {
-		return toolErrorResult("访问密码长度不能超过 64 位")
+		return toolErrorWithCode("PASSWORD_TOO_LONG", "访问密码长度不能超过 64 位", "", nil)
 	}
 	title := strings.TrimSpace(args.Title)
 	if len(title) > 120 {
@@ -478,7 +554,7 @@ func (s *Server) toolCreateText(ctx context.Context, callCtx CallContext, rawArg
 	}, []byte(args.Content))
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "", err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, view.Code, audit.StatusSuccess,
@@ -515,22 +591,24 @@ func (s *Server) toolExtractText(ctx context.Context, callCtx CallContext, rawAr
 	}
 	code, ok := validatePinCode(args.Code)
 	if !ok {
-		return toolErrorResult("请输入有效的 4 位数字提取码")
+		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的 4 位数字提取码", "", nil)
 	}
 
 	kind, err := s.store.KindOf(code, args.Token)
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 	if kind != store.KindTxt {
-		return toolErrorResult(fmt.Sprintf("提取码 %s 属于 %s 类型而非文本便签，请改用 relay_inspect 查看清单或 relay_download_file 读取文件", code, kind))
+		return toolErrorWithCode("MCP_KIND_MISMATCH",
+			fmt.Sprintf("提取码 %s 属于 %s 类型而非文本便签，请改用 relay_inspect 查看清单或 relay_download_file 读取文件", code, kind),
+			"请调用 relay_download_file 读取该提取码下的文件", map[string]any{"code": code, "actual_kind": string(kind)})
 	}
 
 	view, raw, err := s.store.ExtractTextWithContext(ctx, code, args.Password, args.Token)
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayExtract, code, audit.StatusSuccess,
@@ -643,25 +721,27 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 		if strings.TrimSpace(f.LocalPath) != "" || strings.TrimSpace(f.FilePath) != "" || strings.TrimSpace(f.Path) != "" {
 			s.logAudit(callCtx, audit.CategorySecurity, audit.ActionRelayCreate, "mcp_upload", audit.StatusFailed,
 				"via=mcp, reason=remote_local_path_forbidden")
-			return toolErrorResult("安全限制：远程 HTTP MCP 服务端严禁直接读取服务器本地路径 (local_path)，请传入 text_content 或 content_base64，或使用本地 CLI `./drop-relay -mcp-stdio` 模式读取客户端本地文件上传")
+			return toolErrorWithCode("MCP_LOCAL_PATH_FORBIDDEN",
+				"安全限制：远程 HTTP MCP 服务端严禁直接读取服务器本地路径 (local_path)，请传入 text_content 或 content_base64，或使用本地 CLI `./drop-relay -mcp-stdio` 模式读取客户端本地文件上传",
+				"", nil)
 		}
 	}
 
 	pol := s.store.Policy()
 	if !pol.AllowUpload {
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, "", audit.StatusFailed, "via=mcp, reason=maintenance_mode")
-		return toolErrorResult(errMaintenanceUploadDisabled)
+		return toolErrorWithCode("MAINTENANCE_MODE", errMaintenanceUploadDisabled, "", nil)
 	}
 	if err := s.store.CheckIPCreateAllowed(callCtx.ClientIP); err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "mcp_upload", err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	if len(args.Files) == 0 {
-		return toolErrorResult("files 数组不能为空，请至少提供 1 个文件")
+		return toolErrorWithCode("EMPTY_CONTENT", "files 数组不能为空，请至少提供 1 个文件", "", nil)
 	}
 	if len(args.Password) > 64 {
-		return toolErrorResult("访问密码长度不能超过 64 位")
+		return toolErrorWithCode("PASSWORD_TOO_LONG", "访问密码长度不能超过 64 位", "", nil)
 	}
 
 	kind := store.KindPan
@@ -671,21 +751,24 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 	case "img":
 		kind = store.KindImg
 	default:
-		return toolErrorResult("kind 仅支持 \"pan\"（文件中转）或 \"img\"（图片中转）")
+		return toolErrorWithCode("INVALID_PARAMETER", "kind 仅支持 \"pan\"（文件中转）或 \"img\"（图片中转）", "", nil)
 	}
 
 	maxCount := pol.MaxFilesPerBatch
 	maxSingle := pol.MaxFileMB * 1024 * 1024
 	maxSingleMB := pol.MaxFileMB
+	singleCode := "FILE_TOO_LARGE"
 	if kind == store.KindImg {
 		maxCount = pol.MaxImagesPerBatch
 		maxSingle = pol.MaxImageMB * 1024 * 1024
 		maxSingleMB = pol.MaxImageMB
+		singleCode = "IMAGE_TOO_LARGE"
 	}
 	maxBatch := pol.MaxBatchMB * 1024 * 1024
 
 	if len(args.Files) > maxCount {
-		return toolErrorResult(fmt.Sprintf("单次最多支持上传 %d 个文件", maxCount))
+		return toolErrorWithCode("TOO_MANY_FILES", fmt.Sprintf("单次最多支持上传 %d 个文件", maxCount), "",
+			map[string]any{"max_files": maxCount, "kind": string(kind)})
 	}
 
 	var staged []store.IncomingFile
@@ -726,14 +809,20 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 
 		fileSize := int64(len(rawBytes))
 		if fileSize == 0 {
-			return toolErrorResult(fmt.Sprintf("不支持上传 0 字节的空文件 (%s)", fileName))
+			return toolErrorWithCode("EMPTY_FILE", fmt.Sprintf("不支持上传 0 字节的空文件 (%s)", fileName), "", map[string]any{"filename": fileName})
 		}
 		if fileSize > maxSingle {
-			return toolErrorResult(fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, fileName))
+			return toolErrorWithCode(singleCode, fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, fileName), "",
+				map[string]any{"max_single_mb": maxSingleMB, "filename": fileName, "actual_bytes": fileSize})
 		}
 		totalBytes += fileSize
 		if totalBytes > maxBatch {
-			return toolErrorResult(fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB))
+			return toolErrorWithCode("BATCH_TOO_LARGE", fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB), "",
+				map[string]any{"max_batch_mb": pol.MaxBatchMB, "actual_bytes": totalBytes})
+		}
+		if ipErr := s.store.CheckIPCreateWithBytes(callCtx.ClientIP, totalBytes); ipErr != nil {
+			s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "mcp_upload", ipErr)
+			return toolStoreErrorResult(ipErr)
 		}
 
 		sniffLen := len(rawBytes)
@@ -742,7 +831,9 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 		}
 		detectedMime := detectFileMime(fileName, hintMime, rawBytes[:sniffLen])
 		if kind == store.KindImg && !strings.HasPrefix(detectedMime, "image/") {
-			return toolErrorResult(fmt.Sprintf("图片中转站 (kind=img) 仅允许上传图片格式 (%s 检测为 %s)", fileName, detectedMime))
+			return toolErrorWithCode("UNSUPPORTED_MEDIA_TYPE",
+				fmt.Sprintf("图片中转站 (kind=img) 仅允许上传图片格式 (%s 检测为 %s)", fileName, detectedMime),
+				"非图片文件请将 kind 设为 pan", map[string]any{"filename": fileName, "detected_mime": detectedMime})
 		}
 
 		tmpFile, err := s.store.NewTempFile()
@@ -783,7 +874,7 @@ func (s *Server) toolUploadFile(ctx context.Context, callCtx CallContext, rawArg
 	}, staged)
 	if err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayCreate, "", err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayCreate, view.Code, audit.StatusSuccess,
@@ -839,14 +930,14 @@ func (s *Server) toolInspect(_ context.Context, callCtx CallContext, rawArgs jso
 	if strings.TrimSpace(args.Password) == "" && strings.TrimSpace(args.Token) == "" {
 		view, err = s.store.Peek(code, "")
 		if err != nil {
-			return toolErrorResult(err.Error())
+			return toolStoreErrorResult(err)
 		}
 		unlocked = !view.HasPassword
 	} else {
 		view, accessToken, err = s.store.InspectFiles(code, args.Password, args.Token)
 		if err != nil {
 			s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
-			return toolErrorResult(err.Error())
+			return toolStoreErrorResult(err)
 		}
 		unlocked = true
 	}
@@ -1139,7 +1230,7 @@ func (s *Server) toolDestroy(_ context.Context, callCtx CallContext, rawArgs jso
 
 	if err := s.store.Destroy(code, args.Password, args.Token); err != nil {
 		s.logRelayStoreError(callCtx, audit.ActionRelayDestroy, code, err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 
 	s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayDestroy, code, audit.StatusSuccess,
@@ -1182,6 +1273,11 @@ func (s *Server) statusSnapshotMap() map[string]any {
 			"ip_upload_limit_count":    pol.IPUploadLimitCount,
 			"ip_upload_window_seconds": pol.IPUploadWindowSeconds,
 			"ip_max_active_items":      pol.IPMaxActiveItems,
+			"ip_max_active_mb":         pol.IPMaxActiveMB,
+			"ip_upload_max_mb":         pol.IPUploadMaxMB,
+			"feedback_enabled":         pol.FeedbackEnabled,
+			"feedback_auto_public":     pol.FeedbackAutoPublic,
+			"feedback_max_chars":       pol.FeedbackMaxChars,
 		},
 		"stats": st,
 	}

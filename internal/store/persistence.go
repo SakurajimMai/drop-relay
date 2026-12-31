@@ -204,6 +204,9 @@ func (s *Store) SwitchDatabase(ctx context.Context, cfg db.Config, adm interface
 			if _, err := oldDB.CopyMCPTokensTo(ctx, newDB); err != nil {
 				log.Printf("⚠️ 热切换数据库时复制 MCP 访问令牌失败（忽略）: %v", err)
 			}
+			if _, err := oldDB.CopyFeedbackTo(ctx, newDB); err != nil {
+				log.Printf("⚠️ 热切换数据库时复制游客反馈记录失败（忽略）: %v", err)
+			}
 		}
 		if err := s.ExportStateToDB(ctx, newDB); err != nil {
 			return fmt.Errorf("migrate relay state: %w", err)

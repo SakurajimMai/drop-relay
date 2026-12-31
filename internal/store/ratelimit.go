@@ -11,16 +11,29 @@ import (
 // RateLimitReason classifies why a per-IP creation request was rejected.
 const (
 	RateLimitReasonWindowFrequency = "ip_window_limit"
+	RateLimitReasonWindowTraffic   = "ip_window_traffic"
 	RateLimitReasonActiveItemsCap  = "ip_active_cap"
+	RateLimitReasonActiveBytesCap  = "ip_active_bytes"
 )
 
-// RateLimitError is returned when a client IP exceeds the configured per-IP upload/create frequency
-// or concurrent active items quota.
+// QuotaReason classifies why a node-wide capacity check rejected a creation request.
+const (
+	QuotaReasonTotalStorage = "total_storage_exceeded"
+	QuotaReasonPoolCapacity = "pool_capacity_exceeded"
+	QuotaReasonCodePool     = "code_pool_exhausted"
+)
+
+// RateLimitError is returned when a client IP exceeds the configured per-IP upload/create frequency,
+// sliding-window upload traffic (MB), concurrent active items count, or concurrent active storage (MB).
 type RateLimitError struct {
 	Reason        string
+	ErrorCode     string
 	RetryAfterSec int
 	Limit         int
 	WindowSec     int
+	LimitBytes    int64
+	UsedBytes     int64
+	IncomingBytes int64
 	Message       string
 }
 
@@ -33,6 +46,38 @@ func (e *RateLimitError) Error() string {
 
 func (e *RateLimitError) Unwrap() error {
 	return ErrRateLimited
+}
+
+// QuotaError is returned when node-wide pool item capacity, total storage cap, or 4-digit PIN space is full.
+type QuotaError struct {
+	Reason        string
+	ErrorCode     string
+	Kind          Kind
+	UsedItems     int
+	MaxItems      int
+	UsedBytes     int64
+	MaxBytes      int64
+	IncomingBytes int64
+	Message       string
+}
+
+func (e *QuotaError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	return ErrQuotaExceeded.Error()
+}
+
+func (e *QuotaError) Unwrap() error {
+	return ErrQuotaExceeded
+}
+
+type ipCreateEvent struct {
+	at   time.Time
+	size int64
 }
 
 type ipAuditDebounceState struct {
@@ -50,48 +95,89 @@ func normalizeClientIP(ip string) string {
 	return s
 }
 
-// CheckIPCreateAllowed performs a fast pre-flight check before reading/staging upload streams.
-// Returns nil if allowed, or *RateLimitError if the client IP has exhausted its creation frequency window
-// or concurrent active items cap.
+func formatBytesShort(b int64) string {
+	const (
+		kb = 1024
+		mb = 1024 * 1024
+		gb = 1024 * 1024 * 1024
+	)
+	switch {
+	case b >= gb:
+		return fmt.Sprintf("%.2f GB", float64(b)/float64(gb))
+	case b >= mb:
+		return fmt.Sprintf("%.1f MB", float64(b)/float64(mb))
+	case b >= kb:
+		return fmt.Sprintf("%.1f KB", float64(b)/float64(kb))
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
+func hasAnyIPLimit(pol admin.PolicyConfig) bool {
+	return pol.IPUploadLimitCount > 0 ||
+		pol.IPUploadMaxMB > 0 ||
+		pol.IPMaxActiveItems > 0 ||
+		pol.IPMaxActiveMB > 0
+}
+
+// CheckIPCreateAllowed performs a fast 0-byte pre-flight check before reading/staging upload streams.
 func (s *Store) CheckIPCreateAllowed(clientIP string) error {
+	return s.CheckIPCreateWithBytes(clientIP, 0)
+}
+
+// CheckIPCreateWithBytes verifies all 4 per-IP dimensions (window count, window traffic bytes,
+// concurrent active items, and concurrent active storage bytes) for incomingBytes.
+func (s *Store) CheckIPCreateWithBytes(clientIP string, incomingBytes int64) error {
 	ip := normalizeClientIP(clientIP)
 	if ip == "" {
 		return nil
 	}
 	pol := s.Policy()
-	if pol.IPUploadLimitCount <= 0 && pol.IPMaxActiveItems <= 0 {
+	if !hasAnyIPLimit(pol) {
 		return nil
+	}
+	if incomingBytes < 0 {
+		incomingBytes = 0
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.checkIPCreateLocked(ip, s.nowFn(), pol)
+	return s.checkIPCreateLocked(ip, incomingBytes, s.nowFn(), pol)
 }
 
-func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyConfig) error {
-	if ip == "" || (pol.IPUploadLimitCount <= 0 && pol.IPMaxActiveItems <= 0) {
+func (s *Store) checkIPCreateLocked(ip string, incomingBytes int64, now time.Time, pol admin.PolicyConfig) error {
+	if ip == "" || !hasAnyIPLimit(pol) {
 		return nil
 	}
+	if incomingBytes < 0 {
+		incomingBytes = 0
+	}
 
-	inFlight := 0
+	inFlightCount := 0
+	var inFlightBytes int64
 	for _, r := range s.reserved {
 		if r.clientIP == ip {
-			inFlight++
+			inFlightCount++
+			inFlightBytes += r.size
 		}
+	}
+
+	winSec := pol.IPUploadWindowSeconds
+	if winSec < 10 {
+		winSec = 60
+	}
+	windowDur := time.Duration(winSec) * time.Second
+	var recent []ipCreateEvent
+	if pol.IPUploadLimitCount > 0 || pol.IPUploadMaxMB > 0 {
+		recent = s.pruneIPHistoryLocked(ip, now, windowDur)
 	}
 
 	// 1. Sliding-window creation frequency limit (e.g. max 20 creations per 60s per IP).
 	if pol.IPUploadLimitCount > 0 {
-		winSec := pol.IPUploadWindowSeconds
-		if winSec < 10 {
-			winSec = 60
-		}
-		windowDur := time.Duration(winSec) * time.Second
-		recent := s.pruneIPHistoryLocked(ip, now, windowDur)
-		if len(recent)+inFlight >= pol.IPUploadLimitCount {
+		if len(recent)+inFlightCount >= pol.IPUploadLimitCount {
 			retrySec := winSec
 			if len(recent) > 0 {
-				rem := recent[0].Add(windowDur).Sub(now)
+				rem := recent[0].at.Add(windowDur).Sub(now)
 				retrySec = int((rem + 999*time.Millisecond) / time.Second)
 			}
 			if retrySec < 1 {
@@ -99,6 +185,7 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 			}
 			return &RateLimitError{
 				Reason:        RateLimitReasonWindowFrequency,
+				ErrorCode:     "RATE_LIMITED",
 				RetryAfterSec: retrySec,
 				Limit:         pol.IPUploadLimitCount,
 				WindowSec:     winSec,
@@ -107,9 +194,57 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 		}
 	}
 
-	// 2. Concurrent active items cap per IP (released immediately when items expire, burn, or are destroyed).
-	if pol.IPMaxActiveItems > 0 {
-		activeForIP := inFlight
+	// 2. Sliding-window cumulative upload traffic size limit per IP (e.g. max 1024 MB per window).
+	if pol.IPUploadMaxMB > 0 {
+		maxTrafficBytes := pol.IPUploadMaxMB * 1024 * 1024
+		var recentBytes int64
+		for _, ev := range recent {
+			recentBytes += ev.size
+		}
+		usedWindowBytes := recentBytes + inFlightBytes
+		exceeded := (incomingBytes == 0 && usedWindowBytes >= maxTrafficBytes) ||
+			(incomingBytes > 0 && usedWindowBytes+incomingBytes > maxTrafficBytes)
+		if exceeded {
+			retrySec := winSec
+			if len(recent) > 0 {
+				needFree := (usedWindowBytes + incomingBytes) - maxTrafficBytes
+				if needFree <= 0 {
+					needFree = 1
+				}
+				var freed int64
+				for _, ev := range recent {
+					freed += ev.size
+					rem := ev.at.Add(windowDur).Sub(now)
+					sec := int((rem + 999*time.Millisecond) / time.Second)
+					if sec > 0 {
+						retrySec = sec
+					}
+					if freed >= needFree {
+						break
+					}
+				}
+			}
+			if retrySec < 1 {
+				retrySec = 1
+			}
+			return &RateLimitError{
+				Reason:        RateLimitReasonWindowTraffic,
+				ErrorCode:     "IP_UPLOAD_TRAFFIC_EXCEEDED",
+				RetryAfterSec: retrySec,
+				WindowSec:     winSec,
+				LimitBytes:    maxTrafficBytes,
+				UsedBytes:     usedWindowBytes,
+				IncomingBytes: incomingBytes,
+				Message: fmt.Sprintf("当前 IP 在 %d 秒窗口内累计上传流量已达上限（上限 %d MB，已用 %s），请 %d 秒后再试",
+					winSec, pol.IPUploadMaxMB, formatBytesShort(usedWindowBytes), retrySec),
+			}
+		}
+	}
+
+	// 3 & 4. Concurrent active items count & active storage bytes per IP (released immediately on expire/burn/destroy).
+	if pol.IPMaxActiveItems > 0 || pol.IPMaxActiveMB > 0 {
+		activeForIP := inFlightCount
+		activeBytesForIP := inFlightBytes
 		var earliestExpiry time.Time
 		for _, it := range s.items {
 			if it.creatorIP != ip {
@@ -121,6 +256,7 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 				continue
 			}
 			activeForIP++
+			activeBytesForIP += it.TotalSize
 			exp := it.ExpiresAt
 			if it.Burned && !it.LeaseExpiresAt.IsZero() && it.LeaseExpiresAt.Before(exp) {
 				exp = it.LeaseExpiresAt
@@ -129,7 +265,8 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 				earliestExpiry = exp
 			}
 		}
-		if activeForIP >= pol.IPMaxActiveItems {
+
+		calcRetry := func() int {
 			retrySec := 60
 			if !earliestExpiry.IsZero() {
 				rem := earliestExpiry.Sub(now)
@@ -141,11 +278,34 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 			if retrySec > 3600 {
 				retrySec = 3600
 			}
+			return retrySec
+		}
+
+		if pol.IPMaxActiveItems > 0 && activeForIP >= pol.IPMaxActiveItems {
 			return &RateLimitError{
 				Reason:        RateLimitReasonActiveItemsCap,
-				RetryAfterSec: retrySec,
+				ErrorCode:     "IP_ACTIVE_ITEMS_EXCEEDED",
+				RetryAfterSec: calcRetry(),
 				Limit:         pol.IPMaxActiveItems,
 				Message:       fmt.Sprintf("当前 IP 同时在存中转项已达上限（最多 %d 项），请等待旧内容到期或手动销毁后再试", pol.IPMaxActiveItems),
+			}
+		}
+
+		if pol.IPMaxActiveMB > 0 {
+			maxActiveBytes := pol.IPMaxActiveMB * 1024 * 1024
+			exceeded := (incomingBytes == 0 && activeBytesForIP >= maxActiveBytes) ||
+				(incomingBytes > 0 && activeBytesForIP+incomingBytes > maxActiveBytes)
+			if exceeded {
+				return &RateLimitError{
+					Reason:        RateLimitReasonActiveBytesCap,
+					ErrorCode:     "IP_ACTIVE_STORAGE_EXCEEDED",
+					RetryAfterSec: calcRetry(),
+					LimitBytes:    maxActiveBytes,
+					UsedBytes:     activeBytesForIP,
+					IncomingBytes: incomingBytes,
+					Message: fmt.Sprintf("当前 IP 同时占用在存空间已超上限（上限 %d MB，当前已占 %s），请先手动销毁旧中转项或等待到期释放",
+						pol.IPMaxActiveMB, formatBytesShort(activeBytesForIP)),
+				}
 			}
 		}
 	}
@@ -153,9 +313,12 @@ func (s *Store) checkIPCreateLocked(ip string, now time.Time, pol admin.PolicyCo
 	return nil
 }
 
-func (s *Store) recordIPCreateLocked(ip string, now time.Time, pol admin.PolicyConfig) {
+func (s *Store) recordIPCreateLocked(ip string, size int64, now time.Time, pol admin.PolicyConfig) {
 	if ip == "" {
 		return
+	}
+	if size < 0 {
+		size = 0
 	}
 	winSec := pol.IPUploadWindowSeconds
 	if winSec < 10 {
@@ -166,19 +329,19 @@ func (s *Store) recordIPCreateLocked(ip string, now time.Time, pol admin.PolicyC
 		s.gcIPRateStateLocked(now, windowDur)
 	}
 	recent := s.pruneIPHistoryLocked(ip, now, windowDur)
-	s.ipCreateHistory[ip] = append(recent, now)
+	s.ipCreateHistory[ip] = append(recent, ipCreateEvent{at: now, size: size})
 }
 
-func (s *Store) pruneIPHistoryLocked(ip string, now time.Time, windowDur time.Duration) []time.Time {
+func (s *Store) pruneIPHistoryLocked(ip string, now time.Time, windowDur time.Duration) []ipCreateEvent {
 	list := s.ipCreateHistory[ip]
 	if len(list) == 0 {
 		return nil
 	}
 	cutoff := now.Add(-windowDur)
 	keep := list[:0]
-	for _, ts := range list {
-		if ts.After(cutoff) {
-			keep = append(keep, ts)
+	for _, ev := range list {
+		if ev.at.After(cutoff) {
+			keep = append(keep, ev)
 		}
 	}
 	if len(keep) == 0 {

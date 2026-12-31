@@ -146,3 +146,74 @@ func TestPerIPRateLimit_WindowFrequencyActiveCapConcurrencyAndDebounce(t *testin
 		t.Fatalf("expected post-window audit log with suppressed=25, got should=%t sup=%d", should2, sup2)
 	}
 }
+
+func TestPerIPDualSizeLimits_ActiveStorageAndWindowTraffic(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.CleanupInterval = time.Hour
+	cfg.MaxTextBytes = 4 * 1024 * 1024 // allow 4 MB text items for testing MB quotas
+	cfg.IPUploadLimitCount = 0
+	cfg.IPMaxActiveItems = 0
+	cfg.IPMaxActiveMB = 1   // 1 MB active storage cap per IP
+	cfg.IPUploadMaxMB = 2   // 2 MB cumulative upload traffic per 60s window per IP
+	cfg.IPUploadWindowSec = 60
+
+	st, err := New(cfg)
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	t.Cleanup(st.Close)
+
+	now := time.Now()
+	st.nowFn = func() time.Time { return now }
+
+	ip := "198.51.100.77"
+	otherIP := "203.0.113.99"
+	chunk700KB := make([]byte, 700*1024)
+	for i := range chunk700KB {
+		chunk700KB[i] = 'a'
+	}
+
+	// 1. First 700 KB item succeeds (active = 700 KB <= 1 MB, traffic = 700 KB <= 2 MB)
+	v1, tok1, err := st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: ip}, chunk700KB)
+	if err != nil {
+		t.Fatalf("1st 700KB create failed: %v", err)
+	}
+
+	// 2. Second 700 KB item exceeds IPMaxActiveMB (1.4 MB > 1 MB) -> IP_ACTIVE_STORAGE_EXCEEDED
+	_, _, err = st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: ip}, chunk700KB)
+	var rlErr *RateLimitError
+	if !errors.Is(err, ErrRateLimited) || !errors.As(err, &rlErr) ||
+		rlErr.Reason != RateLimitReasonActiveBytesCap || rlErr.ErrorCode != "IP_ACTIVE_STORAGE_EXCEEDED" {
+		t.Fatalf("expected IP_ACTIVE_STORAGE_EXCEEDED, got err=%v rl=%+v", err, rlErr)
+	}
+
+	// Other IP is unaffected
+	if _, _, err := st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: otherIP}, chunk700KB); err != nil {
+		t.Fatalf("expected otherIP unaffected, got %v", err)
+	}
+
+	// 3. Destroying v1 immediately frees active storage for ip, allowing 2nd and 3rd upload-then-destroy cycles
+	if err := st.Destroy(v1.Code, "", tok1); err != nil {
+		t.Fatalf("Destroy v1: %v", err)
+	}
+	v2, tok2, err := st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: ip}, chunk700KB)
+	if err != nil {
+		t.Fatalf("2nd 700KB create after destroy should succeed (cumulative traffic 1.4MB <= 2MB): %v", err)
+	}
+	_ = st.Destroy(v2.Code, "", tok2)
+
+	// 4. Third 700 KB upload within the same 60s window pushes cumulative window traffic to 2.1 MB > 2 MB!
+	// Even though active storage is 0 B, IPUploadMaxMB catches the upload-then-delete bandwidth flood!
+	_, _, err = st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: ip}, chunk700KB)
+	if !errors.Is(err, ErrRateLimited) || !errors.As(err, &rlErr) ||
+		rlErr.Reason != RateLimitReasonWindowTraffic || rlErr.ErrorCode != "IP_UPLOAD_TRAFFIC_EXCEEDED" {
+		t.Fatalf("expected IP_UPLOAD_TRAFFIC_EXCEEDED on 2.1MB window traffic, got err=%v rl=%+v", err, rlErr)
+	}
+
+	// 5. After 61s window slides past, traffic quota resets cleanly
+	now = now.Add(61 * time.Second)
+	if _, _, err := st.CreateTextItem(CreateOptions{Kind: KindTxt, TTLSeconds: 600, ClientIP: ip}, chunk700KB); err != nil {
+		t.Fatalf("expected traffic quota reset after 61s, got %v", err)
+	}
+}
