@@ -10,11 +10,20 @@
   const CONFIRM_RECV_KEY = 'vitoolbox_p2p_confirm_recv_v1';
 
   const SESSION_TTL_MS = 12 * 3600 * 1000; // 12 hours pairing & tab identity retention
-  // 32 KB raw -> 43,692 B base64 -> ~43.8 KB JSON (safely below 64 KB WebRTC SCTP maxMessageSize across Chrome/Safari/iOS/Firefox)
-  const CHUNK_SIZE = 32 * 1024;
-  const WINDOW_CHUNKS = 24; // ~768 KB sliding window in flight; prevents WebRTC & WS relay buffer drops
-  const ACK_EVERY_CHUNKS = 8;
-  const MAX_TOTAL_CHUNKS = 380000; // ~12 GB upper safety guard against malformed offers
+  // 60 KB raw binary chunk:
+  // - WebRTC binary frame: 61,440 B + ~26 B binary header = 61,466 B (< 65,536 B cross-browser 64 KB SCTP maxMessageSize)
+  // - WebSocket relay fallback: 61,440 B (divisible by 3) -> 81,920 B base64 (~82 KB JSON, well below 256 KB WS maxMessageSize)
+  const CHUNK_SIZE = 60 * 1024;
+  const BLOCK_READ_CHUNKS = 32; // Read 1.92 MiB disk slices at once (eliminates per-chunk FileReader IPC overhead)
+  const WEBRTC_HIGH_WATER = 4 * 1024 * 1024; // 4 MiB SCTP send buffer high watermark for Gigabit LAN saturation
+  const WEBRTC_LOW_WATER = 1 * 1024 * 1024;  // 1 MiB native bufferedamountlow resume threshold
+  const RELAY_WINDOW_CHUNKS = 32; // ~1.92 MiB sliding window used ONLY for WebSocket server-relay fallback
+  const ACK_EVERY_CHUNKS = 16;    // Lightweight progress ACK every ~960 KiB
+  const MAX_TOTAL_CHUNKS = 380000; // >22 GB upper safety guard against malformed offers
+
+  const BIN_MAGIC_0 = 0x44; // 'D'
+  const BIN_MAGIC_1 = 0x52; // 'R'
+  const BIN_VERSION = 0x01;
 
   const ICE_CONFIG = {
     iceServers: [
@@ -156,6 +165,80 @@
       out[i] = bin.charCodeAt(i);
     }
     return out;
+  }
+
+  function uint8ToBase64(u8) {
+    if (!u8 || u8.byteLength === 0) return '';
+    const STEP = 0x4000;
+    let bin = '';
+    for (let i = 0; i < u8.byteLength; i += STEP) {
+      const sub = u8.subarray(i, Math.min(i + STEP, u8.byteLength));
+      bin += String.fromCharCode.apply(null, sub);
+    }
+    return btoa(bin);
+  }
+
+  function encodeTransferIdBytes(transferId) {
+    const clean = sanitizeTransferId(transferId);
+    const out = new Uint8Array(clean.length);
+    for (let i = 0; i < clean.length; i++) {
+      out[i] = clean.charCodeAt(i) & 0x7f;
+    }
+    return out;
+  }
+
+  // Packs [0x44, 0x52, 0x01, idLen, uint32BE(chunkIndex), ...idBytes, ...payloadBytes] into a compact binary frame
+  function packBinaryChunkFrame(idBytes, chunkIndex, payloadBytes) {
+    const idLen = idBytes.length;
+    const headerLen = 8 + idLen;
+    const frame = new Uint8Array(headerLen + payloadBytes.byteLength);
+    frame[0] = BIN_MAGIC_0;
+    frame[1] = BIN_MAGIC_1;
+    frame[2] = BIN_VERSION;
+    frame[3] = idLen;
+    frame[4] = (chunkIndex >>> 24) & 0xff;
+    frame[5] = (chunkIndex >>> 16) & 0xff;
+    frame[6] = (chunkIndex >>> 8) & 0xff;
+    frame[7] = chunkIndex & 0xff;
+    frame.set(idBytes, 8);
+    frame.set(payloadBytes, headerLen);
+    return frame;
+  }
+
+  // Zero-copy binary chunk unpacker: slices directly onto the incoming WebRTC ArrayBuffer
+  function unpackBinaryChunkFrame(arrayBuf) {
+    if (!(arrayBuf instanceof ArrayBuffer) || arrayBuf.byteLength < 9) return null;
+    const hdr = new Uint8Array(arrayBuf, 0, Math.min(72, arrayBuf.byteLength));
+    if (hdr[0] !== BIN_MAGIC_0 || hdr[1] !== BIN_MAGIC_1 || hdr[2] !== BIN_VERSION) return null;
+    const idLen = hdr[3];
+    const headerLen = 8 + idLen;
+    if (idLen < 1 || idLen > 64 || arrayBuf.byteLength < headerLen) return null;
+    const index = (((hdr[4] << 24) | (hdr[5] << 16) | (hdr[6] << 8) | hdr[7]) >>> 0);
+    let rawId = '';
+    for (let k = 0; k < idLen; k++) {
+      rawId += String.fromCharCode(hdr[8 + k]);
+    }
+    const transferId = sanitizeTransferId(rawId);
+    if (!transferId) return null;
+    return {
+      transferId,
+      index,
+      bytes: new Uint8Array(arrayBuf, headerLen)
+    };
+  }
+
+  function isPrivateOrLocalCandidateAddr(addr) {
+    const s = String(addr || '').trim().toLowerCase();
+    if (!s) return false;
+    if (s.endsWith('.local')) return true;
+    if (s.startsWith('192.168.') || s.startsWith('10.') || s.startsWith('127.')) return true;
+    if (s.startsWith('fe80:') || s.startsWith('fd') || s.startsWith('fc')) return true;
+    const m172 = s.match(/^172\.(\d+)\./);
+    if (m172) {
+      const second = Number(m172[1]);
+      if (second >= 16 && second <= 31) return true;
+    }
+    return false;
   }
 
   function isLoopbackHost(hostname) {
@@ -1247,6 +1330,7 @@
           pc: null,
           dc: null,
           mode: 'relay',
+          rtcRoute: '', // '' | 'lan' | 'wan'
           unread: 0,
           remoteDescSet: false,
           pendingCandidates: [],
@@ -1265,8 +1349,50 @@
       p.dc = null;
       p.pc = null;
       p.mode = 'relay';
+      p.rtcRoute = '';
       p.remoteDescSet = false;
       p.pendingCandidates = [];
+    }
+
+    function formatPeerWebRTCBadge(p, compact = false) {
+      if (!p || p.mode !== 'webrtc') return '极速通道';
+      if (p.rtcRoute === 'lan') return compact ? '局域网直连' : 'P2P 局域网直连';
+      if (p.rtcRoute === 'wan') return compact ? '跨网直连' : 'P2P 跨网直连';
+      return compact ? 'P2P直连' : 'P2P 直连';
+    }
+
+    async function probeWebRTCRoute(peerSession, pc) {
+      if (unmounted || !pc || peerSession.pc !== pc || typeof pc.getStats !== 'function') return;
+      try {
+        const stats = await pc.getStats();
+        if (!stats || peerSession.pc !== pc || peerSession.mode !== 'webrtc') return;
+        const localCands = new Map();
+        const remoteCands = new Map();
+        let activePair = null;
+
+        stats.forEach((rep) => {
+          if (!rep) return;
+          if (rep.type === 'local-candidate') localCands.set(rep.id, rep);
+          else if (rep.type === 'remote-candidate') remoteCands.set(rep.id, rep);
+          else if (rep.type === 'candidate-pair' && rep.state === 'succeeded') {
+            if (!activePair || rep.nominated || rep.selected) activePair = rep;
+          }
+        });
+
+        if (!activePair) return;
+        const loc = localCands.get(activePair.localCandidateId);
+        const rem = remoteCands.get(activePair.remoteCandidateId);
+        if (!loc && !rem) return;
+
+        const locIsLan = loc && (loc.candidateType === 'host' || isPrivateOrLocalCandidateAddr(loc.ip || loc.address));
+        const remIsLan = rem && (rem.candidateType === 'host' || isPrivateOrLocalCandidateAddr(rem.ip || rem.address));
+        const nextRoute = (locIsLan && remIsLan) ? 'lan' : 'wan';
+        if (peerSession.rtcRoute !== nextRoute) {
+          peerSession.rtcRoute = nextRoute;
+          renderPeerLists();
+          updateChatHeader();
+        }
+      } catch (_) {}
     }
 
     function startWebRTC(peerSession, isInitiator) {
@@ -1296,6 +1422,7 @@
         if (st === 'disconnected' || st === 'failed' || st === 'closed') {
           if (peerSession.mode !== 'relay') {
             peerSession.mode = 'relay';
+            peerSession.rtcRoute = '';
             renderPeerLists();
             updateChatHeader();
           }
@@ -1306,27 +1433,53 @@
 
       const bindChannel = (dc) => {
         peerSession.dc = dc;
+        try { dc.binaryType = 'arraybuffer'; } catch (_) {}
+        try { dc.bufferedAmountLowThreshold = WEBRTC_LOW_WATER; } catch (_) {}
+
         dc.onopen = () => {
           if (peerSession.dc !== dc) return;
+          try { dc.binaryType = 'arraybuffer'; } catch (_) {}
+          try { dc.bufferedAmountLowThreshold = WEBRTC_LOW_WATER; } catch (_) {}
           peerSession.mode = 'webrtc';
           renderPeerLists();
           updateChatHeader();
+          probeWebRTCRoute(peerSession, pc);
+          setTimeout(() => probeWebRTCRoute(peerSession, pc), 700);
         };
         dc.onclose = () => {
           if (peerSession.dc !== dc) return;
           peerSession.mode = 'relay';
+          peerSession.rtcRoute = '';
           renderPeerLists();
           updateChatHeader();
         };
         dc.onerror = () => {
           if (peerSession.dc !== dc) return;
           peerSession.mode = 'relay';
+          peerSession.rtcRoute = '';
           renderPeerLists();
           updateChatHeader();
         };
         dc.onmessage = (ev) => {
+          const raw = ev.data;
+          if (raw instanceof ArrayBuffer) {
+            const unpacked = unpackBinaryChunkFrame(raw);
+            if (unpacked) {
+              ingestIncomingChunkBytes(peerSession.id, unpacked.transferId, unpacked.index, unpacked.bytes);
+            }
+            return;
+          }
+          if (typeof Blob !== 'undefined' && raw instanceof Blob && typeof raw.arrayBuffer === 'function') {
+            raw.arrayBuffer().then((ab) => {
+              const unpacked = unpackBinaryChunkFrame(ab);
+              if (unpacked) {
+                ingestIncomingChunkBytes(peerSession.id, unpacked.transferId, unpacked.index, unpacked.bytes);
+              }
+            }).catch(() => {});
+            return;
+          }
           try {
-            const payload = JSON.parse(ev.data);
+            const payload = JSON.parse(raw);
             handlePeerPayload(peerSession.id, payload);
           } catch (_) {}
         };
@@ -1427,20 +1580,33 @@
       return 'relay';
     }
 
-    async function sendChunkToPeer(peerSession, payloadObj, forceRelay = false) {
-      const serialized = JSON.stringify(payloadObj);
+    // Lightweight fast-path ACK: prefers low-latency local DataChannel when open to avoid cloud WS roundtrips
+    function sendFastAckToPeer(peerSession, ackObj) {
+      if (peerSession.dc && peerSession.dc.readyState === 'open') {
+        try {
+          peerSession.dc.send(JSON.stringify(ackObj));
+          return;
+        } catch (_) {}
+      }
+      wsSend({ type: 'relay-data', to: peerSession.id, payload: ackObj }, false);
+    }
+
+    // Native binary ArrayBuffer chunk sender with automatic fallback to WebSocket Base64 relay
+    async function sendBinaryOrRelayChunk(peerSession, tx, chunkIndex, chunkBytes, forceRelay = false) {
       const rawMax = Number(peerSession.pc?.sctp?.maxMessageSize);
       const sctpMax = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 65536;
-      const safeMax = Math.max(16384, sctpMax - 256);
 
-      if (!forceRelay && peerSession.dc && peerSession.dc.readyState === 'open' && serialized.length <= safeMax) {
-        try {
-          peerSession.dc.send(serialized);
-          return 'webrtc';
-        } catch (_) {
-          closePeerWebRTC(peerSession);
-          renderPeerLists();
-          updateChatHeader();
+      if (!forceRelay && peerSession.dc && peerSession.dc.readyState === 'open') {
+        const frame = packBinaryChunkFrame(tx.idBytes, chunkIndex, chunkBytes);
+        if (frame.byteLength <= sctpMax) {
+          try {
+            peerSession.dc.send(frame.buffer);
+            return 'webrtc';
+          } catch (_) {
+            closePeerWebRTC(peerSession);
+            renderPeerLists();
+            updateChatHeader();
+          }
         }
       }
 
@@ -1448,6 +1614,13 @@
         const ready = await waitForWsOpen(5000);
         if (!ready) throw new Error('signaling_disconnected');
       }
+      const payloadObj = {
+        kind: 'file-chunk',
+        transferId: tx.transferId,
+        index: chunkIndex,
+        data: uint8ToBase64(chunkBytes),
+        byteLen: chunkBytes.byteLength
+      };
       if (!wsSend({ type: 'relay-data', to: peerSession.id, payload: payloadObj }, false)) {
         throw new Error('ws_send_failed');
       }
@@ -1534,7 +1707,7 @@
         titleEl.textContent = `单独发送：${name}`;
         badgeEl.style.display = 'inline-flex';
         badgeEl.className = p?.mode === 'webrtc' ? 'vi-badge ok' : 'vi-badge';
-        badgeEl.textContent = p?.mode === 'webrtc' ? 'P2P 直连' : '极速通道';
+        badgeEl.textContent = formatPeerWebRTCBadge(p, false);
         if (backAllBtn) backAllBtn.style.display = peers.size > 1 ? 'inline-flex' : 'none';
         inputEl.placeholder = `单独发送给 ${p ? p.nickname : currentChat} (Enter 发送，支持拖拽文件与 Ctrl+V 贴图)...`;
       }
@@ -1612,7 +1785,7 @@
       `;
 
       peers.forEach((p) => {
-        const modeTxt = p.mode === 'webrtc' ? 'P2P直连' : '极速通道';
+        const modeTxt = formatPeerWebRTCBadge(p, true);
         const safeId = ViApp.escapeHtml(p.id);
         html += `
           <div class="peer-row ${currentChat === p.id ? 'active' : ''}" data-sel="${safeId}" data-drop-peer="${safeId}">
@@ -1890,9 +2063,22 @@
         clearTimeout(ps.completeFallbackTimer);
         ps.completeFallbackTimer = null;
       }
+      if (ps.dcBackupEndTimer) {
+        clearTimeout(ps.dcBackupEndTimer);
+        ps.dcBackupEndTimer = null;
+      }
+      if (ps.watchdogTimer) {
+        clearTimeout(ps.watchdogTimer);
+        ps.watchdogTimer = null;
+      }
       if (typeof ps.wakeAck === 'function') {
         const fn = ps.wakeAck;
         ps.wakeAck = null;
+        fn();
+      }
+      if (typeof ps.wakeDrain === 'function') {
+        const fn = ps.wakeDrain;
+        ps.wakeDrain = null;
         fn();
       }
     }
@@ -2413,9 +2599,68 @@
       });
     }
 
+    function readBlobBytes(blob) {
+      if (!blob || blob.size === 0) return Promise.resolve(new Uint8Array(0));
+      if (typeof blob.arrayBuffer === 'function') {
+        return blob.arrayBuffer().then((ab) => new Uint8Array(ab));
+      }
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (reader.result instanceof ArrayBuffer) {
+            resolve(new Uint8Array(reader.result));
+            return;
+          }
+          const str = String(reader.result || '');
+          const comma = str.indexOf(',');
+          resolve(decodeBase64ToUint8(comma >= 0 ? str.slice(comma + 1) : str));
+        };
+        reader.onerror = reject;
+        if (typeof reader.readAsArrayBuffer === 'function') {
+          reader.readAsArrayBuffer(blob);
+        } else {
+          reader.readAsDataURL(blob);
+        }
+      });
+    }
+
+    function waitForDataChannelDrain(peerSession, dc, peerState) {
+      if (!dc || dc.readyState !== 'open' || dc.bufferedAmount <= WEBRTC_HIGH_WATER) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearInterval(poll);
+          try { if (typeof dc.removeEventListener === 'function') dc.removeEventListener('bufferedamountlow', onLow); } catch (_) {}
+          try { if (typeof dc.removeEventListener === 'function') dc.removeEventListener('close', done); } catch (_) {}
+          if (peerState && peerState.wakeDrain === done) peerState.wakeDrain = null;
+          resolve();
+        };
+        const onLow = () => {
+          if (!dc || dc.readyState !== 'open' || dc.bufferedAmount <= WEBRTC_HIGH_WATER) {
+            done();
+          }
+        };
+        if (peerState) peerState.wakeDrain = done;
+        try {
+          if (typeof dc.addEventListener === 'function') {
+            dc.addEventListener('bufferedamountlow', onLow);
+            dc.addEventListener('close', done);
+          }
+        } catch (_) {}
+        const poll = setInterval(() => {
+          if (!dc || dc.readyState !== 'open' || peerSession.dc !== dc || dc.bufferedAmount <= WEBRTC_LOW_WATER) {
+            done();
+          }
+        }, 12);
+      });
+    }
+
     async function retransmitMissingChunks(tx, peerSession, indices) {
       if (unmounted || tx.cancelled || !Array.isArray(indices)) return;
-      // Downgrade flaky WebRTC DataChannel if receiver had to request NACK retransmission
       if (peerSession.mode === 'webrtc') {
         closePeerWebRTC(peerSession);
         renderPeerLists();
@@ -2427,7 +2672,7 @@
         if (!Number.isInteger(i) || i < 0 || i >= tx.totalChunks) continue;
         try {
           const slice = tx.file.slice(i * tx.chunkSize, (i + 1) * tx.chunkSize);
-          const b64 = await blobToBase64(slice);
+          const bytes = await readBlobBytes(slice);
           wsSend({
             type: 'relay-data',
             to: peerSession.id,
@@ -2435,8 +2680,8 @@
               kind: 'file-chunk',
               transferId: tx.transferId,
               index: i,
-              data: b64,
-              byteLen: slice.size
+              data: uint8ToBase64(bytes),
+              byteLen: bytes.byteLength
             }
           }, true);
         } catch (_) {
@@ -2452,9 +2697,34 @@
 
     async function streamTransferToPeer(tx, peerSession, peerState) {
       let forceRelay = false;
-      let webrtcProbed = false;
+      let watchdogArmed = false;
+      let blackholeTriggered = false;
+      let lastSentTransport = 'relay';
 
-      for (let i = 0; i < tx.totalChunks; i++) {
+      const armFirstAckWatchdog = () => {
+        if (watchdogArmed || peerState.watchdogTimer) return;
+        watchdogArmed = true;
+        // Parallel non-blocking watchdog: ZERO pause on healthy WebRTC, auto-falls back to WS relay in 1.8s if DataChannel is a blackhole
+        peerState.watchdogTimer = setTimeout(() => {
+          peerState.watchdogTimer = null;
+          if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+          if (peerState.ackedChunks === 0 && !forceRelay) {
+            blackholeTriggered = true;
+            forceRelay = true;
+            closePeerWebRTC(peerSession);
+            renderPeerLists();
+            updateChatHeader();
+            if (typeof peerState.wakeDrain === 'function') {
+              const fn = peerState.wakeDrain;
+              peerState.wakeDrain = null;
+              fn();
+            }
+          }
+        }, 1800);
+      };
+
+      let chunkIdx = 0;
+      while (chunkIdx < tx.totalChunks) {
         if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
         if (!peers.has(peerSession.id)) {
           peerState.status = 'disconnected';
@@ -2462,18 +2732,24 @@
           return;
         }
 
-        if (i - peerState.ackedChunks >= WINDOW_CHUNKS) {
-          await waitForReceiverWindow(peerState, 2200);
-          if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+        if (blackholeTriggered) {
+          blackholeTriggered = false;
+          chunkIdx = peerState.ackedChunks;
+          peerState.sentChunks = chunkIdx;
+          peerState.sentBytes = Math.min(tx.size, chunkIdx * tx.chunkSize);
         }
 
-        let slice;
-        let b64;
+        // Read up to 32 chunks (1.92 MiB) from disk in a single ArrayBuffer batch
+        const blockEndChunk = Math.min(tx.totalChunks, chunkIdx + BLOCK_READ_CHUNKS);
+        const byteStart = chunkIdx * tx.chunkSize;
+        const byteEnd = Math.min(tx.size, blockEndChunk * tx.chunkSize);
+
+        let blockBytes;
         try {
-          slice = tx.file.slice(i * tx.chunkSize, (i + 1) * tx.chunkSize);
-          b64 = await blobToBase64(slice);
+          blockBytes = await readBlobBytes(tx.file.slice(byteStart, byteEnd));
         } catch (_) {
           if (unmounted || tx.cancelled) return;
+          clearPeerStateTimers(peerState);
           peerState.status = 'cancelled';
           if (peers.has(peerSession.id)) {
             sendControlToPeer(peerSession, { kind: 'file-cancel', transferId: tx.transferId });
@@ -2490,61 +2766,57 @@
           return;
         }
 
-        if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-        if (!peers.has(peerSession.id)) {
-          peerState.status = 'disconnected';
-          refreshOutgoingTransferUI(tx, true);
-          return;
-        }
-
-        let usedTransport = 'relay';
-        try {
-          usedTransport = await sendChunkToPeer(peerSession, {
-            kind: 'file-chunk',
-            transferId: tx.transferId,
-            index: i,
-            data: b64,
-            byteLen: slice.size
-          }, forceRelay);
-        } catch (_) {
-          if (unmounted || tx.cancelled) return;
-          peerState.status = 'disconnected';
-          refreshOutgoingTransferUI(tx, true);
-          return;
-        }
-
-        peerState.sentChunks = i + 1;
-        peerState.sentBytes = Math.min(tx.size, peerState.sentBytes + slice.size);
-        peerState.speedTracker.record(slice.size);
-        refreshOutgoingTransferUI(tx, i === 0 || i === tx.totalChunks - 1);
-
-        // First-window WebRTC delivery watchdog: if DataChannel is silently dead (e.g. MTU blackhole or half-open NAT),
-        // auto-downgrade to WebSocket relay and rewind unacked chunks in <1.8s so 1-on-1 transfers never stall!
-        if (!webrtcProbed && usedTransport === 'webrtc' && (i + 1 === ACK_EVERY_CHUNKS || i + 1 === tx.totalChunks)) {
-          webrtcProbed = true;
-          if (peerState.ackedChunks === 0) {
-            await waitForReceiverWindow(peerState, 1800);
-            if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-            if (peerState.ackedChunks === 0) {
-              forceRelay = true;
-              closePeerWebRTC(peerSession);
-              renderPeerLists();
-              updateChatHeader();
-              peerState.sentChunks = 0;
-              peerState.sentBytes = 0;
-              i = -1;
-              continue;
-            }
+        for (let i = chunkIdx; i < blockEndChunk; i++) {
+          if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+          if (!peers.has(peerSession.id)) {
+            peerState.status = 'disconnected';
+            refreshOutgoingTransferUI(tx, true);
+            return;
           }
+          if (blackholeTriggered) break;
+
+          const canUseWebRTC = !forceRelay && Boolean(peerSession.dc && peerSession.dc.readyState === 'open');
+          if (canUseWebRTC) {
+            if (peerSession.dc.bufferedAmount > WEBRTC_HIGH_WATER) {
+              await waitForDataChannelDrain(peerSession, peerSession.dc, peerState);
+              if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+              if (blackholeTriggered) break;
+            }
+          } else if (i - peerState.ackedChunks >= RELAY_WINDOW_CHUNKS) {
+            // Sliding-window flow control needed only on WebSocket relay path
+            await waitForReceiverWindow(peerState, 2200);
+            if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+          }
+
+          const relStart = (i - chunkIdx) * tx.chunkSize;
+          const relEnd = Math.min(blockBytes.byteLength, relStart + tx.chunkSize);
+          const chunkBytes = blockBytes.subarray(relStart, relEnd);
+
+          let usedTransport = 'relay';
+          try {
+            usedTransport = await sendBinaryOrRelayChunk(peerSession, tx, i, chunkBytes, forceRelay);
+          } catch (_) {
+            if (unmounted || tx.cancelled) return;
+            peerState.status = 'disconnected';
+            refreshOutgoingTransferUI(tx, true);
+            return;
+          }
+
+          lastSentTransport = usedTransport;
+          if (usedTransport === 'webrtc') {
+            armFirstAckWatchdog();
+          } else if (ws && ws.bufferedAmount > 512 * 1024) {
+            await new Promise((r) => setTimeout(r, 12));
+          }
+
+          peerState.sentChunks = i + 1;
+          peerState.sentBytes = Math.min(tx.size, peerState.sentBytes + chunkBytes.byteLength);
+          peerState.speedTracker.record(chunkBytes.byteLength);
+          refreshOutgoingTransferUI(tx, i === 0 || i === tx.totalChunks - 1);
         }
 
-        const isWebRTC = usedTransport === 'webrtc' && Boolean(peerSession.dc && peerSession.dc.readyState === 'open');
-        const dcBuffered = isWebRTC && peerSession.dc.bufferedAmount > 512 * 1024;
-        const wsBuffered = !isWebRTC && ws && ws.bufferedAmount > 384 * 1024;
-        if (dcBuffered || wsBuffered) {
-          await new Promise((r) => setTimeout(r, 22));
-        } else if (i % 12 === 11) {
-          await new Promise((r) => setTimeout(r, 2));
+        if (!blackholeTriggered) {
+          chunkIdx = blockEndChunk;
         }
       }
 
@@ -2555,20 +2827,118 @@
         return;
       }
 
+      // If WebRTC sent the payload but still has 0 ACKs at EOF (e.g. small <1.9MB file sent into a blackholed DataChannel),
+      // wait briefly for first ACK and seamlessly rewind over WebSocket relay if DataChannel was dead!
+      if (lastSentTransport === 'webrtc' && peerState.ackedChunks === 0 && tx.totalChunks > 0 && !forceRelay) {
+        await waitForReceiverWindow(peerState, 1800);
+        if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+        if (peerState.ackedChunks === 0 && peerState.status === 'streaming') {
+          forceRelay = true;
+          closePeerWebRTC(peerSession);
+          renderPeerLists();
+          updateChatHeader();
+          peerState.sentChunks = 0;
+          peerState.sentBytes = 0;
+          // Re-stream small file cleanly over WebSocket relay
+          for (let rIdx = 0; rIdx < tx.totalChunks; rIdx++) {
+            if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+            const slice = tx.file.slice(rIdx * tx.chunkSize, (rIdx + 1) * tx.chunkSize);
+            const bytes = await readBlobBytes(slice);
+            await sendBinaryOrRelayChunk(peerSession, tx, rIdx, bytes, true);
+            peerState.sentChunks = rIdx + 1;
+            peerState.sentBytes = Math.min(tx.size, peerState.sentBytes + bytes.byteLength);
+            peerState.speedTracker.record(bytes.byteLength);
+          }
+          lastSentTransport = 'relay';
+        }
+      }
+
+      if (peerState.watchdogTimer) {
+        clearTimeout(peerState.watchdogTimer);
+        peerState.watchdogTimer = null;
+      }
+
       peerState.rawElapsedSec = Math.max(0, (performance.now() - peerState.startedAt) / 1000);
       peerState.status = 'awaiting-complete';
       refreshOutgoingTransferUI(tx, true);
 
-      sendControlToPeer(peerSession, {
+      const eofMsg = {
         kind: 'file-end',
         transferId: tx.transferId,
         totalChunks: tx.totalChunks
-      });
+      };
+
+      // Send file-end in-order over ordered WebRTC DataChannel first so EOF never overtakes queued SCTP binary frames!
+      if (lastSentTransport === 'webrtc' && peerSession.dc && peerSession.dc.readyState === 'open') {
+        try {
+          peerSession.dc.send(JSON.stringify(eofMsg));
+          peerState.dcBackupEndTimer = setTimeout(() => {
+            peerState.dcBackupEndTimer = null;
+            if (!unmounted && !tx.cancelled && peerState.status === 'awaiting-complete' && peers.has(peerSession.id)) {
+              sendControlToPeer(peerSession, eofMsg);
+            }
+          }, 900);
+        } catch (_) {
+          sendControlToPeer(peerSession, eofMsg);
+        }
+      } else {
+        sendControlToPeer(peerSession, eofMsg);
+      }
 
       peerState.completeFallbackTimer = setTimeout(() => {
         if (unmounted || tx.cancelled || peerState.status !== 'awaiting-complete') return;
         markPeerTransferDone(tx, peerState);
       }, 6500);
+    }
+
+    // Shared zero-copy incoming chunk processor used by both binary ArrayBuffer WebRTC frames and Base64 WS fallback frames
+    function ingestIncomingChunkBytes(fromId, rawTransferId, idx, bytes) {
+      const transferId = sanitizeTransferId(rawTransferId);
+      const tr = incomingTransfers.get(transferId);
+      if (!tr || tr.fromId !== fromId || tr.state !== 'accepted' || !tr.chunks) return;
+
+      if (tr.acceptRetryTimer) {
+        clearInterval(tr.acceptRetryTimer);
+        tr.acceptRetryTimer = null;
+      }
+
+      if (!Number.isInteger(idx) || idx < 0 || idx >= tr.totalChunks) return;
+      if (tr.chunks[idx] instanceof Uint8Array) return;
+
+      tr.chunks[idx] = bytes;
+      tr.receivedChunks++;
+      tr.receivedBytes = tr.size > 0
+        ? Math.min(tr.size, tr.receivedBytes + bytes.byteLength)
+        : tr.receivedBytes + bytes.byteLength;
+      tr.speedTracker.record(bytes.byteLength);
+
+      const p = peers.get(fromId);
+      if (p && (tr.receivedChunks === 1 || tr.receivedChunks % ACK_EVERY_CHUNKS === 0 || tr.receivedChunks === tr.totalChunks)) {
+        sendFastAckToPeer(p, {
+          kind: 'file-ack',
+          transferId,
+          receivedChunks: tr.receivedChunks
+        });
+      }
+
+      const now = performance.now();
+      if (tr.receivedChunks === 1 || tr.receivedChunks === tr.totalChunks || now - tr.lastUiAt >= 60) {
+        tr.lastUiAt = now;
+        const pct = tr.size > 0
+          ? Math.min(99, Math.round((tr.receivedBytes / tr.size) * 100))
+          : Math.min(99, Math.round((tr.receivedChunks / Math.max(1, tr.totalChunks)) * 100));
+        updateTransferCard(transferId, {
+          pct,
+          label: `接收中 ${pct}%`,
+          statTone: '',
+          sizeText: `${ViApp.formatBytes(tr.receivedBytes)} / ${ViApp.formatBytes(tr.size)}`,
+          speedText: tr.speedTracker.getDisplay()
+        });
+      }
+
+      if (tr.eofReceived && tr.receivedChunks >= tr.totalChunks) {
+        finalizeIncomingTransfer(tr);
+      }
     }
 
     function handlePeerPayload(fromId, data) {
@@ -2748,8 +3118,12 @@
         const acked = Math.max(0, Number(data.receivedChunks) || 0);
         if (acked > peerState.ackedChunks) {
           peerState.ackedChunks = acked;
+          if (peerState.watchdogTimer) {
+            clearTimeout(peerState.watchdogTimer);
+            peerState.watchdogTimer = null;
+          }
         }
-        if (typeof peerState.wakeAck === 'function' && peerState.sentChunks - peerState.ackedChunks < WINDOW_CHUNKS) {
+        if (typeof peerState.wakeAck === 'function' && peerState.sentChunks - peerState.ackedChunks < RELAY_WINDOW_CHUNKS) {
           const fn = peerState.wakeAck;
           peerState.wakeAck = null;
           fn();
@@ -2817,59 +3191,14 @@
       }
 
       if (data.kind === 'file-chunk') {
-        const transferId = sanitizeTransferId(data.transferId);
-        const tr = incomingTransfers.get(transferId);
-        if (!tr || tr.fromId !== fromId || tr.state !== 'accepted' || !tr.chunks) return;
-
-        if (tr.acceptRetryTimer) {
-          clearInterval(tr.acceptRetryTimer);
-          tr.acceptRetryTimer = null;
-        }
-
         const idx = Number(data.index);
-        if (!Number.isInteger(idx) || idx < 0 || idx >= tr.totalChunks) return;
-        if (tr.chunks[idx] instanceof Uint8Array) return;
-
         let bytes;
         try {
           bytes = decodeBase64ToUint8(data.data);
         } catch (_) {
           return;
         }
-
-        tr.chunks[idx] = bytes;
-        tr.receivedChunks++;
-        tr.receivedBytes = tr.size > 0
-          ? Math.min(tr.size, tr.receivedBytes + bytes.byteLength)
-          : tr.receivedBytes + bytes.byteLength;
-        tr.speedTracker.record(bytes.byteLength);
-
-        if (tr.receivedChunks % ACK_EVERY_CHUNKS === 0 || tr.receivedChunks === tr.totalChunks) {
-          sendControlToPeer(p, {
-            kind: 'file-ack',
-            transferId,
-            receivedChunks: tr.receivedChunks
-          });
-        }
-
-        const now = performance.now();
-        if (tr.receivedChunks === 1 || tr.receivedChunks === tr.totalChunks || now - tr.lastUiAt >= 50) {
-          tr.lastUiAt = now;
-          const pct = tr.size > 0
-            ? Math.min(99, Math.round((tr.receivedBytes / tr.size) * 100))
-            : Math.min(99, Math.round((tr.receivedChunks / Math.max(1, tr.totalChunks)) * 100));
-          updateTransferCard(transferId, {
-            pct,
-            label: `接收中 ${pct}%`,
-            statTone: '',
-            sizeText: `${ViApp.formatBytes(tr.receivedBytes)} / ${ViApp.formatBytes(tr.size)}`,
-            speedText: tr.speedTracker.getDisplay()
-          });
-        }
-
-        if (tr.eofReceived && tr.receivedChunks >= tr.totalChunks) {
-          finalizeIncomingTransfer(tr);
-        }
+        ingestIncomingChunkBytes(fromId, data.transferId, idx, bytes);
         return;
       }
 
@@ -2922,6 +3251,9 @@
             sentBytes: 0,
             ackedChunks: 0,
             wakeAck: null,
+            wakeDrain: null,
+            watchdogTimer: null,
+            dcBackupEndTimer: null,
             completeFallbackTimer: null,
             startedAt: 0,
             rawElapsedSec: 0,
@@ -2932,6 +3264,7 @@
 
         const tx = {
           transferId,
+          idBytes: encodeTransferIdBytes(transferId),
           file,
           name: file.name,
           size: file.size,

@@ -3585,6 +3585,42 @@
       'Conecta un dispositivo primero (clic a la izquierda, QR o ID de 6 dígitos)',
       'Connectez d’abord un appareil (clic à gauche, code QR ou ID à 6 chiffres)',
       'Bitte zuerst ein Gerät verbinden (links anklicken, QR scannen oder 6-stellige ID)'
+    ],
+    'P2P 局域网直连': [
+      'P2P LAN Direct',
+      'P2P 同一LAN直結',
+      'P2P 로컬 LAN 직결',
+      'P2P 區域網直連',
+      'P2P LAN Directo',
+      'P2P LAN Direct',
+      'P2P-LAN-Direkt'
+    ],
+    '局域网直连': [
+      'LAN Direct',
+      'LAN直結',
+      'LAN 직결',
+      '區域網直連',
+      'LAN Directo',
+      'LAN Direct',
+      'LAN-Direkt'
+    ],
+    'P2P 跨网直连': [
+      'P2P WAN Direct',
+      'P2P ネットワーク越え直結',
+      'P2P 외부망 직결',
+      'P2P 跨網直連',
+      'P2P WAN Directo',
+      'P2P WAN Direct',
+      'P2P-WAN-Direkt'
+    ],
+    '跨网直连': [
+      'WAN Direct',
+      'WAN直結',
+      'WAN 직결',
+      '跨網直連',
+      'WAN Directo',
+      'WAN Direct',
+      'WAN-Direkt'
     ]
   };
 

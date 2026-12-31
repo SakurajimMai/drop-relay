@@ -32,7 +32,7 @@
   </g>
   <text x="72" y="49" font-size="24" font-weight="700" fill="#f3f4f6">DropRelay Architecture Overview</text>
   <text x="72" y="70" font-size="12.5" fill="#8c92a1">Web Relay UI · LAN P2P Devices · AI MCP Clients → Single-Binary Go Core → 6-in-1 Cloud Storage &amp; Dual Databases</text>
-  <text x="1248" y="49" text-anchor="end" font-size="12" fill="#ffb37a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">drop-relay · v1.2.2</text>
+  <text x="1248" y="49" text-anchor="end" font-size="12" fill="#ffb37a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">drop-relay · v1.2.3</text>
 
   <!-- Column A: Clients & Entrypoints -->
   <rect x="32" y="104" width="264" height="620" rx="16" fill="#14161e" stroke="#252834"/>
