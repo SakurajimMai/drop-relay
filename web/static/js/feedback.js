@@ -71,9 +71,12 @@
       <div class="fb-layout">
         <div class="card fb-hero-card">
           <div class="fb-hero-head">
-            <div>
-              <h2 class="card-title">${viIcon('messageSquare', 26)}<span>游客反馈与功能建议</span></h2>
-              <p class="card-subtitle">欢迎提出新功能许愿、使用问题或公益站点改进建议 · 优秀建议将被管理员标记为「已采纳」并公开回复</p>
+            <div class="card-head">
+              <div class="card-icon-badge" aria-hidden="true">${viIcon('messageSquare', 22)}</div>
+              <div class="card-head-body">
+                <h1 class="card-title"><span>游客反馈与功能建议</span></h1>
+                <p class="card-subtitle">欢迎提出新功能许愿、使用问题或公益站点改进建议 · 优秀建议将被管理员标记为「已采纳」并公开回复</p>
+              </div>
             </div>
             <div class="fb-stats-strip" id="fbHeroStats">
               <span class="fb-stat-pill"><span>公开建议</span> <strong id="fbStatTotal">0</strong></span>

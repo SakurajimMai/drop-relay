@@ -458,7 +458,10 @@
     container.innerHTML = `
       <div class="p2p-wrapper" id="p2pWrapper" data-mobile-pane="chat">
         <header class="p2p-header">
-          <div class="p2p-title">${viIcon('bolt', 20)}<span>局域网飞传 · P2P 跨屏极速互传</span></div>
+          <div class="p2p-title">
+            <span class="p2p-title-badge" aria-hidden="true">${viIcon('bolt', 16)}</span>
+            <span class="p2p-title-text">局域网飞传 · P2P 跨屏极速互传</span>
+          </div>
           <div class="p2p-header-actions">
             <button type="button" class="chip-btn" id="p2pQrBtn">${viIcon('qr', 14)}<span>扫码配对</span></button>
             <button type="button" class="chip-btn" id="p2pLinkBtn">${viIcon('link', 14)}<span>复制直连链接</span></button>

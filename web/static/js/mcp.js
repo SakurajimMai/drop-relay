@@ -236,14 +236,16 @@
       wrapper.innerHTML = `
         <div class="card mcp-hero-card">
           <div class="mcp-hero-top">
-            <div>
-              <h1 class="card-title mcp-title-left">
-                ${viIcon('plug', 26)}
-                <span>MCP 智能接入中心</span>
-              </h1>
-              <p class="card-subtitle mcp-subtitle-left">
-                内置标准 Model Context Protocol (Streamable HTTP + SSE + CLI Stdio)，让 AI 助手一句话完成文件/代码暂存、4 位提取码分发与跨设备提取。
-              </p>
+            <div class="card-head">
+              <div class="card-icon-badge" aria-hidden="true">${viIcon('plug', 22)}</div>
+              <div class="card-head-body">
+                <h1 class="card-title mcp-title-left">
+                  <span>MCP 智能接入中心</span>
+                </h1>
+                <p class="card-subtitle mcp-subtitle-left">
+                  内置标准 Model Context Protocol (Streamable HTTP + SSE + CLI Stdio)，让 AI 助手一句话完成文件/代码暂存、4 位提取码分发与跨设备提取。
+                </p>
+              </div>
             </div>
             <div id="mcpLiveStatusMount" class="mcp-live-status-wrap" role="status" aria-live="polite"></div>
           </div>

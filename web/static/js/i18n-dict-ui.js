@@ -3928,6 +3928,16 @@
       'Soumettez vos idées et signalements sans inscription avec anonymisation automatique de la vie privée et suivi en direct des réponses officielles',
       'Funktionswünsche und Fehlerberichte ohne Login einreichen – mit automatischem Datenschutz sowie Live-Status offizieller Antworten und Übernahmen'
     ],
+    '选择图片文件': [
+      'Select Images',
+      '画像を選択',
+      '이미지 선택',
+      '選擇圖片檔案',
+      'Seleccionar imágenes',
+      'Choisir des images',
+      'Bilder auswählen'
+    ],
+    '：': [':', '：', ':', '：', ':', ' :', ':'],
     '。': ['.', '。', '.', '。', '.', '.', '.']
   };
 

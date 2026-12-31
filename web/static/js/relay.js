@@ -123,8 +123,13 @@
 
     container.innerHTML = `
       <div class="card">
-        <h2 class="card-title">${viIcon(cfg.icon, 26)}<span>${cfg.title}</span></h2>
-        <p class="card-subtitle">${cfg.subtitle}</p>
+        <div class="card-head">
+          <div class="card-icon-badge" aria-hidden="true">${viIcon(cfg.icon, 22)}</div>
+          <div class="card-head-body">
+            <h1 class="card-title"><span>${cfg.title}</span></h1>
+            <p class="card-subtitle">${cfg.subtitle}</p>
+          </div>
+        </div>
 
         <div class="status-bar" id="relayStatusBar">
           <div class="status-bar-top">
@@ -2234,7 +2239,7 @@
           aria-label="在此输入或粘贴纯文本、密码凭据、API Token、代码片段或配置内容（底层字节级原样保存）..."
         ></textarea>
 
-        <div class="settings-grid">
+        <div class="settings-grid settings-grid--tri">
           <div class="field-block">
             <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>自动物理销毁时间</span></label>
             <select id="ttlSelect" class="vi-select">
@@ -2255,7 +2260,7 @@
             </div>
           </div>
 
-          <div class="field-block full">
+          <div class="field-block">
             <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护 (可选)</span></span>
             <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
               <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
@@ -2294,15 +2299,19 @@
         </div>
         ${!isImg ? `
           <div class="drop-batch-actions">
-            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('file', 13)}<span>批量选择文件</span></button>
-            <button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 13)}<span>选择整个文件夹批量添加</span></button>
+            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('file', 14)}<span>批量选择文件</span></button>
+            <button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 14)}<span>选择整个文件夹批量添加</span></button>
           </div>
-        ` : ''}
+        ` : `
+          <div class="drop-batch-actions">
+            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('images', 14)}<span>选择图片文件</span></button>
+          </div>
+        `}
       </div>
 
       <div id="selectedQueueMount"></div>
 
-      <div class="settings-grid">
+      <div class="settings-grid ${isImg ? 'settings-grid--tri' : ''}">
         <div class="field-block">
           <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>自动物理销毁时间</span></label>
           <select id="ttlSelect" class="vi-select">
@@ -2338,7 +2347,7 @@
           </div>
         `}
 
-        <div class="field-block ${isImg ? 'full' : ''}">
+        <div class="field-block">
           <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护</span></span>
           <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
             <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
