@@ -64,19 +64,30 @@
       return `${r}秒`;
     },
 
-    // Smartly parses 4-digit (or 6-digit) code even if user pasted a full share URL
+    // Smartly parses 4-digit (or 6-digit) code even if user pasted a full share URL or hash link
     parsePinInput(raw, digits = 4) {
       const s = String(raw || '').trim();
-      if (s.includes('://') || s.includes('?')) {
+      if (!s) return '';
+      if (s.includes('://') || s.includes('?') || s.includes('#') || s.startsWith('/')) {
         try {
-          const qIdx = s.indexOf('?');
-          if (qIdx !== -1) {
-            const params = new URLSearchParams(s.slice(qIdx));
-            const c = params.get(digits === 6 ? 'connect' : 'code') || params.get('id');
-            if (c && new RegExp(`^\\d{${digits}}$`).test(c)) {
-              return c;
+          const u = new URL(s, window.location.origin);
+          const keys = digits === 6 ? ['connect', 'pair', 'id', 'code'] : ['code', 'id'];
+          for (const k of keys) {
+            const val = (u.searchParams.get(k) || '').trim();
+            const m = val.match(new RegExp(`^(\\d{${digits}})\\b`));
+            if (m) return m[1];
+          }
+          if (u.hash && u.hash.length > 1) {
+            const hashRaw = u.hash.slice(1).replace(/^[/?]+/, '');
+            const hp = new URLSearchParams(hashRaw);
+            for (const k of keys) {
+              const val = (hp.get(k) || '').trim();
+              const m = val.match(new RegExp(`^(\\d{${digits}})\\b`));
+              if (m) return m[1];
             }
           }
+          // Do not scrape digits out of host IP addresses or ports when raw input is a URL
+          return '';
         } catch (_) {}
       }
       return s.replace(/\D/g, '').slice(0, digits);
@@ -148,15 +159,20 @@
       return `/api/qr?size=${size}&text=${encodeURIComponent(text)}`;
     },
 
-    showQRModal({ title = '手机扫码提取', subtitle = '', code = '', url = '' }) {
+    showQRModal({ title = '手机扫码提取', subtitle = '', code = '', badgeLabel = '提取码', url = '', copyMsg = '专属直连链接已复制' }) {
       const modal = document.getElementById('qrModal');
       document.getElementById('qrModalTitle').textContent = title;
       document.getElementById('qrModalSub').textContent = subtitle || url;
       document.getElementById('qrModalImg').src = ViApp.qrImageUrl(url, 260);
-      document.getElementById('qrModalCodeBadge').textContent = code ? `提取码: ${code}` : '';
+      document.getElementById('qrModalCodeBadge').textContent = code ? `${badgeLabel}: ${code}` : '';
       const copyBtn = document.getElementById('qrModalCopyLinkBtn');
-      copyBtn.onclick = () => ViApp.copyText(url, '专属直连链接已复制');
+      copyBtn.onclick = () => ViApp.copyText(url, copyMsg);
       modal.classList.add('open');
+    },
+
+    closeQRModal() {
+      const modal = document.getElementById('qrModal');
+      if (modal) modal.classList.remove('open');
     },
 
     confirmDialog({ title = '安全确认', message = '', confirmText = '确认执行', danger = true }) {
@@ -442,12 +458,19 @@
       } catch (_) {}
     },
 
-    resolveRoute(pathname) {
+    resolveRoute(pathname, search = window.location.search) {
       if (pathname === '/img') return 'img';
       if (pathname === '/txt') return 'txt';
       if (pathname === '/p2p' || pathname === '/qq') return 'p2p';
       if (pathname === '/mcp-hub') return 'mcp-hub';
       if (pathname === '/feedback') return 'feedback';
+      if (search) {
+        try {
+          const sp = new URLSearchParams(search);
+          const conn = (sp.get('connect') || sp.get('pair') || '').trim();
+          if (/^\d{6}$/.test(conn)) return 'p2p';
+        } catch (_) {}
+      }
       return 'pan';
     },
 

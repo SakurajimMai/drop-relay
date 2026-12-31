@@ -2005,6 +2005,103 @@
         fr: `Retours et Suggestions - Communauté - DropRelay`,
         de: `Gäste-Feedback & Vorschläge - Community - DropRelay`
       })
+    },
+    // P2P QR Auto-Pairing & Pending File Confirmation dynamic messages
+    {
+      re: /^使用手机相机、微信或对端「扫一扫」扫描，自动与\s+(.+)\s+\((\d{6})\)\s+建立点对点连接$/,
+      fn: (m, l) => pick(l, {
+        en: `Scan with your phone camera or peer scanner to auto-pair with ${m[1]} (${m[2]})`,
+        ja: `スマホのカメラまたは「QRをスキャン」で読み取ると ${m[1]} (${m[2]}) と自動ペアリングします`,
+        ko: `휴대폰 카메라나 상대방 QR 스캔으로 읽으면 ${m[1]} (${m[2]}) 기기와 자동 연결됩니다`,
+        'zh-TW': `使用手機相機、微信或對端「掃一掃」掃描，自動與 ${m[1]} (${m[2]}) 建立點對點連線`,
+        es: `Escanea con la cámara para emparejar automáticamente con ${m[1]} (${m[2]})`,
+        fr: `Scannez avec l’appareil photo pour vous appairer automatiquement à ${m[1]} (${m[2]})`,
+        de: `Mit Smartphone-Kamera scannen, um automatisch mit ${m[1]} (${m[2]}) zu koppeln`
+      })
+    },
+    {
+      re: /^正在与设备\s+\((\d{6})\)\s+自动配对连接\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Auto-pairing with device (${m[1]})...`,
+        ja: `端末 (${m[1]}) と自動ペアリング接続中...`,
+        ko: `기기 (${m[1]})와 자동 페어링 연결 중...`,
+        'zh-TW': `正在與裝置 (${m[1]}) 自動配對連線...`,
+        es: `Emparejando automáticamente con (${m[1]})...`,
+        fr: `Appairage automatique avec l’appareil (${m[1]})...`,
+        de: `Automatische Kopplung mit Gerät (${m[1]})...`
+      })
+    },
+    {
+      re: /^等待设备\s+\((\d{6})\)\s+响应，正在自动重试配对\s+\((\d+)\/(\d+)\)\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Waiting for device (${m[1]}), retrying auto-pair (${m[2]}/${m[3]})...`,
+        ja: `端末 (${m[1]}) の応答を待機中、自動再試行 (${m[2]}/${m[3]})...`,
+        ko: `기기 (${m[1]}) 응답 대기 중, 자동 재시도 (${m[2]}/${m[3]})...`,
+        'zh-TW': `等待裝置 (${m[1]}) 回應，正在自動重試配對 (${m[2]}/${m[3]})...`,
+        es: `Esperando al dispositivo (${m[1]}), reintentando (${m[2]}/${m[3]})...`,
+        fr: `En attente de (${m[1]}), nouvelle tentative (${m[2]}/${m[3]})...`,
+        de: `Warte auf Gerät (${m[1]}), Wiederholung (${m[2]}/${m[3]})...`
+      })
+    },
+    {
+      re: /^扫码自动配对成功：已与\s+(.+)\s+\((\d{6})\)\s+建立连接$/,
+      fn: (m, l) => pick(l, {
+        en: `QR auto-paired: Connected with ${m[1]} (${m[2]})`,
+        ja: `QR自動ペアリング完了：${m[1]} (${m[2]}) と接続しました`,
+        ko: `QR 자동 페어링 성공: ${m[1]} (${m[2]}) 기기와 연결됨`,
+        'zh-TW': `掃碼自動配對成功：已與 ${m[1]} (${m[2]}) 建立連線`,
+        es: `Emparejado por QR: Conectado con ${m[1]} (${m[2]})`,
+        fr: `Appairage QR réussi : Connecté à ${m[1]} (${m[2]})`,
+        de: `QR-Kopplung erfolgreich: Verbunden mit ${m[1]} (${m[2]})`
+      })
+    },
+    {
+      re: /^已自动配对\s+(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Auto-paired with ${m[1]}`,
+        ja: `${m[1]} と自動ペアリングしました`,
+        ko: `${m[1]} 기기와 자동 페어링됨`,
+        'zh-TW': `已自動配對 ${m[1]}`,
+        es: `Emparejado con ${m[1]}`,
+        fr: `Appairé avec ${m[1]}`,
+        de: `Automatisch gekoppelt mit ${m[1]}`
+      })
+    },
+    {
+      re: /^(.+)\s+\((\d{6})\)\s+已扫码与您自动配对$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} (${m[2]}) scanned your QR code and auto-paired`,
+        ja: `${m[1]} (${m[2]}) がQRをスキャンして自動ペアリングしました`,
+        ko: `${m[1]} (${m[2]}) 기기가 QR을 스캔하여 자동 페어링되었습니다`,
+        'zh-TW': `${m[1]} (${m[2]}) 已掃碼與您自動配對`,
+        es: `${m[1]} (${m[2]}) escaneó tu QR y se emparejó automáticamente`,
+        fr: `${m[1]} (${m[2]}) a scanné votre QR et s’est appairé`,
+        de: `${m[1]} (${m[2]}) hat Ihren QR-Code gescannt und gekoppelt`
+      })
+    },
+    {
+      re: /^(.+)\s+已扫码自动配对$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} auto-paired via QR`,
+        ja: `${m[1]} がQRスキャンで接続しました`,
+        ko: `${m[1]} QR 자동 페어링 완료`,
+        'zh-TW': `${m[1]} 已掃碼自動配對`,
+        es: `${m[1]} emparejado por QR`,
+        fr: `${m[1]} appairé par QR`,
+        de: `${m[1]} per QR gekoppelt`
+      })
+    },
+    {
+      re: /^收到\s+(\d+)\s*个待确认文件\s*\((.+)\)$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} incoming file(s) awaiting confirmation (${m[2]})`,
+        ja: `受信確認待ちファイル ${m[1]} 件 (${m[2]})`,
+        ko: `수신 확인 대기 파일 ${m[1]}개 (${m[2]})`,
+        'zh-TW': `收到 ${m[1]} 個待確認檔案 (${m[2]})`,
+        es: `${m[1]} archivo(s) esperando confirmación (${m[2]})`,
+        fr: `${m[1]} fichier(s) en attente de confirmation (${m[2]})`,
+        de: `${m[1]} Datei(en) warten auf Bestätigung (${m[2]})`
+      })
     }
   ];
 

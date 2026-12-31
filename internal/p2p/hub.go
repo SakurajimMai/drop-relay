@@ -2,11 +2,13 @@ package p2p
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"math/big"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -15,10 +17,14 @@ import (
 )
 
 const (
-	writeWait      = 10 * time.Second
-	pongWait       = 55 * time.Second
-	pingPeriod     = 25 * time.Second
-	maxMessageSize = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + 64KB base64 fallback chunks)
+	writeWait          = 10 * time.Second
+	pongWait           = 55 * time.Second
+	pingPeriod         = 25 * time.Second
+	enqueueWait        = 2 * time.Second
+	defaultGracePeriod = 8 * time.Second
+	maxGraceQueueLen   = 64
+	sendBufferCap      = 512
+	maxMessageSize     = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
 )
 
 // PeerInfo describes an online peer visible in LAN discovery or pairing events.
@@ -32,40 +38,59 @@ type wsMessage struct {
 	ID       string          `json:"id,omitempty"`
 	To       string          `json:"to,omitempty"`
 	From     string          `json:"from,omitempty"`
+	Via      string          `json:"via,omitempty"`
+	Silent   bool            `json:"silent,omitempty"`
 	Nickname string          `json:"nickname,omitempty"`
 	LANPeers []PeerInfo      `json:"lan_peers,omitempty"`
+	LANIPs   []string        `json:"lan_ips,omitempty"`
 	Signal   json.RawMessage `json:"signal,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	Error    string          `json:"error,omitempty"`
 }
 
 type client struct {
-	hub      *Hub
-	conn     *websocket.Conn
-	sendMu   sync.Mutex
-	closed   bool
-	send     chan []byte
+	hub           *Hub
+	conn          *websocket.Conn
+	done          chan struct{}
+	closeOnce     sync.Once
+	send          chan []byte
+	id            string
+	token         string
+	nickname      string
+	lanGroup      string
+	paired        map[string]bool
+	explicitLeave bool
+}
+
+type graceSession struct {
 	id       string
+	token    string
 	nickname string
 	lanGroup string
 	paired   map[string]bool
+	queued   []wsMessage
+	timer    *time.Timer
 }
 
 // Hub coordinates 6-digit device IDs, same-LAN discovery, WebRTC SDP/ICE signaling,
-// and zero-disk memory relay fallback between paired peers.
+// reconnect session preservation, and zero-disk memory relay fallback between paired peers.
 type Hub struct {
-	mu       sync.RWMutex
-	clients  map[string]*client
-	upgrader websocket.Upgrader
+	mu             sync.RWMutex
+	clients        map[string]*client
+	grace          map[string]*graceSession
+	reconnectGrace time.Duration
+	upgrader       websocket.Upgrader
 }
 
 // NewHub creates a new P2P signaling hub.
 func NewHub() *Hub {
 	return &Hub{
-		clients: make(map[string]*client),
+		clients:        make(map[string]*client),
+		grace:          make(map[string]*graceSession),
+		reconnectGrace: defaultGracePeriod,
 		upgrader: websocket.Upgrader{
-			ReadBufferSize:  16 * 1024,
-			WriteBufferSize: 16 * 1024,
+			ReadBufferSize:  32 * 1024,
+			WriteBufferSize: 32 * 1024,
 			CheckOrigin: func(r *http.Request) bool {
 				return true
 			},
@@ -77,7 +102,29 @@ func NewHub() *Hub {
 func (h *Hub) OnlineCount() int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return len(h.clients)
+	return len(h.clients) + len(h.grace)
+}
+
+func constantTimeTokenMatch(a, b string) bool {
+	if len(a) < 8 || len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func sanitizeToken(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) > 96 {
+		s = s[:96]
+	}
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		valid := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'
+		if !valid {
+			return ""
+		}
+	}
+	return s
 }
 
 // HandleWS upgrades HTTP requests to WebSocket for P2P signaling.
@@ -88,12 +135,64 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reqID := strings.TrimSpace(r.URL.Query().Get("id"))
+	reqToken := sanitizeToken(r.URL.Query().Get("token"))
 	nickname := sanitizeNickname(r.URL.Query().Get("nickname"))
 	lanGroup := deriveLANGroup(r)
+	lanIPs := discoverLocalLANIPs()
+
+	var evictedOld *client
+	var queuedMsgs []wsMessage
 
 	h.mu.Lock()
-	assignedID := reqID
-	if !isSixDigits(assignedID) || h.clients[assignedID] != nil {
+	assignedID := ""
+	restoredPaired := make(map[string]bool)
+
+	if isSixDigits(reqID) {
+		if gs, inGrace := h.grace[reqID]; inGrace && constantTimeTokenMatch(gs.token, reqToken) {
+			// Same tab reconnected within grace window after mobile sleep / Wi-Fi blip
+			if gs.timer != nil {
+				gs.timer.Stop()
+			}
+			delete(h.grace, reqID)
+			assignedID = reqID
+			if nickname == "" {
+				nickname = gs.nickname
+			}
+			for pid := range gs.paired {
+				if peer, ok := h.clients[pid]; ok {
+					restoredPaired[pid] = true
+					peer.paired[assignedID] = true
+				} else if peerGrace, ok := h.grace[pid]; ok {
+					restoredPaired[pid] = true
+					peerGrace.paired[assignedID] = true
+				}
+			}
+			queuedMsgs = gs.queued
+		} else if old, active := h.clients[reqID]; active && constantTimeTokenMatch(old.token, reqToken) {
+			// Same tab reconnected before half-open old TCP socket hit pongWait
+			assignedID = reqID
+			if nickname == "" {
+				nickname = old.nickname
+			}
+			for pid := range old.paired {
+				if pid == assignedID {
+					continue
+				}
+				if peer, ok := h.clients[pid]; ok {
+					restoredPaired[pid] = true
+					peer.paired[assignedID] = true
+				} else if peerGrace, ok := h.grace[pid]; ok {
+					restoredPaired[pid] = true
+					peerGrace.paired[assignedID] = true
+				}
+			}
+			evictedOld = old
+		} else if h.clients[reqID] == nil && h.grace[reqID] == nil {
+			assignedID = reqID
+		}
+	}
+
+	if assignedID == "" {
 		assignedID = h.allocateSixDigitLocked()
 	}
 	if nickname == "" {
@@ -103,22 +202,33 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	c := &client{
 		hub:      h,
 		conn:     conn,
-		send:     make(chan []byte, 128),
+		done:     make(chan struct{}),
+		send:     make(chan []byte, sendBufferCap),
 		id:       assignedID,
+		token:    reqToken,
 		nickname: nickname,
 		lanGroup: lanGroup,
-		paired:   make(map[string]bool),
+		paired:   restoredPaired,
 	}
 	h.clients[assignedID] = c
 	lanPeers := h.lanPeersForLocked(c)
 	h.mu.Unlock()
+
+	if evictedOld != nil {
+		evictedOld.closeDone()
+		_ = evictedOld.conn.Close()
+	}
 
 	c.enqueue(wsMessage{
 		Type:     "welcome",
 		ID:       assignedID,
 		Nickname: nickname,
 		LANPeers: lanPeers,
+		LANIPs:   lanIPs,
 	})
+	for _, qm := range queuedMsgs {
+		c.enqueue(qm)
+	}
 	h.broadcastLANGroup(lanGroup)
 
 	go c.writePump()
@@ -130,14 +240,14 @@ func (h *Hub) allocateSixDigitLocked() string {
 		n, err := rand.Int(rand.Reader, big.NewInt(900000))
 		if err == nil {
 			id := fmt.Sprintf("%06d", 100000+n.Int64())
-			if h.clients[id] == nil {
+			if h.clients[id] == nil && h.grace[id] == nil {
 				return id
 			}
 		}
 	}
 	for i := 100000; i <= 999999; i++ {
 		id := fmt.Sprintf("%06d", i)
-		if h.clients[id] == nil {
+		if h.clients[id] == nil && h.grace[id] == nil {
 			return id
 		}
 	}
@@ -155,40 +265,87 @@ func (h *Hub) lanPeersForLocked(self *client) []PeerInfo {
 			Nickname: other.nickname,
 		})
 	}
+	for _, gs := range h.grace {
+		if gs.id == self.id || gs.lanGroup != self.lanGroup {
+			continue
+		}
+		peers = append(peers, PeerInfo{
+			ID:       gs.id,
+			Nickname: gs.nickname,
+		})
+	}
+	sort.Slice(peers, func(i, j int) bool {
+		return peers[i].ID < peers[j].ID
+	})
 	return peers
 }
 
 func (h *Hub) broadcastLANGroup(lanGroup string) {
+	type lanUpdate struct {
+		target *client
+		peers  []PeerInfo
+	}
 	h.mu.RLock()
-	targets := make([]*client, 0, 8)
+	updates := make([]lanUpdate, 0, 8)
 	for _, c := range h.clients {
 		if c.lanGroup == lanGroup {
-			targets = append(targets, c)
+			updates = append(updates, lanUpdate{
+				target: c,
+				peers:  h.lanPeersForLocked(c),
+			})
 		}
 	}
-	for _, c := range targets {
-		peers := h.lanPeersForLocked(c)
-		c.enqueue(wsMessage{
+	h.mu.RUnlock()
+
+	for _, u := range updates {
+		u.target.enqueue(wsMessage{
 			Type:     "lan-peers",
-			LANPeers: peers,
+			LANPeers: u.peers,
 		})
 	}
-	h.mu.RUnlock()
 }
 
 func (h *Hub) removeClient(c *client) {
 	var notifyPeers []*client
+	heldInGrace := false
+
 	h.mu.Lock()
 	if cur, ok := h.clients[c.id]; ok && cur == c {
 		delete(h.clients, c.id)
-		for pid := range c.paired {
-			if peerClient, exists := h.clients[pid]; exists {
-				delete(peerClient.paired, c.id)
-				notifyPeers = append(notifyPeers, peerClient)
+		if c.token != "" && !c.explicitLeave && h.reconnectGrace > 0 {
+			pairedCopy := make(map[string]bool, len(c.paired))
+			for pid := range c.paired {
+				pairedCopy[pid] = true
+			}
+			gs := &graceSession{
+				id:       c.id,
+				token:    c.token,
+				nickname: c.nickname,
+				lanGroup: c.lanGroup,
+				paired:   pairedCopy,
+			}
+			gs.timer = time.AfterFunc(h.reconnectGrace, func() {
+				h.expireGrace(c.id, gs)
+			})
+			h.grace[c.id] = gs
+			heldInGrace = true
+		} else {
+			for pid := range c.paired {
+				if peerClient, exists := h.clients[pid]; exists {
+					delete(peerClient.paired, c.id)
+					notifyPeers = append(notifyPeers, peerClient)
+				} else if peerGrace, exists := h.grace[pid]; exists {
+					delete(peerGrace.paired, c.id)
+				}
 			}
 		}
 	}
 	h.mu.Unlock()
+
+	c.closeDone()
+	if heldInGrace {
+		return
+	}
 
 	for _, p := range notifyPeers {
 		p.enqueue(wsMessage{
@@ -197,32 +354,77 @@ func (h *Hub) removeClient(c *client) {
 		})
 	}
 	h.broadcastLANGroup(c.lanGroup)
-	c.closeSend()
 }
 
-func (c *client) closeSend() {
-	c.sendMu.Lock()
-	if !c.closed {
-		c.closed = true
-		close(c.send)
+func (h *Hub) expireGrace(id string, gs *graceSession) {
+	var notifyPeers []*client
+	h.mu.Lock()
+	cur, ok := h.grace[id]
+	if !ok || cur != gs {
+		h.mu.Unlock()
+		return
 	}
-	c.sendMu.Unlock()
+	delete(h.grace, id)
+	for pid := range gs.paired {
+		if peerClient, exists := h.clients[pid]; exists {
+			delete(peerClient.paired, id)
+			notifyPeers = append(notifyPeers, peerClient)
+		} else if peerGrace, exists := h.grace[pid]; exists {
+			delete(peerGrace.paired, id)
+		}
+	}
+	h.mu.Unlock()
+
+	for _, p := range notifyPeers {
+		p.enqueue(wsMessage{
+			Type: "peer-left",
+			From: id,
+		})
+	}
+	h.broadcastLANGroup(gs.lanGroup)
+}
+
+func (c *client) closeDone() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+	})
+}
+
+func isDroppableBroadcast(msgType string) bool {
+	return msgType == "lan-peers" || msgType == "pong"
 }
 
 func (c *client) enqueue(msg wsMessage) {
+	select {
+	case <-c.done:
+		return
+	default:
+	}
+
 	raw, err := json.Marshal(msg)
 	if err != nil {
 		return
 	}
-	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
-	if c.closed {
-		return
-	}
+
 	select {
 	case c.send <- raw:
+		return
+	case <-c.done:
+		return
 	default:
-		// Drop only if client receive buffer is completely stalled.
+	}
+
+	if isDroppableBroadcast(msg.Type) {
+		return
+	}
+
+	// Apply bounded backpressure for signaling & relay-data frames so bursts never silently drop chunks or ACKs.
+	timer := time.NewTimer(enqueueWait)
+	defer timer.Stop()
+	select {
+	case c.send <- raw:
+	case <-c.done:
+	case <-timer.C:
 	}
 }
 
@@ -257,6 +459,12 @@ func (c *client) handleMessage(msg wsMessage) {
 	case "ping":
 		c.enqueue(wsMessage{Type: "pong"})
 
+	case "leave":
+		c.hub.mu.Lock()
+		c.explicitLeave = true
+		c.hub.mu.Unlock()
+		_ = c.conn.Close()
+
 	case "update-profile":
 		newName := sanitizeNickname(msg.Nickname)
 		if newName == "" {
@@ -284,46 +492,94 @@ func (c *client) handleMessage(msg wsMessage) {
 	case "pair-request":
 		targetID := strings.TrimSpace(msg.To)
 		if targetID == "" || targetID == c.id {
-			c.enqueue(wsMessage{Type: "pair-error", Error: "不能连接本机设备 ID"})
+			if !msg.Silent {
+				c.enqueue(wsMessage{Type: "pair-error", Error: "不能连接本机设备 ID"})
+			}
 			return
 		}
+
+		via := sanitizeVia(msg.Via)
 
 		c.hub.mu.Lock()
 		target, ok := c.hub.clients[targetID]
-		if !ok {
+		if ok {
+			c.paired[targetID] = true
+			target.paired[c.id] = true
+			myName := c.nickname
+			targetName := target.nickname
 			c.hub.mu.Unlock()
+
+			// Notify initiator so it creates WebRTC offer and adds device to session list.
 			c.enqueue(wsMessage{
-				Type:  "pair-error",
-				From:  targetID,
-				Error: fmt.Sprintf("设备 %s 当前不在线，请确认对方已打开页面", targetID),
+				Type:     "pair-ready",
+				From:     targetID,
+				Nickname: targetName,
+				Via:      via,
+				Silent:   msg.Silent,
+			})
+			// Notify receiver so it prepares WebRTC answer, closes QR modal if open, and adds initiator to session list.
+			target.enqueue(wsMessage{
+				Type:     "pair-incoming",
+				From:     c.id,
+				Nickname: myName,
+				Via:      via,
+				Silent:   msg.Silent,
 			})
 			return
 		}
-		c.paired[targetID] = true
-		target.paired[c.id] = true
-		myName := c.nickname
-		targetName := target.nickname
-		c.hub.mu.Unlock()
 
-		// Notify initiator so it creates WebRTC offer and adds device to session list.
+		if gs, inGrace := c.hub.grace[targetID]; inGrace {
+			c.paired[targetID] = true
+			gs.paired[c.id] = true
+			myName := c.nickname
+			targetName := gs.nickname
+			if len(gs.queued) < maxGraceQueueLen {
+				gs.queued = append(gs.queued, wsMessage{
+					Type:     "pair-incoming",
+					From:     c.id,
+					Nickname: myName,
+					Via:      via,
+					Silent:   msg.Silent,
+				})
+			}
+			c.hub.mu.Unlock()
+
+			c.enqueue(wsMessage{
+				Type:     "pair-ready",
+				From:     targetID,
+				Nickname: targetName,
+				Via:      via,
+				Silent:   msg.Silent,
+			})
+			return
+		}
+
+		c.hub.mu.Unlock()
 		c.enqueue(wsMessage{
-			Type:     "pair-ready",
-			From:     targetID,
-			Nickname: targetName,
-		})
-		// Notify receiver so it prepares WebRTC answer and adds initiator to session list.
-		target.enqueue(wsMessage{
-			Type:     "pair-incoming",
-			From:     c.id,
-			Nickname: myName,
+			Type:   "pair-error",
+			From:   targetID,
+			Via:    via,
+			Silent: msg.Silent,
+			Error:  fmt.Sprintf("设备 %s 当前不在线，请确认对方已打开页面", targetID),
 		})
 
 	case "signal":
 		targetID := strings.TrimSpace(msg.To)
-		c.hub.mu.RLock()
+		c.hub.mu.Lock()
 		allowed := c.paired[targetID]
 		target := c.hub.clients[targetID]
-		c.hub.mu.RUnlock()
+		if allowed && target == nil {
+			if gs, inGrace := c.hub.grace[targetID]; inGrace && len(gs.queued) < maxGraceQueueLen {
+				gs.queued = append(gs.queued, wsMessage{
+					Type:   "signal",
+					From:   c.id,
+					Signal: msg.Signal,
+				})
+			}
+			c.hub.mu.Unlock()
+			return
+		}
+		c.hub.mu.Unlock()
 		if !allowed || target == nil {
 			return
 		}
@@ -335,10 +591,21 @@ func (c *client) handleMessage(msg wsMessage) {
 
 	case "relay-data":
 		targetID := strings.TrimSpace(msg.To)
-		c.hub.mu.RLock()
+		c.hub.mu.Lock()
 		allowed := c.paired[targetID]
 		target := c.hub.clients[targetID]
-		c.hub.mu.RUnlock()
+		if allowed && target == nil {
+			if gs, inGrace := c.hub.grace[targetID]; inGrace && len(gs.queued) < maxGraceQueueLen {
+				gs.queued = append(gs.queued, wsMessage{
+					Type:    "relay-data",
+					From:    c.id,
+					Payload: msg.Payload,
+				})
+			}
+			c.hub.mu.Unlock()
+			return
+		}
+		c.hub.mu.Unlock()
 		if !allowed || target == nil {
 			return
 		}
@@ -359,12 +626,12 @@ func (c *client) writePump() {
 
 	for {
 		select {
-		case msg, ok := <-c.send:
+		case <-c.done:
 			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if !ok {
-				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
+			_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+			return
+		case msg := <-c.send:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				return
 			}
@@ -389,6 +656,15 @@ func isSixDigits(s string) bool {
 	return true
 }
 
+func sanitizeVia(s string) string {
+	switch strings.TrimSpace(s) {
+	case "qr", "lan", "manual", "resume":
+		return strings.TrimSpace(s)
+	default:
+		return ""
+	}
+}
+
 func sanitizeNickname(s string) string {
 	s = strings.TrimSpace(s)
 	runes := []rune(s)
@@ -404,14 +680,17 @@ func deriveLANGroup(r *http.Request) string {
 		ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
 	}
 	if ipStr == "" {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err == nil {
-			ipStr = host
-		} else {
-			ipStr = r.RemoteAddr
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			ipStr = xri
 		}
 	}
-	ip := net.ParseIP(ipStr)
+	if ipStr == "" {
+		ipStr = r.RemoteAddr
+	}
+	if host, _, err := net.SplitHostPort(ipStr); err == nil {
+		ipStr = host
+	}
+	ip := net.ParseIP(strings.Trim(ipStr, "[]"))
 	if ip == nil {
 		return "local-lan"
 	}
@@ -422,4 +701,98 @@ func deriveLANGroup(r *http.Request) string {
 		return fmt.Sprintf("pub-%d.%d.%d", v4[0], v4[1], v4[2])
 	}
 	return "pub6-" + ip.Mask(net.CIDRMask(64, 128)).String()
+}
+
+func isVirtualInterfaceName(name string) bool {
+	low := strings.ToLower(strings.TrimSpace(name))
+	prefixes := []string{"lo", "docker", "br-", "veth", "virbr", "cni", "flannel", "calico", "tun", "tap", "wg", "tailscale", "utun"}
+	for _, p := range prefixes {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func lanIPPriority(ip net.IP, ifaceName string) int {
+	score := 100
+	if isVirtualInterfaceName(ifaceName) {
+		score += 500
+	}
+	v4 := ip.To4()
+	if v4 == nil {
+		return score + 900
+	}
+	switch {
+	case v4[0] == 192 && v4[1] == 168:
+		score += 10
+	case v4[0] == 10:
+		score += 20
+	case v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31:
+		score += 30
+	default:
+		score += 60
+	}
+	return score
+}
+
+func discoverLocalLANIPs() []string {
+	type cand struct {
+		ip   string
+		prio int
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	cands := make([]cand, 0, 4)
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			var ip net.IP
+			switch v := a.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			if ip == nil || ip.IsLoopback() {
+				continue
+			}
+			v4 := ip.To4()
+			if v4 == nil || v4.IsLinkLocalUnicast() {
+				continue
+			}
+			s := v4.String()
+			if seen[s] {
+				continue
+			}
+			seen[s] = true
+			cands = append(cands, cand{
+				ip:   s,
+				prio: lanIPPriority(v4, iface.Name),
+			})
+		}
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		if cands[i].prio != cands[j].prio {
+			return cands[i].prio < cands[j].prio
+		}
+		return cands[i].ip < cands[j].ip
+	})
+	if len(cands) > 6 {
+		cands = cands[:6]
+	}
+	out := make([]string, 0, len(cands))
+	for _, c := range cands {
+		out = append(out, c.ip)
+	}
+	return out
 }

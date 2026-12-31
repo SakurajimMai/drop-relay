@@ -3232,7 +3232,255 @@
       'Basculer le thème clair ou sombre',
       'Helles oder dunkles Design umschalten'
     ],
-    '跟随浏览器语言': ['Follow Browser', 'ブラウザ言語に追従', '브라우저 언어 따르기', '跟隨瀏覽器語言', 'Idioma del navegador', 'Langue du navigateur', 'Browsersprache']
+    '跟随浏览器语言': ['Follow Browser', 'ブラウザ言語に追従', '브라우저 언어 따르기', '跟隨瀏覽器語言', 'Idioma del navegador', 'Langue du navigateur', 'Browsersprache'],
+
+    // ================= P2P Smart QR Auto-Pairing & Batch Confirm-to-Receive =================
+    '正在与扫码设备自动配对连接...': [
+      'Auto-pairing with scanned device...',
+      'スキャンした端末と自動ペアリング中...',
+      '스캔한 기기와 자동 페어링 연결 중...',
+      '正在與掃碼裝置自動配對連線...',
+      'Emparejando automáticamente con el dispositivo escaneado...',
+      'Appairage automatique avec l’appareil scanné...',
+      'Automatische Kopplung mit gescanntem Gerät...'
+    ],
+    '有待确认接收的文件': [
+      'Incoming files awaiting confirmation',
+      '受信確認待ちのファイルがあります',
+      '수신 확인 대기 중인 파일이 있습니다',
+      '有待確認接收的檔案',
+      'Archivos entrantes pendientes de confirmación',
+      'Fichiers entrants en attente de confirmation',
+      'Eingehende Dateien warten auf Bestätigung'
+    ],
+    '全部接收': ['Accept All', 'すべて受信', '모두 수락', '全部接收', 'Aceptar todo', 'Tout accepter', 'Alle annehmen'],
+    '全部拒绝': ['Decline All', 'すべて拒否', '모두 거절', '全部拒絕', 'Rechazar todo', 'Tout refuser', 'Alle ablehnen'],
+    '查看会话': ['View Chat', 'チャットを表示', '대화 보기', '查看會話', 'Ver sesión', 'Voir session', 'Chat anzeigen'],
+    '查看全部会话与群发广播': [
+      'View all chats & broadcast to all peers',
+      '全チャット表示＆接続端末へ一括送信',
+      '모든 대화 보기 및 전체 기기 브로드캐스트',
+      '查看全部會話與群發廣播',
+      'Ver todos los chats y difundir a todos',
+      'Voir toutes les sessions et diffuser à tous',
+      'Alle Chats anzeigen & an alle senden'
+    ],
+    '扫码一键自动配对': [
+      'QR Code Instant Auto-Pairing',
+      'QRコード自動ペアリング',
+      'QR 코드 즉시 자동 페어링',
+      '掃碼一鍵自動配對',
+      'Emparejamiento automático por QR',
+      'Appairage automatique par code QR',
+      'Automatische QR-Kopplung'
+    ],
+    '我的配对码': ['My QR Code', '自分のQRコード', '내 페어링 QR', '我的配對碼', 'Mi código QR', 'Mon code QR', 'Mein QR-Code'],
+    '扫一扫连对方': ['Scan Peer QR', 'QRをスキャン', '상대방 QR 스캔', '掃一掃連對方', 'Escanear QR', 'Scanner un QR', 'QR scannen'],
+    '扫码访问地址：': ['LAN Address:', 'スキャン接続先：', '스캔 접속 주소:', '掃碼造訪位址：', 'Dirección LAN:', 'Adresse LAN :', 'LAN-Adresse:'],
+    'P2P 自动配对二维码': ['P2P Auto-Pairing QR Code', 'P2P自動ペアリングQR', 'P2P 자동 페어링 QR 코드', 'P2P 自動配對二維碼', 'Código QR de emparejamiento P2P', 'Code QR d’appairage P2P', 'P2P-Pairing-QR-Code'],
+    '配对 ID:': ['Pairing ID:', 'ペアリングID:', '페어링 ID:', '配對 ID:', 'ID de par:', 'ID d’appairage :', 'Pairing-ID:'],
+    '等待对方扫码... 扫码后将自动配对并进入会话': [
+      'Waiting for scan... Auto-pairs and opens session immediately upon scan',
+      'スキャン待機中... 読み取ると自動でペアリングしチャットへ移動します',
+      '스캔 대기 중... 스캔 즉시 자동 페어링되어 대화창으로 이동합니다',
+      '等待對方掃碼... 掃碼後將自動配對並進入會話',
+      'Esperando escaneo... Se emparejará y abrirá el chat automáticamente',
+      'En attente de scan... Appairage et ouverture automatiques dès le scan',
+      'Warte auf Scan... Koppelt und öffnet den Chat automatisch nach dem Scan'
+    ],
+    '复制直连配对链接': [
+      'Copy Direct Auto-Pair Link',
+      '直結自動ペアリングURLをコピー',
+      '자동 페어링 직결 링크 복사',
+      '複製直連配對連結',
+      'Copiar enlace de auto-emparejamiento',
+      'Copier le lien d’appairage direct',
+      'Direkten Auto-Pairing-Link kopieren'
+    ],
+    '对准另一台设备的配对二维码，识别成功后将自动完成配对': [
+      'Point at the other device’s pairing QR code to auto-pair immediately',
+      '相手端末のペアリングQRを映すと自動で接続されます',
+      '다른 기기의 페어링 QR 코드를 비추면 자동으로 연결됩니다',
+      '對準另一台裝置的配對二維碼，識別成功後將自動完成配對',
+      'Apunta al código QR del otro dispositivo para emparejar al instante',
+      'Visez le code QR de l’autre appareil pour un appairage automatique',
+      'Auf den QR-Code des anderen Geräts richten, um automatisch zu koppeln'
+    ],
+    '点击下方按钮开启摄像头扫码，或拍摄/选择二维码图片': [
+      'Start camera scanner below, or capture / pick a QR code image',
+      '下のボタンでカメラを起動するか、QR画像を選択してください',
+      '아래 버튼으로 카메라 스캔을 시작하거나 QR 이미지를 선택하세요',
+      '點擊下方按鈕開啟攝影機掃碼，或拍攝/選擇二維碼圖片',
+      'Inicia la cámara abajo o selecciona una imagen con el código QR',
+      'Activez la caméra ci-dessous ou choisissez une image de code QR',
+      'Kamera unten starten oder ein QR-Code-Bild aufnehmen/auswählen'
+    ],
+    '启动摄像头扫码': ['Start Camera Scan', 'カメラでスキャン', '카메라 스캔 시작', '啟動攝影機掃碼', 'Iniciar cámara', 'Démarrer la caméra', 'Kamera-Scan starten'],
+    '停止摄像头': ['Stop Camera', 'カメラを停止', '카메라 중지', '停止攝影機', 'Detener cámara', 'Arrêter la caméra', 'Kamera stoppen'],
+    '拍照 / 选图识别': ['Scan QR Image', '画像から認識', '사진 / 이미지 인식', '拍照 / 選圖識別', 'Imagen QR', 'Image QR', 'QR-Bild scannen'],
+    '粘贴配对链接或输入对方 6 位 ID': [
+      'Paste pairing URL or enter 6-digit ID',
+      'ペアリングURLを貼付または6桁IDを入力',
+      '페어링 링크 붙여넣기 또는 6자리 ID 입력',
+      '貼上配對連結或輸入對方 6 位 ID',
+      'Pega el enlace o introduce el ID de 6 dígitos',
+      'Collez le lien ou saisissez l’ID à 6 chiffres',
+      'Pairing-Link einfügen oder 6-stellige ID eingeben'
+    ],
+    '立即配对': ['Pair Now', '今すぐ接続', '즉시 페어링', '立即配對', 'Emparejar', 'Appairer', 'Jetzt koppeln'],
+    '当前浏览器暂不支持页内摄像头解码，请直接用手机系统相机扫码，或在下方输入对方 6 位 ID': [
+      'In-page QR decoding is unavailable in this browser; scan with your phone’s system camera or enter the 6-digit ID below',
+      'このブラウザはページ内QR認識に未対応です。標準カメラアプリでスキャンするか下に6桁IDを入力してください',
+      '현재 브라우저는 페이지 내 QR 스캔을 지원하지 않습니다. 기본 카메라 앱으로 스캔하거나 아래에 6자리 ID를 입력하세요',
+      '目前瀏覽器暫不支援頁內攝影機解碼，請直接用手機系統相機掃碼，或在下方輸入對方 6 位 ID',
+      'Este navegador no admite escaneo QR integrado; usa la cámara del teléfono o ingresa el ID de 6 dígitos abajo',
+      'Ce navigateur ne prend pas en charge le scan QR intégré ; utilisez l’appareil photo du téléphone ou l’ID à 6 chiffres',
+      'In-Page-QR-Scan wird hier nicht unterstützt; bitte Systemkamera nutzen oder unten 6-stellige ID eingeben'
+    ],
+    '未在二维码中识别到有效的 6 位配对 ID': [
+      'No valid 6-digit pairing ID found in QR code',
+      'QRコードから有効な6桁ペアリングIDを検出できませんでした',
+      'QR 코드에서 유효한 6자리 페어링 ID를 찾지 못했습니다',
+      '未在二維碼中識別到有效的 6 位配對 ID',
+      'No se encontró un ID válido de 6 dígitos en el QR',
+      'Aucun ID d’appairage à 6 chiffres valide trouvé dans le QR',
+      'Keine gültige 6-stellige Pairing-ID im QR-Code gefunden'
+    ],
+    '不能扫描本机自己的配对二维码': [
+      'Cannot scan your own device’s pairing QR code',
+      '自分自身のペアリングQRコードはスキャンできません',
+      '현재 기기 자신의 페어링 QR 코드는 스캔할 수 없습니다',
+      '不能掃描本機自己的配對二維碼',
+      'No puedes escanear tu propio código QR',
+      'Impossible de scanner votre propre code QR',
+      'Eigener Pairing-QR-Code kann nicht gescannt werden'
+    ],
+    '当前浏览器不支持页内扫码，请使用手机系统相机扫码或直接输入 6 位 ID': [
+      'In-page scanning is not supported here; use your phone camera or enter the 6-digit ID',
+      'ページ内スキャン非対応です。スマホの標準カメラまたは6桁IDをご利用ください',
+      '페이지 내 스캔을 지원하지 않습니다. 기본 카메라 앱이나 6자리 ID를 사용하세요',
+      '目前瀏覽器不支援頁內掃碼，請使用手機系統相機掃碼或直接輸入 6 位 ID',
+      'Escaneo integrado no compatible; usa la cámara del sistema o el ID de 6 dígitos',
+      'Scan intégré non pris en charge ; utilisez la caméra système ou l’ID à 6 chiffres',
+      'In-Page-Scan nicht unterstützt; bitte Systemkamera oder 6-stellige ID nutzen'
+    ],
+    '当前环境无法访问摄像头（需 HTTPS 或本地安全上下文），请使用系统相机扫码': [
+      'Camera requires HTTPS or localhost; please scan with your phone’s system camera app',
+      'カメラ利用にはHTTPSまたはlocalhostが必要です。スマホの標準カメラでスキャンしてください',
+      '카메라 접근에는 HTTPS 또는 localhost가 필요합니다. 휴대폰 기본 카메라로 스캔하세요',
+      '目前環境無法存取攝影機（需 HTTPS 或本機安全內容），請使用系統相機掃碼',
+      'La cámara requiere HTTPS o localhost; escanea con la cámara del sistema',
+      'La caméra nécessite HTTPS ou localhost ; scannez avec l’appareil photo du téléphone',
+      'Kamerazugriff erfordert HTTPS oder localhost; bitte Systemkamera verwenden'
+    ],
+    '当前浏览器不支持二维码硬件识别，请使用手机系统相机直接扫码': [
+      'QR hardware decoding unavailable; please scan directly with your phone camera',
+      'QRデコード非対応のため、スマホのカメラで直接スキャンしてください',
+      'QR 하드웨어 인식을 지원하지 않습니다. 휴대폰 기본 카메라로 스캔하세요',
+      '目前瀏覽器不支援二維碼硬體識別，請使用手機系統相機直接掃碼',
+      'Decodificación QR no disponible; escanea directamente con la cámara del móvil',
+      'Décodage QR indisponible ; scannez directement avec l’appareil photo du mobile',
+      'QR-Erkennung nicht verfügbar; bitte direkt mit der Smartphone-Kamera scannen'
+    ],
+    '无法启动摄像头，请检查摄像头权限或直接使用系统相机扫码': [
+      'Unable to start camera; check camera permissions or use your phone’s camera app',
+      'カメラを起動できません。権限を確認するか標準カメラでスキャンしてください',
+      '카메라를 시작할 수 없습니다. 권한을 확인하거나 기본 카메라 앱을 사용하세요',
+      '無法啟動攝影機，請檢查權限或直接使用系統相機掃碼',
+      'No se pudo iniciar la cámara; revisa los permisos o usa la cámara del sistema',
+      'Impossible de démarrer la caméra ; vérifiez les permissions ou utilisez l’appareil photo',
+      'Kamera konnte nicht gestartet werden; Berechtigung prüfen oder Systemkamera nutzen'
+    ],
+    '当前浏览器暂不支持图片二维码识别，请使用手机相机扫码或输入 6 位 ID': [
+      'Image QR decoding is not supported in this browser; use your phone camera or enter the 6-digit ID',
+      'このブラウザは画像QR認識に未対応です。カメラでスキャンするか6桁IDを入力してください',
+      '이 브라우저는 이미지 QR 인식을 지원하지 않습니다. 카메라 스캔 또는 6자리 ID를 입력하세요',
+      '目前瀏覽器暫不支援圖片二維碼識別，請使用手機相機掃碼或輸入 6 位 ID',
+      'Reconocimiento QR en imagen no compatible; usa la cámara o el ID de 6 dígitos',
+      'Lecture QR sur image non prise en charge ; utilisez la caméra ou l’ID à 6 chiffres',
+      'QR-Bilderkennung wird hier nicht unterstützt; Kamera oder 6-stellige ID verwenden'
+    ],
+    '图片中未识别到有效配对二维码，请重试或输入 6 位 ID': [
+      'No valid pairing QR code detected in image; retry or enter the 6-digit ID',
+      '画像からペアリングQRを検出できませんでした。再試行するか6桁IDを入力してください',
+      '이미지에서 유효한 페어링 QR을 찾지 못했습니다. 다시 시도하거나 6자리 ID를 입력하세요',
+      '圖片中未識別到有效配對二維碼，請重試或輸入 6 位 ID',
+      'No se detectó un QR válido en la imagen; reintenta o escribe el ID de 6 dígitos',
+      'Aucun QR d’appairage détecté dans l’image ; réessayez ou entrez l’ID à 6 chiffres',
+      'Kein gültiger Pairing-QR im Bild erkannt; erneut versuchen oder 6-stellige ID eingeben'
+    ],
+    '二维码图片解析失败，请直接输入对方 6 位 ID': [
+      'Failed to parse QR image; please enter the peer’s 6-digit ID directly',
+      'QR画像の解析に失敗しました。6桁IDを直接入力してください',
+      'QR 이미지 분석 실패. 상대방의 6자리 ID를 직접 입력하세요',
+      '二維碼圖片解析失敗，請直接輸入對方 6 位 ID',
+      'Error al analizar la imagen QR; introduce el ID de 6 dígitos',
+      'Échec de lecture de l’image QR ; saisissez directement l’ID à 6 chiffres',
+      'QR-Bild konnte nicht gelesen werden; bitte 6-stellige ID direkt eingeben'
+    ],
+    '已自动切换至该设备会话': [
+      'Switched to this device’s chat session',
+      'この端末のチャットへ自動切替しました',
+      '해당 기기의 대화창으로 자동 전환되었습니다',
+      '已自動切換至該裝置會話',
+      'Cambiado a la sesión de este dispositivo',
+      'Basculé vers la session de cet appareil',
+      'Zur Sitzung dieses Geräts gewechselt'
+    ],
+    '已切换至该设备的会话': [
+      'Switched to this device’s session',
+      'この端末のセッションに切り替えました',
+      '해당 기기의 세션으로 전환되었습니다',
+      '已切換至該裝置的會話',
+      'Cambiado a la sesión del dispositivo',
+      'Basculé vers la session de l’appareil',
+      'Zur Gerätesitzung gewechselt'
+    ],
+    '已取消自动配对': [
+      'Auto-pairing cancelled',
+      '自動ペアリングをキャンセルしました',
+      '자동 페어링이 취소되었습니다',
+      '已取消自動配對',
+      'Auto-emparejamiento cancelado',
+      'Appairage automatique annulé',
+      'Automatische Kopplung abgebrochen'
+    ],
+    '请先连接至少一台设备（扫码配对、点击左侧同网设备或输入对方 6 位 ID）': [
+      'Connect at least one device first (scan QR, click a nearby LAN peer, or enter a 6-digit ID)',
+      '先に端末を接続してください（QRスキャン・同一LAN端末クリック・6桁ID入力）',
+      '먼저 기기를 연결하세요 (QR 페어링, 왼쪽 동일 네트워크 기기 클릭 또는 6자리 ID 입력)',
+      '請先連線至少一台裝置（掃碼配對、點擊左側同網裝置或輸入對方 6 位 ID）',
+      'Conecta primero un dispositivo (escanear QR, clic en LAN cercana o ID de 6 dígitos)',
+      'Connectez d’abord un appareil (scan QR, appareil LAN à gauche ou ID à 6 chiffres)',
+      'Bitte zuerst ein Gerät verbinden (QR scannen, LAN-Gerät anklicken oder 6-stellige ID eingeben)'
+    ],
+    '直连配对链接已复制，发给对方打开即自动配对': [
+      'Direct auto-pairing URL copied — open it on the other device to pair automatically',
+      '自動ペアリングURLをコピーしました。相手端末で開くと自動接続されます',
+      '자동 페어링 링크가 복사되었습니다. 상대 기기에서 열면 즉시 자동 연결됩니다',
+      '直連配對連結已複製，傳給對方開啟即自動配對',
+      'Enlace copiado; ábrelo en el otro dispositivo para emparejar automáticamente',
+      'Lien copié ; ouvrez-le sur l’autre appareil pour un appairage automatique',
+      'Auto-Pairing-Link kopiert – auf dem anderen Gerät öffnen zum automatischen Koppeln'
+    ],
+    '直连配对链接已复制，打开即可自动配对': [
+      'Direct auto-pairing URL copied — open it to pair automatically',
+      '自動ペアリングURLをコピーしました。開くだけで自動接続されます',
+      '자동 페어링 링크 복사됨 — 열기만 하면 자동으로 페어링됩니다',
+      '直連配對連結已複製，開啟即可自動配對',
+      'Enlace copiado; ábrelo para emparejar automáticamente',
+      'Lien copié ; ouvrez-le pour appairer automatiquement',
+      'Link kopiert – zum automatischen Koppeln öffnen'
+    ],
+    '请输入有效的 6 位配对 ID 或直连配对链接': [
+      'Please enter a valid 6-digit pairing ID or direct pairing URL',
+      '有効な6桁ペアリングIDまたは直結リンクを入力してください',
+      '유효한 6자리 페어링 ID 또는 직결 링크를 입력하세요',
+      '請輸入有效的 6 位配對 ID 或直連配對連結',
+      'Introduce un ID válido de 6 dígitos o un enlace de emparejamiento',
+      'Saisissez un ID à 6 chiffres valide ou un lien d’appairage direct',
+      'Bitte gültige 6-stellige Pairing-ID oder direkten Link eingeben'
+    ]
   };
 
   window.ViI18nDictUI = UI_PHRASES;

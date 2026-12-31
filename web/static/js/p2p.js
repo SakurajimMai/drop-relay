@@ -1,12 +1,16 @@
-// LAN P2P Fast Transfer (/p2p & /qq): WebRTC DataChannel + Built-in Go WebSocket Signaling & LAN Discovery
+// LAN P2P Fast Transfer (/p2p & /qq): WebRTC DataChannel + Built-in Go WebSocket Signaling, QR Auto-Pairing & Verified Confirm-to-Receive
 (function () {
   const NICK_KEY = 'vitoolbox_p2p_nickname_v1';
-  const ID_KEY = 'vitoolbox_p2p_device_id_v1';
-  const ID_TS_KEY = 'vitoolbox_p2p_device_ts_v1';
+  const TAB_ID_KEY = 'droprelay_p2p_tab_id_v2';
+  const TAB_TS_KEY = 'droprelay_p2p_tab_ts_v2';
+  const TAB_TOKEN_KEY = 'droprelay_p2p_tab_token_v2';
   const CONFIRM_RECV_KEY = 'vitoolbox_p2p_confirm_recv_v1';
 
-  const CHUNK_SIZE = 48 * 1024; // 48 KB raw -> ~64 KB base64 (well under 256 KB WS maxMessageSize & WebRTC 64 KB frame safe limit)
-  const MAX_TOTAL_CHUNKS = 250000; // ~12 GB upper safety guard against malformed offers
+  // 32 KB raw -> 43,692 B base64 -> ~43.8 KB JSON (safely below 64 KB WebRTC SCTP maxMessageSize across Chrome/Safari/iOS/Firefox)
+  const CHUNK_SIZE = 32 * 1024;
+  const WINDOW_CHUNKS = 24; // ~768 KB sliding window in flight; prevents WebRTC & WS relay buffer drops
+  const ACK_EVERY_CHUNKS = 8;
+  const MAX_TOTAL_CHUNKS = 380000; // ~12 GB upper safety guard against malformed offers
 
   const ICE_CONFIG = {
     iceServers: [
@@ -15,6 +19,28 @@
       { urls: 'stun:stun.aliyun.com:3478' }
     ]
   };
+
+  function randomHex(byteLen = 16) {
+    const arr = new Uint8Array(byteLen);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    let out = '';
+    for (let i = 0; i < arr.length; i++) {
+      out += arr[i].toString(16).padStart(2, '0');
+    }
+    return out;
+  }
+
+  function safeSessionGet(key) {
+    try { return sessionStorage.getItem(key); } catch (_) { return null; }
+  }
+
+  function safeSessionSet(key, val) {
+    try { sessionStorage.setItem(key, val); } catch (_) {}
+  }
 
   function generateNickname() {
     const adj = ['极速', '量子', '闪电', '星空', '隐秘', '光年', '赛博', '极客'];
@@ -27,41 +53,92 @@
   }
 
   function loadOrInitIdentity() {
-    let nick = localStorage.getItem(NICK_KEY);
+    let nick = '';
+    try { nick = localStorage.getItem(NICK_KEY) || ''; } catch (_) {}
     if (!nick) {
       nick = generateNickname();
-      localStorage.setItem(NICK_KEY, nick);
+      try { localStorage.setItem(NICK_KEY, nick); } catch (_) {}
     }
+
+    // Per-tab 6-digit device ID + secret resume token:
+    // - Same tab survives refresh / mobile Safari sleep-wake without zombie socket ID change
+    // - Separate tabs in the same browser never collide or overwrite each other's device ID
     const now = Date.now();
-    let devId = localStorage.getItem(ID_KEY);
-    const ts = Number(localStorage.getItem(ID_TS_KEY) || 0);
+    let devId = safeSessionGet(TAB_ID_KEY) || '';
+    const ts = Number(safeSessionGet(TAB_TS_KEY) || 0);
     if (!devId || !/^\d{6}$/.test(devId) || now - ts > 24 * 3600 * 1000) {
       devId = String(Math.floor(100000 + Math.random() * 900000));
-      localStorage.setItem(ID_KEY, devId);
-      localStorage.setItem(ID_TS_KEY, String(now));
+      safeSessionSet(TAB_ID_KEY, devId);
+      safeSessionSet(TAB_TS_KEY, String(now));
     }
-    return { nick, devId };
+
+    let token = safeSessionGet(TAB_TOKEN_KEY) || '';
+    if (!token || token.length < 16) {
+      token = `p2p_${randomHex(16)}`;
+      safeSessionSet(TAB_TOKEN_KEY, token);
+    }
+
+    return { nick, devId, token };
   }
 
   function loadConfirmBeforeReceive() {
-    const raw = localStorage.getItem(CONFIRM_RECV_KEY);
-    if (raw === null) return true;
-    return raw !== 'false' && raw !== '0';
+    try {
+      const raw = localStorage.getItem(CONFIRM_RECV_KEY);
+      if (raw === null) return true;
+      return raw !== 'false' && raw !== '0';
+    } catch (_) {
+      return true;
+    }
   }
 
   function sanitizeTransferId(raw) {
     return String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   }
 
-  // Exact decoded byte count from a base64 string without allocating buffers (fallback if peer omits byteLen)
-  function calcBase64DecodedBytes(b64) {
+  function decodeBase64ToUint8(b64) {
     const s = String(b64 || '');
-    const len = s.length;
-    if (len === 0) return 0;
-    let pad = 0;
-    if (s.endsWith('==')) pad = 2;
-    else if (s.endsWith('=')) pad = 1;
-    return Math.max(0, Math.floor((len * 3) / 4) - pad);
+    if (!s) return new Uint8Array(0);
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  }
+
+  function isLoopbackHost(hostname) {
+    const h = String(hostname || '').trim().toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  }
+
+  function extractInitialConnectTarget() {
+    try {
+      const code = ViApp.parsePinInput(window.location.href, 6);
+      if (/^\d{6}$/.test(code)) return code;
+    } catch (_) {}
+    return '';
+  }
+
+  function stripConnectParamsFromUrl() {
+    try {
+      const u = new URL(window.location.href);
+      let changed = false;
+      ['connect', 'pair'].forEach((k) => {
+        if (u.searchParams.has(k)) {
+          u.searchParams.delete(k);
+          changed = true;
+        }
+      });
+      if (u.hash && (u.hash.includes('connect=') || u.hash.includes('pair='))) {
+        u.hash = '';
+        changed = true;
+      }
+      if (changed) {
+        const cleanPath = u.pathname === '/' ? '/p2p' : u.pathname;
+        const qs = u.searchParams.toString();
+        window.history.replaceState({}, '', cleanPath + (qs ? `?${qs}` : '') + u.hash);
+      }
+    } catch (_) {}
   }
 
   // Sliding-window (~850ms) + EWMA throughput tracker operating strictly on raw file bytes
@@ -124,7 +201,6 @@
     };
   }
 
-  // Safe completion speed formatter (clamps elapsed >= 0.05s; never produces NaN or Infinity)
   function formatAvgSpeedLabel(totalBytes, rawElapsedSec) {
     const bytes = Math.max(0, Number(totalBytes) || 0);
     const rawSec = Math.max(0, Number(rawElapsedSec) || 0);
@@ -146,16 +222,41 @@
     const ident = loadOrInitIdentity();
     let myId = ident.devId;
     let myNick = ident.nick;
+    const myToken = ident.token;
     let confirmBeforeReceive = loadConfirmBeforeReceive();
+
+    // Capture any ?connect=654321 QR target immediately before WebSocket handshake
+    const initialConnectId = extractInitialConnectTarget();
+    if (initialConnectId) {
+      stripConnectParamsFromUrl();
+    }
+    let pendingAutoPair = initialConnectId
+      ? { id: initialConnectId, attempts: 0, maxAttempts: 7, retryTimer: null }
+      : null;
+
     let ws = null;
+    let wsReadyWaiters = [];
+    const pendingWsMessages = [];
     let reconnectTimer = null;
     let unmounted = false;
+    let serverLanIps = [];
+    let selectedLanIp = '';
 
-    // Map<peerId, { id, nickname, pc, dc, mode: 'webrtc'|'relay', unread: 0 }>
+    // QR Pairing & Camera Scanner Modal state
+    let qrModalTab = 'show'; // 'show' | 'scan'
+    let scanStream = null;
+    let scanTimer = null;
+    let scanBusy = false;
+
+    // Map<peerId, PeerSession>
     const peers = new Map();
     let lanPeers = []; // [{ id, nickname }]
     let currentChat = 'all'; // 'all' or 6-digit peerId
     let unreadAll = 0;
+
+    // Deduplication ring for dual-path control packets
+    const seenCtrlIds = new Set();
+    const seenCtrlOrder = [];
 
     // Map<transferId, IncomingTransfer>
     const incomingTransfers = new Map();
@@ -167,7 +268,7 @@
       <div class="p2p-wrapper">
         <header class="p2p-header">
           <div class="p2p-title">${viIcon('bolt', 20)}<span>局域网飞传 · P2P 跨屏极速互传</span></div>
-          <div style="display:flex;gap:8px;align-items:center;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <button type="button" class="chip-btn" id="p2pQrBtn">${viIcon('qr', 14)}<span>扫码配对</span></button>
             <button type="button" class="chip-btn" id="p2pLinkBtn">${viIcon('link', 14)}<span>复制直连链接</span></button>
           </div>
@@ -205,7 +306,7 @@
                   id="p2pPeerInput"
                   class="pair-input"
                   inputmode="numeric"
-                  maxlength="80"
+                  maxlength="512"
                   placeholder="输入对方 6 位 ID"
                   autocomplete="off"
                 >
@@ -242,11 +343,37 @@
 
           <section class="p2p-chat">
             <div class="p2p-chat-top">
-              <div style="display:flex;align-items:center;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                 ${viIcon('users', 16)}
-                <span id="p2pChatTitle">当前频道：群发 (所有已连设备)</span>
+                <span id="p2pChatTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">当前频道：群发 (所有已连设备)</span>
               </div>
               <span id="p2pTransportBadge" class="vi-badge" style="display:none;"></span>
+            </div>
+
+            <div class="p2p-autopair-banner" id="p2pAutoPairBanner" style="display:none;">
+              <div class="p2p-autopair-info">
+                <span class="p2p-pulse-dot"></span>
+                <span id="p2pAutoPairText">正在与扫码设备自动配对连接...</span>
+              </div>
+              <button type="button" class="p2p-mini-cancel" id="p2pAutoPairCancelBtn">${viIcon('x', 11)}<span>取消</span></button>
+            </div>
+
+            <div class="p2p-pending-confirm-bar" id="p2pPendingConfirmBar" style="display:none;">
+              <div class="p2p-pending-confirm-text">
+                ${viIcon('shield', 15)}
+                <span id="p2pPendingConfirmSummary">有待确认接收的文件</span>
+              </div>
+              <div class="p2p-pending-confirm-btns">
+                <button type="button" class="p2p-act-btn accept compact" id="p2pAcceptAllBtn">
+                  ${viIcon('check', 13)}<span>全部接收</span>
+                </button>
+                <button type="button" class="p2p-act-btn reject compact" id="p2pRejectAllBtn">
+                  ${viIcon('x', 13)}<span>全部拒绝</span>
+                </button>
+                <button type="button" class="chip-btn compact" id="p2pFocusPendingBtn" style="display:none;">
+                  <span>查看会话</span>
+                </button>
+              </div>
             </div>
 
             <div class="p2p-messages" id="p2pMessages">
@@ -283,10 +410,379 @@
           </section>
         </div>
       </div>
+
+      <!-- P2P 专属扫码自动配对与扫一扫弹窗 -->
+      <div class="modal-backdrop" id="p2pPairModal" role="dialog" aria-modal="true" aria-labelledby="p2pPairModalTitle">
+        <div class="modal-dialog p2p-pair-dialog">
+          <button type="button" class="modal-close" id="p2pPairModalClose" aria-label="关闭弹窗">✕</button>
+          <h3 id="p2pPairModalTitle" class="p2p-pair-modal-title">扫码一键自动配对</h3>
+
+          <div class="p2p-pair-tabs" role="tablist">
+            <button type="button" class="p2p-pair-tab active" id="p2pTabShowBtn" role="tab" aria-selected="true">
+              ${viIcon('qr', 14)}<span>我的配对码</span>
+            </button>
+            <button type="button" class="p2p-pair-tab" id="p2pTabScanBtn" role="tab" aria-selected="false">
+              ${viIcon('scan', 14)}<span>扫一扫连对方</span>
+            </button>
+          </div>
+
+          <!-- 面板 1：展示本机二维码供手机/对端扫描 -->
+          <div id="p2pPairShowPane" class="p2p-pair-pane">
+            <p class="p2p-pair-sub" id="p2pPairShowSub"></p>
+            <div id="p2pLanHostSwitchWrap" class="p2p-lan-host-wrap" style="display:none;">
+              <label for="p2pLanHostSelect" class="p2p-lan-host-label">扫码访问地址：</label>
+              <select id="p2pLanHostSelect" class="vi-select compact"></select>
+            </div>
+            <div class="qr-modal-frame p2p-qr-frame">
+              <img id="p2pPairQrImg" alt="P2P 自动配对二维码" style="width:100%;height:100%;display:block;">
+            </div>
+            <div class="p2p-pair-id-row">
+              <span class="p2p-pair-id-label">配对 ID:</span>
+              <strong class="p2p-pair-id-code" id="p2pPairIdBadge" data-no-i18n="1">${ViApp.escapeHtml(myId)}</strong>
+              <button type="button" class="icon-action-sm" id="p2pModalCopyIdBtn" title="复制本机 6 位 ID">
+                ${viIcon('copy', 14)}
+              </button>
+            </div>
+            <div class="p2p-pair-wait-hint">
+              <span class="p2p-pulse-dot"></span>
+              <span>等待对方扫码... 扫码后将自动配对并进入会话</span>
+            </div>
+            <button type="button" class="btn-outline" id="p2pModalCopyLinkBtn" style="width:100%;justify-content:center;">
+              ${viIcon('link', 15)}<span>复制直连配对链接</span>
+            </button>
+          </div>
+
+          <!-- 面板 2：调用摄像头或识别二维码图片连接对端 -->
+          <div id="p2pPairScanPane" class="p2p-pair-pane" style="display:none;">
+            <p class="p2p-pair-sub">对准另一台设备的配对二维码，识别成功后将自动完成配对</p>
+            <div class="p2p-scan-stage" id="p2pScanStage">
+              <video id="p2pQrVideo" class="p2p-scan-video" autoplay playsinline muted style="display:none;"></video>
+              <div class="p2p-scan-placeholder" id="p2pScanPlaceholder">
+                ${viIcon('camera', 32)}
+                <span id="p2pScanHintText">点击下方按钮开启摄像头扫码，或拍摄/选择二维码图片</span>
+              </div>
+            </div>
+            <div class="p2p-scan-actions">
+              <button type="button" class="btn-outline" id="p2pStartCamBtn">
+                ${viIcon('camera', 15)}<span id="p2pStartCamBtnLabel">启动摄像头扫码</span>
+              </button>
+              <input type="file" id="p2pQrImgInput" accept="image/*" capture="environment" style="display:none;">
+              <button type="button" class="btn-outline" id="p2pPickQrImgBtn">
+                ${viIcon('image', 15)}<span>拍照 / 选图识别</span>
+              </button>
+            </div>
+            <form class="pair-input-row" id="p2pModalQuickPairForm" style="margin-top:10px;">
+              <input
+                type="text"
+                id="p2pModalPeerInput"
+                class="pair-input"
+                maxlength="512"
+                placeholder="粘贴配对链接或输入对方 6 位 ID"
+                autocomplete="off"
+                style="font-size:0.84rem;letter-spacing:0.5px;"
+              >
+              <button type="submit" class="pair-btn">立即配对</button>
+            </form>
+          </div>
+        </div>
+      </div>
     `;
 
+    function buildReachableOrigin() {
+      if (isLoopbackHost(window.location.hostname) && selectedLanIp) {
+        const portPart = window.location.port ? `:${window.location.port}` : '';
+        return `${window.location.protocol}//${selectedLanIp}${portPart}`;
+      }
+      return window.location.origin;
+    }
+
     function magicLink() {
-      return `${window.location.origin}/p2p?connect=${encodeURIComponent(myId)}`;
+      return `${buildReachableOrigin()}/p2p?connect=${encodeURIComponent(myId)}`;
+    }
+
+    function isPairModalOpen() {
+      const m = document.getElementById('p2pPairModal');
+      return Boolean(m && m.classList.contains('open'));
+    }
+
+    function stopQrScanner() {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      scanBusy = false;
+      if (scanStream) {
+        try {
+          scanStream.getTracks().forEach((tr) => tr.stop());
+        } catch (_) {}
+        scanStream = null;
+      }
+      const video = document.getElementById('p2pQrVideo');
+      const placeholder = document.getElementById('p2pScanPlaceholder');
+      const btnLabel = document.getElementById('p2pStartCamBtnLabel');
+      if (video) {
+        try { video.srcObject = null; } catch (_) {}
+        video.style.display = 'none';
+      }
+      if (placeholder) placeholder.style.display = 'flex';
+      if (btnLabel) btnLabel.textContent = '启动摄像头扫码';
+    }
+
+    function refreshPairModalShowPane() {
+      const sub = document.getElementById('p2pPairShowSub');
+      const img = document.getElementById('p2pPairQrImg');
+      const badge = document.getElementById('p2pPairIdBadge');
+      const hostWrap = document.getElementById('p2pLanHostSwitchWrap');
+      const hostSelect = document.getElementById('p2pLanHostSelect');
+
+      if (sub) {
+        sub.textContent = `使用手机相机、微信或对端「扫一扫」扫描，自动与 ${myNick} (${myId}) 建立点对点连接`;
+      }
+      if (badge) {
+        badge.textContent = myId;
+      }
+
+      if (hostWrap && hostSelect) {
+        if (isLoopbackHost(window.location.hostname) && serverLanIps.length > 0) {
+          if (!selectedLanIp || !serverLanIps.includes(selectedLanIp)) {
+            selectedLanIp = serverLanIps[0];
+          }
+          const portPart = window.location.port ? `:${window.location.port}` : '';
+          hostSelect.innerHTML = serverLanIps.map((ip) => (
+            `<option value="${ViApp.escapeHtml(ip)}" ${ip === selectedLanIp ? 'selected' : ''}>${ViApp.escapeHtml(ip + portPart)}</option>`
+          )).join('');
+          hostWrap.style.display = 'flex';
+        } else {
+          hostWrap.style.display = 'none';
+        }
+      }
+
+      if (img) {
+        img.src = ViApp.qrImageUrl(magicLink(), 260);
+      }
+    }
+
+    function switchPairModalTab(nextTab) {
+      qrModalTab = nextTab === 'scan' ? 'scan' : 'show';
+      const showBtn = document.getElementById('p2pTabShowBtn');
+      const scanBtn = document.getElementById('p2pTabScanBtn');
+      const showPane = document.getElementById('p2pPairShowPane');
+      const scanPane = document.getElementById('p2pPairScanPane');
+
+      if (showBtn) {
+        showBtn.classList.toggle('active', qrModalTab === 'show');
+        showBtn.setAttribute('aria-selected', String(qrModalTab === 'show'));
+      }
+      if (scanBtn) {
+        scanBtn.classList.toggle('active', qrModalTab === 'scan');
+        scanBtn.setAttribute('aria-selected', String(qrModalTab === 'scan'));
+      }
+      if (showPane) showPane.style.display = qrModalTab === 'show' ? 'flex' : 'none';
+      if (scanPane) scanPane.style.display = qrModalTab === 'scan' ? 'flex' : 'none';
+
+      if (qrModalTab === 'show') {
+        stopQrScanner();
+        refreshPairModalShowPane();
+      } else {
+        const hint = document.getElementById('p2pScanHintText');
+        if (hint && typeof window.BarcodeDetector === 'undefined') {
+          hint.textContent = '当前浏览器暂不支持页内摄像头解码，请直接用手机系统相机扫码，或在下方输入对方 6 位 ID';
+        }
+      }
+    }
+
+    function openPairModal(defaultTab = 'show') {
+      const modal = document.getElementById('p2pPairModal');
+      if (!modal) return;
+      refreshPairModalShowPane();
+      switchPairModalTab(defaultTab);
+      modal.classList.add('open');
+    }
+
+    function closePairModal() {
+      stopQrScanner();
+      const modal = document.getElementById('p2pPairModal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function handleDecodedQrText(rawText) {
+      const code = ViApp.parsePinInput(rawText, 6);
+      if (code.length !== 6) {
+        ViApp.toast('未在二维码中识别到有效的 6 位配对 ID', 'error');
+        return false;
+      }
+      if (code === myId) {
+        ViApp.toast('不能扫描本机自己的配对二维码', 'error');
+        return false;
+      }
+      closePairModal();
+      startAutoPairFlow(code, 'qr');
+      return true;
+    }
+
+    async function toggleCameraScanner() {
+      if (scanStream) {
+        stopQrScanner();
+        return;
+      }
+      if (typeof window.BarcodeDetector === 'undefined') {
+        ViApp.toast('当前浏览器不支持页内扫码，请使用手机系统相机扫码或直接输入 6 位 ID', 'info', 3800);
+        return;
+      }
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        ViApp.toast('当前环境无法访问摄像头（需 HTTPS 或本地安全上下文），请使用系统相机扫码', 'error', 4200);
+        return;
+      }
+
+      let detector;
+      try {
+        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch (_) {
+        try {
+          detector = new window.BarcodeDetector();
+        } catch (__) {
+          ViApp.toast('当前浏览器不支持二维码硬件识别，请使用手机系统相机直接扫码', 'info', 3800);
+          return;
+        }
+      }
+
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        const video = document.getElementById('p2pQrVideo');
+        const placeholder = document.getElementById('p2pScanPlaceholder');
+        const btnLabel = document.getElementById('p2pStartCamBtnLabel');
+        if (!video) {
+          stopQrScanner();
+          return;
+        }
+        video.srcObject = scanStream;
+        video.style.display = 'block';
+        if (placeholder) placeholder.style.display = 'none';
+        if (btnLabel) btnLabel.textContent = '停止摄像头';
+        await video.play().catch(() => {});
+
+        scanTimer = setInterval(async () => {
+          if (scanBusy || !scanStream || !video || video.readyState < 2) return;
+          scanBusy = true;
+          try {
+            const codes = await detector.detect(video);
+            if (Array.isArray(codes) && codes.length > 0) {
+              for (const item of codes) {
+                if (item && item.rawValue && handleDecodedQrText(item.rawValue)) {
+                  return;
+                }
+              }
+            }
+          } catch (_) {
+            // Ignore transient frame decode errors
+          } finally {
+            scanBusy = false;
+          }
+        }, 220);
+      } catch (_) {
+        stopQrScanner();
+        ViApp.toast('无法启动摄像头，请检查摄像头权限或直接使用系统相机扫码', 'error', 3800);
+      }
+    }
+
+    async function decodeQrImageFile(file) {
+      if (!file) return;
+      if (typeof window.BarcodeDetector === 'undefined') {
+        ViApp.toast('当前浏览器暂不支持图片二维码识别，请使用手机相机扫码或输入 6 位 ID', 'info', 3800);
+        return;
+      }
+      try {
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const bmp = await createImageBitmap(file);
+        const codes = await detector.detect(bmp);
+        if (typeof bmp.close === 'function') bmp.close();
+        if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+          handleDecodedQrText(codes[0].rawValue);
+          return;
+        }
+        ViApp.toast('图片中未识别到有效配对二维码，请重试或输入 6 位 ID', 'error');
+      } catch (_) {
+        ViApp.toast('二维码图片解析失败，请直接输入对方 6 位 ID', 'error');
+      }
+    }
+
+    function updateAutoPairBanner() {
+      const bar = document.getElementById('p2pAutoPairBanner');
+      const txt = document.getElementById('p2pAutoPairText');
+      if (!bar || !txt) return;
+      if (!pendingAutoPair) {
+        bar.style.display = 'none';
+        return;
+      }
+      bar.style.display = 'flex';
+      if (pendingAutoPair.attempts <= 1) {
+        txt.textContent = `正在与设备 (${pendingAutoPair.id}) 自动配对连接...`;
+      } else {
+        txt.textContent = `等待设备 (${pendingAutoPair.id}) 响应，正在自动重试配对 (${pendingAutoPair.attempts}/${pendingAutoPair.maxAttempts})...`;
+      }
+    }
+
+    function clearPendingAutoPair() {
+      if (pendingAutoPair && pendingAutoPair.retryTimer) {
+        clearTimeout(pendingAutoPair.retryTimer);
+      }
+      pendingAutoPair = null;
+      updateAutoPairBanner();
+    }
+
+    function startAutoPairFlow(targetId, via = 'qr') {
+      const clean = ViApp.parsePinInput(targetId, 6);
+      if (clean.length !== 6) return;
+      if (clean === myId) {
+        clearPendingAutoPair();
+        ViApp.toast('不能连接本机自己的设备 ID', 'error');
+        return;
+      }
+      if (peers.has(clean)) {
+        clearPendingAutoPair();
+        selectChat(clean);
+        ViApp.toast('已自动切换至该设备会话', 'success');
+        return;
+      }
+      clearPendingAutoPair();
+      pendingAutoPair = {
+        id: clean,
+        via,
+        attempts: 0,
+        maxAttempts: 7,
+        retryTimer: null
+      };
+      updateAutoPairBanner();
+      attemptPendingAutoPair();
+    }
+
+    function attemptPendingAutoPair() {
+      if (unmounted || !pendingAutoPair) return;
+      if (pendingAutoPair.id === myId) {
+        clearPendingAutoPair();
+        ViApp.toast('不能连接本机自己的设备 ID', 'error');
+        return;
+      }
+      if (peers.has(pendingAutoPair.id)) {
+        const pid = pendingAutoPair.id;
+        clearPendingAutoPair();
+        selectChat(pid);
+        return;
+      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        updateAutoPairBanner();
+        return;
+      }
+      pendingAutoPair.attempts++;
+      updateAutoPairBanner();
+      wsSend({
+        type: 'pair-request',
+        to: pendingAutoPair.id,
+        via: pendingAutoPair.via || 'qr'
+      });
     }
 
     function setWsStatus(text, connected) {
@@ -296,14 +792,38 @@
       if (txt) txt.textContent = text;
     }
 
+    function resolveWsWaiters(ok) {
+      if (!wsReadyWaiters.length) return;
+      const list = wsReadyWaiters;
+      wsReadyWaiters = [];
+      list.forEach((fn) => fn(ok));
+    }
+
+    function waitForWsOpen(timeoutMs = 5000) {
+      if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve(true);
+      if (unmounted) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
+        const timer = setTimeout(() => done(Boolean(ws && ws.readyState === WebSocket.OPEN)), timeoutMs);
+        wsReadyWaiters.push(done);
+      });
+    }
+
     function connectSignaling() {
       if (unmounted) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${proto}//${window.location.host}/api/p2p/ws?id=${encodeURIComponent(myId)}&nickname=${encodeURIComponent(myNick)}`;
+      const url = `${proto}//${window.location.host}/api/p2p/ws?id=${encodeURIComponent(myId)}&nickname=${encodeURIComponent(myNick)}&token=${encodeURIComponent(myToken)}`;
       ws = new WebSocket(url);
 
       ws.onopen = () => {
         setWsStatus('信令网络已就绪', true);
+        resolveWsWaiters(true);
       };
 
       ws.onmessage = (ev) => {
@@ -315,7 +835,8 @@
       ws.onclose = () => {
         if (unmounted) return;
         setWsStatus('连接已断开，正在重连...', false);
-        reconnectTimer = setTimeout(connectSignaling, 2000);
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectSignaling, 1500);
       };
 
       ws.onerror = () => {
@@ -323,9 +844,24 @@
       };
     }
 
-    function wsSend(obj) {
+    function wsSend(obj, queueIfOffline = false) {
       if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(obj));
+        try {
+          ws.send(JSON.stringify(obj));
+          return true;
+        } catch (_) {}
+      }
+      if (queueIfOffline && pendingWsMessages.length < 128) {
+        pendingWsMessages.push(obj);
+      }
+      return false;
+    }
+
+    function flushPendingWsMessages() {
+      if (!ws || ws.readyState !== WebSocket.OPEN || !pendingWsMessages.length) return;
+      const batch = pendingWsMessages.splice(0, pendingWsMessages.length);
+      for (const m of batch) {
+        try { ws.send(JSON.stringify(m)); } catch (_) {}
       }
     }
 
@@ -333,20 +869,34 @@
       switch (msg.type) {
         case 'welcome': {
           myId = msg.id;
-          localStorage.setItem(ID_KEY, myId);
-          localStorage.setItem(ID_TS_KEY, String(Date.now()));
+          safeSessionSet(TAB_ID_KEY, myId);
+          safeSessionSet(TAB_TS_KEY, String(Date.now()));
           const idEl = document.getElementById('p2pMyId');
           if (idEl) idEl.textContent = myId;
+
+          if (Array.isArray(msg.lan_ips) && msg.lan_ips.length > 0) {
+            serverLanIps = msg.lan_ips;
+            if (!selectedLanIp || !serverLanIps.includes(selectedLanIp)) {
+              selectedLanIp = serverLanIps[0];
+            }
+          }
+          if (isPairModalOpen() && qrModalTab === 'show') {
+            refreshPairModalShowPane();
+          }
+
           lanPeers = msg.lan_peers || [];
           renderPeerLists();
           ViApp.refreshStats();
 
-          // Auto-pair if opened via ?connect=654321
-          const params = new URLSearchParams(window.location.search);
-          const target = ViApp.parsePinInput(params.get('connect') || '', 6);
-          if (target.length === 6 && target !== myId) {
-            window.history.replaceState({}, '', window.location.pathname);
-            requestPair(target);
+          // Re-synchronize any previously paired peers across WS reconnects before flushing control queue
+          peers.forEach((p) => {
+            wsSend({ type: 'pair-request', to: p.id, via: 'resume', silent: true });
+          });
+          flushPendingWsMessages();
+
+          // Trigger QR / magic-link auto-pairing immediately once signaling is ready
+          if (pendingAutoPair) {
+            attemptPendingAutoPair();
           }
           break;
         }
@@ -354,30 +904,109 @@
         case 'lan-peers': {
           lanPeers = msg.lan_peers || [];
           renderPeerLists();
+          // If a QR-scanned peer just appeared online on LAN while retry timer is waiting, pair immediately
+          if (pendingAutoPair && lanPeers.some((lp) => lp.id === pendingAutoPair.id)) {
+            if (pendingAutoPair.retryTimer) {
+              clearTimeout(pendingAutoPair.retryTimer);
+              pendingAutoPair.retryTimer = null;
+            }
+            attemptPendingAutoPair();
+          }
           break;
         }
 
         case 'pair-error': {
+          if (msg.silent && msg.from) {
+            // Peer genuinely went offline while our WS was disconnected
+            const stale = peers.get(msg.from);
+            handlePeerDisconnectTransfers(msg.from);
+            if (stale) {
+              closePeerWebRTC(stale);
+              peers.delete(msg.from);
+              appendSysMsg(msg.from, `${stale.nickname} (${msg.from}) 已断开连接`);
+              if (currentChat === msg.from) selectChat('all');
+              renderPeerLists();
+            }
+            return;
+          }
+
+          if (pendingAutoPair && msg.from === pendingAutoPair.id) {
+            if (pendingAutoPair.attempts < pendingAutoPair.maxAttempts) {
+              if (pendingAutoPair.retryTimer) clearTimeout(pendingAutoPair.retryTimer);
+              pendingAutoPair.retryTimer = setTimeout(attemptPendingAutoPair, 1500);
+              updateAutoPairBanner();
+              return;
+            }
+            clearPendingAutoPair();
+          }
           ViApp.toast(msg.error || '配对失败', 'error');
           break;
         }
 
         case 'pair-ready': {
+          const alreadyExisted = peers.has(msg.from);
           const peerSession = ensurePeerSession(msg.from, msg.nickname);
-          appendSysMsg(`已与 ${peerSession.nickname} (${msg.from}) 建立会话`);
-          ViApp.toast(`已连接 ${peerSession.nickname}`, 'success');
-          if (peers.size === 1) selectChat(msg.from);
-          startWebRTC(peerSession, true);
+          const isAutoQr = Boolean((pendingAutoPair && pendingAutoPair.id === msg.from) || msg.via === 'qr');
+          if (pendingAutoPair && pendingAutoPair.id === msg.from) {
+            clearPendingAutoPair();
+          }
+          if (isPairModalOpen()) {
+            closePairModal();
+          }
+
+          if (!msg.silent && !alreadyExisted) {
+            // Always focus the peer we explicitly initiated pairing with
+            selectChat(msg.from);
+            appendSysMsg(
+              msg.from,
+              isAutoQr
+                ? `扫码自动配对成功：已与 ${peerSession.nickname} (${msg.from}) 建立连接`
+                : `已与 ${peerSession.nickname} (${msg.from}) 建立会话`
+            );
+            ViApp.toast(
+              isAutoQr ? `已自动配对 ${peerSession.nickname}` : `已连接 ${peerSession.nickname}`,
+              'success'
+            );
+          }
+
+          if (!peerSession.dc || peerSession.dc.readyState !== 'open') {
+            startWebRTC(peerSession, true);
+          }
           renderPeerLists();
           break;
         }
 
         case 'pair-incoming': {
+          const alreadyExisted = peers.has(msg.from);
           const peerSession = ensurePeerSession(msg.from, msg.nickname);
-          appendSysMsg(`${peerSession.nickname} (${msg.from}) 已与您建立连接`);
-          ViApp.toast(`${peerSession.nickname} 已连接`, 'success');
-          if (peers.size === 1 && currentChat === 'all') selectChat(msg.from);
-          startWebRTC(peerSession, false);
+          const modalWasOpen = isPairModalOpen();
+          if (modalWasOpen) {
+            closePairModal();
+          }
+          if (pendingAutoPair && pendingAutoPair.id === msg.from) {
+            clearPendingAutoPair();
+          }
+
+          const isQrScan = modalWasOpen || msg.via === 'qr';
+          if (!msg.silent && !alreadyExisted) {
+            if (isQrScan || peers.size === 1) {
+              selectChat(msg.from);
+            }
+            appendSysMsg(
+              msg.from,
+              isQrScan
+                ? `${peerSession.nickname} (${msg.from}) 已扫码与您自动配对`
+                : `${peerSession.nickname} (${msg.from}) 已与您建立连接`
+            );
+            ViApp.toast(
+              isQrScan ? `${peerSession.nickname} 已扫码自动配对` : `${peerSession.nickname} 已连接`,
+              'success'
+            );
+          }
+
+          if (!peerSession.dc || peerSession.dc.readyState !== 'open') {
+            startWebRTC(peerSession, false);
+          }
           renderPeerLists();
           break;
         }
@@ -388,6 +1017,7 @@
             p.nickname = msg.nickname;
             renderPeerLists();
             updateChatHeader();
+            refreshPendingConfirmBar();
           }
           break;
         }
@@ -398,7 +1028,7 @@
           if (p) {
             closePeerWebRTC(p);
             peers.delete(msg.from);
-            appendSysMsg(`${p.nickname} (${msg.from}) 已断开连接`);
+            appendSysMsg(msg.from, `${p.nickname} (${msg.from}) 已断开连接`);
             if (currentChat === msg.from) selectChat('all');
             renderPeerLists();
           }
@@ -428,7 +1058,10 @@
           pc: null,
           dc: null,
           mode: 'relay',
-          unread: 0
+          unread: 0,
+          remoteDescSet: false,
+          pendingCandidates: [],
+          sigQueue: Promise.resolve()
         };
         peers.set(peerId, p);
       } else if (nickname) {
@@ -442,6 +1075,9 @@
       try { if (p.pc) p.pc.close(); } catch (_) {}
       p.dc = null;
       p.pc = null;
+      p.mode = 'relay';
+      p.remoteDescSet = false;
+      p.pendingCandidates = [];
     }
 
     function startWebRTC(peerSession, isInitiator) {
@@ -455,21 +1091,46 @@
         return;
       }
       peerSession.pc = pc;
+      peerSession.remoteDescSet = false;
+      peerSession.pendingCandidates = [];
 
       pc.onicecandidate = (e) => {
+        if (peerSession.pc !== pc) return;
         if (e.candidate) {
           wsSend({ type: 'signal', to: peerSession.id, signal: { candidate: e.candidate } });
         }
       };
 
+      const checkConnFallback = () => {
+        if (peerSession.pc !== pc) return;
+        const st = pc.connectionState || pc.iceConnectionState || '';
+        if (st === 'disconnected' || st === 'failed' || st === 'closed') {
+          if (peerSession.mode !== 'relay') {
+            peerSession.mode = 'relay';
+            renderPeerLists();
+            updateChatHeader();
+          }
+        }
+      };
+      pc.onconnectionstatechange = checkConnFallback;
+      pc.oniceconnectionstatechange = checkConnFallback;
+
       const bindChannel = (dc) => {
         peerSession.dc = dc;
         dc.onopen = () => {
+          if (peerSession.dc !== dc) return;
           peerSession.mode = 'webrtc';
           renderPeerLists();
           updateChatHeader();
         };
         dc.onclose = () => {
+          if (peerSession.dc !== dc) return;
+          peerSession.mode = 'relay';
+          renderPeerLists();
+          updateChatHeader();
+        };
+        dc.onerror = () => {
+          if (peerSession.dc !== dc) return;
           peerSession.mode = 'relay';
           renderPeerLists();
           updateChatHeader();
@@ -483,46 +1144,132 @@
       };
 
       if (isInitiator) {
-        const dc = pc.createDataChannel('vitoolbox-p2p', { ordered: true });
-        bindChannel(dc);
-        pc.createOffer()
-          .then((offer) => pc.setLocalDescription(offer))
-          .then(() => {
-            wsSend({ type: 'signal', to: peerSession.id, signal: { sdp: pc.localDescription } });
-          })
-          .catch(() => {});
+        try {
+          const dc = pc.createDataChannel('vitoolbox-p2p', { ordered: true });
+          bindChannel(dc);
+          pc.createOffer()
+            .then((offer) => {
+              if (peerSession.pc !== pc) return null;
+              return pc.setLocalDescription(offer);
+            })
+            .then(() => {
+              if (peerSession.pc !== pc || !pc.localDescription) return;
+              wsSend({ type: 'signal', to: peerSession.id, signal: { sdp: pc.localDescription } });
+            })
+            .catch(() => {});
+        } catch (_) {}
       } else {
         pc.ondatachannel = (ev) => bindChannel(ev.channel);
       }
     }
 
-    async function handleWebRTCSignal(fromId, sig) {
+    // Serialized per-peer SDP/ICE processor: guarantees ICE candidates never run before setRemoteDescription
+    function handleWebRTCSignal(fromId, sig) {
       const p = peers.get(fromId);
-      if (!p || !p.pc || !sig) return;
-      try {
-        if (sig.sdp) {
-          await p.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
-          if (sig.sdp.type === 'offer') {
-            const answer = await p.pc.createAnswer();
-            await p.pc.setLocalDescription(answer);
-            wsSend({ type: 'signal', to: fromId, signal: { sdp: p.pc.localDescription } });
-          }
-        } else if (sig.candidate) {
-          await p.pc.addIceCandidate(new RTCIceCandidate(sig.candidate));
+      if (!p || !sig) return;
+
+      p.sigQueue = p.sigQueue.then(async () => {
+        if (!p.pc && sig.sdp && sig.sdp.type === 'offer') {
+          startWebRTC(p, false);
         }
-      } catch (_) {}
+        const pc = p.pc;
+        if (!pc) return;
+
+        try {
+          if (sig.sdp) {
+            if (sig.sdp.type === 'offer' && pc.signalingState !== 'stable') {
+              // Resolve offer glare deterministically by ID lexicographical order
+              if (myId < fromId) return;
+              startWebRTC(p, false);
+            }
+            const activePc = p.pc;
+            if (!activePc) return;
+            await activePc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+            p.remoteDescSet = true;
+
+            while (p.pendingCandidates.length > 0) {
+              const cand = p.pendingCandidates.shift();
+              try {
+                await activePc.addIceCandidate(new RTCIceCandidate(cand));
+              } catch (_) {}
+            }
+
+            if (sig.sdp.type === 'offer') {
+              const answer = await activePc.createAnswer();
+              await activePc.setLocalDescription(answer);
+              wsSend({ type: 'signal', to: fromId, signal: { sdp: activePc.localDescription } });
+            }
+          } else if (sig.candidate) {
+            if (!p.remoteDescSet || !pc.remoteDescription || !pc.remoteDescription.type) {
+              if (p.pendingCandidates.length < 64) {
+                p.pendingCandidates.push(sig.candidate);
+              }
+            } else {
+              await pc.addIceCandidate(new RTCIceCandidate(sig.candidate));
+            }
+          }
+        } catch (_) {}
+      });
     }
 
-    function sendPacketToPeer(peerSession, payloadObj) {
-      if (peerSession.dc && peerSession.dc.readyState === 'open') {
-        peerSession.dc.send(JSON.stringify(payloadObj));
-        return 'webrtc';
+    function rememberCtrlId(cid) {
+      if (!cid) return false;
+      if (seenCtrlIds.has(cid)) return true;
+      seenCtrlIds.add(cid);
+      seenCtrlOrder.push(cid);
+      if (seenCtrlOrder.length > 600) {
+        const oldest = seenCtrlOrder.shift();
+        seenCtrlIds.delete(oldest);
       }
-      wsSend({ type: 'relay-data', to: peerSession.id, payload: payloadObj });
+      return false;
+    }
+
+    // Control & text packets always travel over reliable TCP WebSocket relay (queued if WS is reconnecting,
+    // and mirrored onto DataChannel when open so half-open NAT drops never blackhole file-accept or file-offer).
+    function sendControlToPeer(peerSession, payloadObj) {
+      const cid = payloadObj._cid || `c_${Date.now().toString(36)}_${randomHex(5)}`;
+      const enriched = Object.assign({}, payloadObj, { _cid: cid });
+      const wsOk = wsSend({ type: 'relay-data', to: peerSession.id, payload: enriched }, true);
+      if (peerSession.dc && peerSession.dc.readyState === 'open') {
+        try {
+          peerSession.dc.send(JSON.stringify(enriched));
+          if (wsOk) return 'dual';
+          return 'webrtc';
+        } catch (_) {
+          peerSession.mode = 'relay';
+        }
+      }
       return 'relay';
     }
 
-    function requestPair(targetId) {
+    // High-throughput data chunks prefer WebRTC DataChannel with dynamic maxMessageSize check and automatic WS fallback.
+    async function sendChunkToPeer(peerSession, payloadObj) {
+      const serialized = JSON.stringify(payloadObj);
+      const sctpMax = Number(peerSession.pc?.sctp?.maxMessageSize) || 65536;
+      const safeMax = Math.max(16384, sctpMax - 256);
+
+      if (peerSession.dc && peerSession.dc.readyState === 'open' && serialized.length <= safeMax) {
+        try {
+          peerSession.dc.send(serialized);
+          return 'webrtc';
+        } catch (_) {
+          peerSession.mode = 'relay';
+          renderPeerLists();
+          updateChatHeader();
+        }
+      }
+
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        const ready = await waitForWsOpen(5000);
+        if (!ready) throw new Error('signaling_disconnected');
+      }
+      if (!wsSend({ type: 'relay-data', to: peerSession.id, payload: payloadObj }, false)) {
+        throw new Error('ws_send_failed');
+      }
+      return 'relay';
+    }
+
+    function requestPair(targetId, opts = {}) {
       const clean = ViApp.parsePinInput(targetId, 6);
       if (clean.length !== 6) {
         ViApp.toast('请输入有效的 6 位数字设备 ID', 'error');
@@ -534,34 +1281,52 @@
       }
       if (peers.has(clean)) {
         selectChat(clean);
-        ViApp.toast('已在该设备的会话中', 'info');
+        ViApp.toast('已切换至该设备的会话', 'info');
         return;
       }
-      wsSend({ type: 'pair-request', to: clean });
+      if (opts.via === 'qr' || opts.autoRetry) {
+        startAutoPairFlow(clean, opts.via || 'manual');
+        return;
+      }
+      wsSend({ type: 'pair-request', to: clean, via: opts.via || 'manual' }, true);
+    }
+
+    function isRowVisibleForChat(el, targetChat) {
+      if (targetChat === 'all') return true;
+      const rowPeer = el.getAttribute('data-peer') || '';
+      const rowScope = el.getAttribute('data-scope') || 'all';
+      if (rowPeer === targetChat) return true;
+      if (rowScope === 'all' && !rowPeer) return true;
+      return false;
+    }
+
+    function syncMessagesVisibility() {
+      const msgBox = document.getElementById('p2pMessages');
+      if (!msgBox) return;
+      let visible = 0;
+      msgBox.querySelectorAll('[data-chat-row="1"]').forEach((el) => {
+        const show = isRowVisibleForChat(el, currentChat);
+        el.style.display = show ? 'flex' : 'none';
+        if (show) visible++;
+      });
+      const guide = document.getElementById('p2pEmptyGuide');
+      if (guide) guide.style.display = visible === 0 ? 'block' : 'none';
+      msgBox.scrollTop = msgBox.scrollHeight;
     }
 
     function selectChat(target) {
       currentChat = target;
       if (target === 'all') {
         unreadAll = 0;
+        peers.forEach((p) => { p.unread = 0; });
       } else {
         const p = peers.get(target);
         if (p) p.unread = 0;
       }
       renderPeerLists();
       updateChatHeader();
-
-      const msgBox = document.getElementById('p2pMessages');
-      if (!msgBox) return;
-      let visible = 0;
-      msgBox.querySelectorAll('[data-chat]').forEach((el) => {
-        const match = el.getAttribute('data-chat') === target;
-        el.style.display = match ? 'flex' : 'none';
-        if (match) visible++;
-      });
-      const guide = document.getElementById('p2pEmptyGuide');
-      if (guide) guide.style.display = visible === 0 ? 'block' : 'none';
-      msgBox.scrollTop = msgBox.scrollHeight;
+      syncMessagesVisibility();
+      refreshPendingConfirmBar();
     }
 
     function updateChatHeader() {
@@ -585,6 +1350,57 @@
       }
     }
 
+    function getPendingConfirmEntries() {
+      const list = [];
+      incomingTransfers.forEach((tr) => {
+        if (tr.state === 'awaiting-confirm') list.push(tr);
+      });
+      return list;
+    }
+
+    function refreshPendingConfirmBar() {
+      const bar = document.getElementById('p2pPendingConfirmBar');
+      const summaryEl = document.getElementById('p2pPendingConfirmSummary');
+      const focusBtn = document.getElementById('p2pFocusPendingBtn');
+      if (!bar || !summaryEl || !focusBtn) return;
+
+      const pending = getPendingConfirmEntries();
+      if (pending.length === 0) {
+        bar.style.display = 'none';
+        return;
+      }
+
+      let totalBytes = 0;
+      const hiddenPeers = new Set();
+      pending.forEach((tr) => {
+        totalBytes += tr.size;
+        if (currentChat !== 'all' && currentChat !== tr.fromId) {
+          hiddenPeers.add(tr.fromId);
+        }
+      });
+
+      summaryEl.textContent = `收到 ${pending.length} 个待确认文件 (${ViApp.formatBytes(totalBytes)})`;
+      if (hiddenPeers.size > 0) {
+        const firstPeer = Array.from(hiddenPeers)[0];
+        focusBtn.style.display = 'inline-flex';
+        focusBtn.onclick = () => selectChat(firstPeer);
+      } else {
+        focusBtn.style.display = 'none';
+        focusBtn.onclick = null;
+      }
+      bar.style.display = 'flex';
+    }
+
+    function acceptAllPendingTransfers() {
+      const ids = getPendingConfirmEntries().map((tr) => tr.transferId);
+      ids.forEach((id) => acceptIncomingTransfer(id));
+    }
+
+    function rejectAllPendingTransfers() {
+      const ids = getPendingConfirmEntries().map((tr) => tr.transferId);
+      ids.forEach((id) => rejectIncomingTransfer(id));
+    }
+
     function renderPeerLists() {
       const countEl = document.getElementById('p2pPairedCount');
       const listEl = document.getElementById('p2pPeersList');
@@ -598,7 +1414,7 @@
             <div class="avatar-circle" style="width:34px;height:34px;font-size:0.85rem;background:linear-gradient(135deg,#059669,#10b981);">群</div>
             <div>
               <div style="font-size:0.88rem;font-weight:700;">群发 (所有人)</div>
-              <div style="font-size:0.72rem;color:var(--text-muted);">向全部已配对设备广播</div>
+              <div style="font-size:0.72rem;color:var(--text-muted);">查看全部会话与群发广播</div>
             </div>
           </div>
           ${unreadAll > 0 ? `<span class="unread-pill">${unreadAll}</span>` : ''}
@@ -606,14 +1422,14 @@
       `;
 
       peers.forEach((p) => {
-        const modeTxt = p.mode === 'webrtc' ? 'P2P直连' : '已配对';
+        const modeTxt = p.mode === 'webrtc' ? 'P2P直连' : '极速通道';
         const safeId = ViApp.escapeHtml(p.id);
         html += `
           <div class="peer-row ${currentChat === p.id ? 'active' : ''}" data-sel="${safeId}">
             <div style="display:flex;align-items:center;gap:9px;min-width:0;">
               <div class="avatar-circle" style="width:34px;height:34px;font-size:0.88rem;">${ViApp.escapeHtml(p.nickname.slice(0, 1))}</div>
               <div style="min-width:0;">
-                <div style="font-size:0.88rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ViApp.escapeHtml(p.nickname)}</div>
+                <div style="font-size:0.88rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-no-i18n="1">${ViApp.escapeHtml(p.nickname)}</div>
                 <div style="font-size:0.72rem;color:var(--primary);font-family:var(--font-mono);">ID: ${safeId} · ${modeTxt}</div>
               </div>
             </div>
@@ -634,7 +1450,7 @@
               <div style="display:flex;align-items:center;gap:9px;min-width:0;">
                 <div class="avatar-circle" style="width:32px;height:32px;font-size:0.82rem;background:rgba(56,189,248,0.18);color:var(--primary);">${ViApp.escapeHtml(lp.nickname.slice(0, 1))}</div>
                 <div style="min-width:0;">
-                  <div style="font-size:0.85rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ViApp.escapeHtml(lp.nickname)}</div>
+                  <div style="font-size:0.85rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-no-i18n="1">${ViApp.escapeHtml(lp.nickname)}</div>
                   <div style="font-size:0.72rem;color:var(--text-muted);font-family:var(--font-mono);">ID: ${safeId}</div>
                 </div>
               </div>
@@ -649,36 +1465,43 @@
         el.onclick = () => selectChat(el.getAttribute('data-sel'));
       });
       listEl.querySelectorAll('[data-pair]').forEach((el) => {
-        el.onclick = () => requestPair(el.getAttribute('data-pair'));
+        el.onclick = () => requestPair(el.getAttribute('data-pair'), { via: 'lan' });
       });
       updateChatHeader();
     }
 
-    // Message & File Rendering
-    function appendSysMsg(text) {
+    // Message & File Bubble Rendering
+    function appendSysMsg(peerId, text) {
       const box = document.getElementById('p2pMessages');
       if (!box) return;
-      const guide = document.getElementById('p2pEmptyGuide');
-      if (guide) guide.style.display = 'none';
       const el = document.createElement('div');
-      el.setAttribute('data-chat', currentChat);
-      el.style.cssText = 'display:flex;justify-content:center;font-size:0.75rem;color:var(--text-muted);margin:4px 0;';
+      el.setAttribute('data-chat-row', '1');
+      el.setAttribute('data-scope', peerId && peerId !== 'all' ? 'private' : 'all');
+      if (peerId && peerId !== 'all') {
+        el.setAttribute('data-peer', peerId);
+      }
+      const visible = isRowVisibleForChat(el, currentChat);
+      el.style.cssText = `display:${visible ? 'flex' : 'none'};justify-content:center;font-size:0.75rem;color:var(--text-muted);margin:4px 0;text-align:center;`;
       el.textContent = text;
       box.appendChild(el);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function appendTextBubble(chatKey, dir, sender, text) {
-      const box = document.getElementById('p2pMessages');
-      if (!box) return;
-      if (chatKey === currentChat) {
+      if (visible) {
         const guide = document.getElementById('p2pEmptyGuide');
         if (guide) guide.style.display = 'none';
+        box.scrollTop = box.scrollHeight;
       }
+    }
+
+    function appendTextBubble({ scope, peerId, dir, sender, text }) {
+      const box = document.getElementById('p2pMessages');
+      if (!box) return;
       const row = document.createElement('div');
       row.className = `msg-row ${dir}`;
-      row.setAttribute('data-chat', chatKey);
-      if (chatKey !== currentChat) row.style.display = 'none';
+      row.setAttribute('data-chat-row', '1');
+      row.setAttribute('data-scope', scope);
+      if (peerId) row.setAttribute('data-peer', peerId);
+
+      const visible = isRowVisibleForChat(row, currentChat);
+      if (!visible) row.style.display = 'none';
 
       const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const meta = dir === 'sent' ? time : `${sender} · ${time}`;
@@ -687,20 +1510,24 @@
         <div class="msg-bubble">${ViApp.escapeHtml(text)}</div>
       `;
       box.appendChild(row);
-      if (chatKey === currentChat) box.scrollTop = box.scrollHeight;
-    }
-
-    function appendFileBubble(chatKey, dir, sender, transferId, name, size, opts = {}) {
-      const box = document.getElementById('p2pMessages');
-      if (!box) return;
-      if (chatKey === currentChat) {
+      if (visible) {
         const guide = document.getElementById('p2pEmptyGuide');
         if (guide) guide.style.display = 'none';
+        box.scrollTop = box.scrollHeight;
       }
+    }
+
+    function appendFileBubble({ scope, peerId, dir, sender, transferId, name, size, opts = {} }) {
+      const box = document.getElementById('p2pMessages');
+      if (!box) return;
       const row = document.createElement('div');
       row.className = `msg-row ${dir}`;
-      row.setAttribute('data-chat', chatKey);
-      if (chatKey !== currentChat) row.style.display = 'none';
+      row.setAttribute('data-chat-row', '1');
+      row.setAttribute('data-scope', scope);
+      if (peerId) row.setAttribute('data-peer', peerId);
+
+      const visible = isRowVisibleForChat(row, currentChat);
+      if (!visible) row.style.display = 'none';
 
       const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const meta = dir === 'sent' ? time : `${sender} · ${time}`;
@@ -771,7 +1598,11 @@
         if (cancelBtn) cancelBtn.onclick = opts.onCancel;
       }
 
-      if (chatKey === currentChat) box.scrollTop = box.scrollHeight;
+      if (visible) {
+        const guide = document.getElementById('p2pEmptyGuide');
+        if (guide) guide.style.display = 'none';
+        box.scrollTop = box.scrollHeight;
+      }
     }
 
     function updateTransferCard(transferId, patch = {}) {
@@ -833,6 +1664,169 @@
       }
     }
 
+    function clearIncomingTimers(tr) {
+      if (!tr) return;
+      if (tr.acceptRetryTimer) {
+        clearInterval(tr.acceptRetryTimer);
+        tr.acceptRetryTimer = null;
+      }
+      if (tr.nackTimer) {
+        clearInterval(tr.nackTimer);
+        tr.nackTimer = null;
+      }
+    }
+
+    function clearPeerStateTimers(ps) {
+      if (!ps) return;
+      if (ps.completeFallbackTimer) {
+        clearTimeout(ps.completeFallbackTimer);
+        ps.completeFallbackTimer = null;
+      }
+      if (typeof ps.wakeAck === 'function') {
+        const fn = ps.wakeAck;
+        ps.wakeAck = null;
+        fn();
+      }
+    }
+
+    function startAcceptHandshakeGuard(tr) {
+      clearIncomingTimers(tr);
+      if (tr.totalChunks === 0) return;
+      let retries = 0;
+      tr.acceptRetryTimer = setInterval(() => {
+        if (unmounted || tr.state !== 'accepted' || tr.receivedChunks > 0 || !incomingTransfers.has(tr.transferId)) {
+          if (tr.acceptRetryTimer) {
+            clearInterval(tr.acceptRetryTimer);
+            tr.acceptRetryTimer = null;
+          }
+          return;
+        }
+        const peerSession = peers.get(tr.fromId);
+        if (!peerSession || retries >= 5) {
+          if (tr.acceptRetryTimer) {
+            clearInterval(tr.acceptRetryTimer);
+            tr.acceptRetryTimer = null;
+          }
+          return;
+        }
+        retries++;
+        sendControlToPeer(peerSession, { kind: 'file-accept', transferId: tr.transferId });
+      }, 2200);
+    }
+
+    function finalizeIncomingTransfer(tr) {
+      if (!tr || tr.finalized) return;
+      tr.finalized = true;
+      clearIncomingTimers(tr);
+      incomingTransfers.delete(tr.transferId);
+      refreshPendingConfirmBar();
+
+      try {
+        let assembledBytes = 0;
+        const parts = new Array(tr.totalChunks);
+        for (let i = 0; i < tr.totalChunks; i++) {
+          const chunk = tr.chunks ? tr.chunks[i] : null;
+          if (!(chunk instanceof Uint8Array)) {
+            throw new Error(`missing_chunk_${i}`);
+          }
+          parts[i] = chunk;
+          assembledBytes += chunk.byteLength;
+        }
+        tr.chunks = null;
+
+        const blob = new Blob(parts, { type: tr.mime });
+        const url = URL.createObjectURL(blob);
+        blobUrls.push(url);
+
+        const rawElapsedSec = Math.max(0, (performance.now() - tr.startedAt) / 1000);
+        const finalBytes = tr.size > 0 ? tr.size : assembledBytes;
+        const speedSummary = formatAvgSpeedLabel(finalBytes, rawElapsedSec);
+
+        updateTransferCard(tr.transferId, {
+          pct: 100,
+          barState: 'done',
+          label: `接收完成 · ${speedSummary}`,
+          statTone: 'done',
+          sizeText: ViApp.formatBytes(finalBytes),
+          speedText: '',
+          showConfirm: false,
+          showCancel: false,
+          blobUrl: url,
+          showDownload: true,
+          mime: tr.mime,
+          fileName: tr.name
+        });
+
+        const peerSession = peers.get(tr.fromId);
+        if (peerSession) {
+          sendControlToPeer(peerSession, { kind: 'file-complete', transferId: tr.transferId });
+        }
+        ViApp.toast(`已接收文件: ${tr.name}`, 'success');
+      } catch (_) {
+        tr.chunks = null;
+        updateTransferCard(tr.transferId, {
+          pct: 100,
+          barState: 'aborted',
+          label: '重组文件失败',
+          statTone: 'danger',
+          speedText: '',
+          showConfirm: false,
+          showCancel: false
+        });
+      }
+    }
+
+    function scheduleMissingChunksRecovery(tr) {
+      if (!tr || tr.finalized || tr.nackTimer) return;
+      let rounds = 0;
+      const checkMissing = () => {
+        if (unmounted || tr.finalized || !incomingTransfers.has(tr.transferId) || !tr.chunks) {
+          if (tr.nackTimer) {
+            clearInterval(tr.nackTimer);
+            tr.nackTimer = null;
+          }
+          return;
+        }
+        if (tr.receivedChunks >= tr.totalChunks) {
+          finalizeIncomingTransfer(tr);
+          return;
+        }
+        const peerSession = peers.get(tr.fromId);
+        if (!peerSession || rounds >= 8) {
+          clearIncomingTimers(tr);
+          tr.chunks = null;
+          incomingTransfers.delete(tr.transferId);
+          updateTransferCard(tr.transferId, {
+            barState: 'aborted',
+            label: '连接已断开，传输中断',
+            statTone: 'danger',
+            sizeText: ViApp.formatBytes(tr.size),
+            speedText: '',
+            showConfirm: false,
+            showCancel: false
+          });
+          return;
+        }
+        rounds++;
+        const missing = [];
+        for (let i = 0; i < tr.totalChunks && missing.length < 24; i++) {
+          if (!(tr.chunks[i] instanceof Uint8Array)) {
+            missing.push(i);
+          }
+        }
+        if (missing.length === 0) {
+          finalizeIncomingTransfer(tr);
+          return;
+        }
+        sendControlToPeer(peerSession, {
+          kind: 'file-nack',
+          transferId: tr.transferId,
+          missing
+        });
+      };
+      tr.nackTimer = setInterval(checkMissing, 650);
+    }
+
     // Receiver handshake actions (Accept / Reject / Cancel mid-receive)
     function acceptIncomingTransfer(transferId) {
       const tr = incomingTransfers.get(transferId);
@@ -840,7 +1834,9 @@
 
       const peerSession = peers.get(tr.fromId);
       if (!peerSession) {
+        clearIncomingTimers(tr);
         incomingTransfers.delete(transferId);
+        refreshPendingConfirmBar();
         updateTransferCard(transferId, {
           label: '连接已断开，传输中断',
           statTone: 'danger',
@@ -860,6 +1856,7 @@
       tr.startedAt = performance.now();
       tr.lastUiAt = 0;
       tr.speedTracker = createSpeedTracker();
+      refreshPendingConfirmBar();
 
       updateTransferCard(transferId, {
         pct: 0,
@@ -868,13 +1865,16 @@
         showConfirm: false,
         showCancel: true
       });
-      sendPacketToPeer(peerSession, { kind: 'file-accept', transferId });
+      sendControlToPeer(peerSession, { kind: 'file-accept', transferId });
+      startAcceptHandshakeGuard(tr);
     }
 
     function rejectIncomingTransfer(transferId) {
       const tr = incomingTransfers.get(transferId);
       if (!tr || tr.state !== 'awaiting-confirm') return;
+      clearIncomingTimers(tr);
       incomingTransfers.delete(transferId);
+      refreshPendingConfirmBar();
 
       updateTransferCard(transferId, {
         pct: 0,
@@ -888,15 +1888,17 @@
 
       const peerSession = peers.get(tr.fromId);
       if (peerSession) {
-        sendPacketToPeer(peerSession, { kind: 'file-reject', transferId });
+        sendControlToPeer(peerSession, { kind: 'file-reject', transferId });
       }
     }
 
     function cancelIncomingTransfer(transferId) {
       const tr = incomingTransfers.get(transferId);
       if (!tr) return;
+      clearIncomingTimers(tr);
       tr.chunks = null;
       incomingTransfers.delete(transferId);
+      refreshPendingConfirmBar();
 
       updateTransferCard(transferId, {
         label: '已取消接收',
@@ -910,7 +1912,7 @@
 
       const peerSession = peers.get(tr.fromId);
       if (peerSession) {
-        sendPacketToPeer(peerSession, { kind: 'file-reject', transferId, midTransfer: true });
+        sendControlToPeer(peerSession, { kind: 'file-reject', transferId, midTransfer: true });
       }
     }
 
@@ -922,11 +1924,12 @@
       outgoingTransfers.delete(transferId);
 
       tx.peerStates.forEach((ps, peerId) => {
-        if (ps.status === 'pending' || ps.status === 'streaming') {
+        clearPeerStateTimers(ps);
+        if (ps.status === 'pending' || ps.status === 'streaming' || ps.status === 'awaiting-complete') {
           ps.status = 'cancelled';
           const peerSession = peers.get(peerId);
           if (peerSession) {
-            sendPacketToPeer(peerSession, {
+            sendControlToPeer(peerSession, {
               kind: 'file-cancel',
               transferId,
               isPrivate: tx.isPrivate
@@ -945,6 +1948,16 @@
       });
     }
 
+    function markPeerTransferDone(tx, ps) {
+      if (!ps || ps.status === 'done') return;
+      clearPeerStateTimers(ps);
+      ps.status = 'done';
+      if (!ps.rawElapsedSec) {
+        ps.rawElapsedSec = Math.max(0, (performance.now() - ps.startedAt) / 1000);
+      }
+      refreshOutgoingTransferUI(tx, true);
+    }
+
     function refreshOutgoingTransferUI(tx, force = false) {
       if (unmounted || tx.cancelled) return;
       const now = performance.now();
@@ -953,7 +1966,6 @@
 
       const totalPeers = tx.peerStates.size;
 
-      // Single-target transfer (1-on-1 private chat, or group broadcast with 1 connected device)
       if (totalPeers === 1) {
         const ps = tx.peerStates.values().next().value;
         if (ps.status === 'pending') {
@@ -967,16 +1979,18 @@
           });
           return;
         }
-        if (ps.status === 'streaming') {
-          const pct = tx.size > 0
-            ? Math.min(100, Math.round((ps.sentBytes / tx.size) * 100))
-            : Math.min(100, Math.round((ps.sentChunks / Math.max(1, tx.totalChunks)) * 100));
+        if (ps.status === 'streaming' || ps.status === 'awaiting-complete') {
+          const pct = ps.status === 'awaiting-complete'
+            ? 99
+            : (tx.size > 0
+              ? Math.min(99, Math.round((ps.sentBytes / tx.size) * 100))
+              : Math.min(99, Math.round((ps.sentChunks / Math.max(1, tx.totalChunks)) * 100)));
           updateTransferCard(tx.transferId, {
             pct,
             label: `发送中 ${pct}%`,
             statTone: '',
             sizeText: `${ViApp.formatBytes(ps.sentBytes)} / ${ViApp.formatBytes(tx.size)}`,
-            speedText: ps.speedTracker.getDisplay(),
+            speedText: ps.speedTracker ? ps.speedTracker.getDisplay() : '',
             showCancel: true
           });
           return;
@@ -1025,7 +2039,7 @@
         return;
       }
 
-      // Multi-peer group broadcast (currentChat === 'all' with >= 2 target devices)
+      // Multi-peer group broadcast
       let pendingCount = 0;
       let streamingCount = 0;
       let doneCount = 0;
@@ -1040,12 +2054,12 @@
       tx.peerStates.forEach((ps) => {
         if (ps.status === 'pending') {
           pendingCount++;
-        } else if (ps.status === 'streaming') {
+        } else if (ps.status === 'streaming' || ps.status === 'awaiting-complete') {
           streamingCount++;
           singleStreamingPeer = ps;
           activeBytesSum += ps.sentBytes;
           activeChunksSum += ps.sentChunks;
-          streamingBpsSum += ps.speedTracker.getBps();
+          streamingBpsSum += ps.speedTracker ? ps.speedTracker.getBps() : 0;
         } else if (ps.status === 'done') {
           doneCount++;
           activeBytesSum += tx.size;
@@ -1061,11 +2075,11 @@
       if (streamingCount > 0) {
         const participating = Math.max(1, streamingCount + doneCount + pendingCount);
         const pct = tx.size > 0
-          ? Math.min(100, Math.round((activeBytesSum / (participating * tx.size)) * 100))
-          : Math.min(100, Math.round((activeChunksSum / (participating * Math.max(1, tx.totalChunks))) * 100));
+          ? Math.min(99, Math.round((activeBytesSum / (participating * tx.size)) * 100))
+          : Math.min(99, Math.round((activeChunksSum / (participating * Math.max(1, tx.totalChunks))) * 100));
 
         let speedDisplay = '';
-        if (streamingCount === 1 && singleStreamingPeer) {
+        if (streamingCount === 1 && singleStreamingPeer && singleStreamingPeer.speedTracker) {
           speedDisplay = singleStreamingPeer.speedTracker.getDisplay();
         } else {
           if (!tx.groupSpeedDisplay || now - tx.lastGroupSpeedAt >= 140) {
@@ -1106,7 +2120,6 @@
         return;
       }
 
-      // All target peers reached terminal states
       outgoingTransfers.delete(tx.transferId);
       if (doneCount > 0) {
         const avgRawSec = doneRawSecSum / doneCount;
@@ -1153,6 +2166,7 @@
     function handlePeerDisconnectTransfers(peerId) {
       Array.from(incomingTransfers.values()).forEach((tr) => {
         if (tr.fromId === peerId) {
+          clearIncomingTimers(tr);
           tr.chunks = null;
           incomingTransfers.delete(tr.transferId);
           updateTransferCard(tr.transferId, {
@@ -1166,56 +2180,100 @@
           });
         }
       });
+      refreshPendingConfirmBar();
 
       Array.from(outgoingTransfers.values()).forEach((tx) => {
         const ps = tx.peerStates.get(peerId);
-        if (ps && (ps.status === 'pending' || ps.status === 'streaming')) {
+        if (ps && (ps.status === 'pending' || ps.status === 'streaming' || ps.status === 'awaiting-complete')) {
+          clearPeerStateTimers(ps);
           ps.status = 'disconnected';
           refreshOutgoingTransferUI(tx, true);
         }
       });
     }
 
-    async function streamTransferToPeer(tx, peerSession, peerState) {
-      try {
-        for (let i = 0; i < tx.totalChunks; i++) {
-          if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-          if (!peers.has(peerSession.id)) {
-            peerState.status = 'disconnected';
-            refreshOutgoingTransferUI(tx, true);
-            return;
-          }
+    function waitForReceiverWindow(peerState) {
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (peerState.wakeAck === finish) peerState.wakeAck = null;
+          resolve();
+        };
+        const timer = setTimeout(finish, 2400);
+        peerState.wakeAck = finish;
+      });
+    }
 
+    async function retransmitMissingChunks(tx, peerSession, indices) {
+      if (unmounted || tx.cancelled || !Array.isArray(indices)) return;
+      for (const idx of indices) {
+        if (unmounted || tx.cancelled || !peers.has(peerSession.id)) return;
+        const i = Number(idx);
+        if (!Number.isInteger(i) || i < 0 || i >= tx.totalChunks) continue;
+        try {
           const slice = tx.file.slice(i * tx.chunkSize, (i + 1) * tx.chunkSize);
           const b64 = await blobToBase64(slice);
+          wsSend({
+            type: 'relay-data',
+            to: peerSession.id,
+            payload: {
+              kind: 'file-chunk',
+              transferId: tx.transferId,
+              index: i,
+              data: b64,
+              byteLen: slice.size
+            }
+          }, true);
+        } catch (_) {
+          return;
+        }
+      }
+      sendControlToPeer(peerSession, {
+        kind: 'file-end',
+        transferId: tx.transferId,
+        totalChunks: tx.totalChunks
+      });
+    }
 
+    async function streamTransferToPeer(tx, peerSession, peerState) {
+      for (let i = 0; i < tx.totalChunks; i++) {
+        if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+        if (!peers.has(peerSession.id)) {
+          peerState.status = 'disconnected';
+          refreshOutgoingTransferUI(tx, true);
+          return;
+        }
+
+        // Sliding-window flow control: wait for receiver ACK when 24 chunks are in flight
+        if (i - peerState.ackedChunks >= WINDOW_CHUNKS) {
+          await waitForReceiverWindow(peerState);
           if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
-          if (!peers.has(peerSession.id)) {
-            peerState.status = 'disconnected';
-            refreshOutgoingTransferUI(tx, true);
-            return;
-          }
+        }
 
-          sendPacketToPeer(peerSession, {
-            kind: 'file-chunk',
-            transferId: tx.transferId,
-            index: i,
-            data: b64,
-            byteLen: slice.size
+        let slice;
+        let b64;
+        try {
+          slice = tx.file.slice(i * tx.chunkSize, (i + 1) * tx.chunkSize);
+          b64 = await blobToBase64(slice);
+        } catch (_) {
+          if (unmounted || tx.cancelled) return;
+          peerState.status = 'cancelled';
+          if (peers.has(peerSession.id)) {
+            sendControlToPeer(peerSession, { kind: 'file-cancel', transferId: tx.transferId });
+          }
+          outgoingTransfers.delete(tx.transferId);
+          updateTransferCard(tx.transferId, {
+            barState: 'aborted',
+            label: '读取本地文件失败，已中止',
+            statTone: 'danger',
+            sizeText: ViApp.formatBytes(tx.size),
+            speedText: '',
+            showCancel: false
           });
-
-          peerState.sentChunks = i + 1;
-          peerState.sentBytes += slice.size;
-          peerState.speedTracker.record(slice.size);
-          refreshOutgoingTransferUI(tx, i === 0 || i === tx.totalChunks - 1);
-
-          // Backpressure check for both WebRTC DataChannel & WebSocket Relay fallback
-          const isWebRTC = Boolean(peerSession.dc && peerSession.dc.readyState === 'open');
-          const dcBuffered = isWebRTC && peerSession.dc.bufferedAmount > 1024 * 1024;
-          const wsBuffered = !isWebRTC && ws && ws.bufferedAmount > 512 * 1024;
-          if (dcBuffered || wsBuffered || i % 8 === 7) {
-            await new Promise((r) => setTimeout(r, (dcBuffered || wsBuffered) ? 25 : 4));
-          }
+          return;
         }
 
         if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
@@ -1225,40 +2283,82 @@
           return;
         }
 
-        sendPacketToPeer(peerSession, { kind: 'file-end', transferId: tx.transferId });
-        peerState.status = 'done';
-        peerState.rawElapsedSec = Math.max(0, (performance.now() - peerState.startedAt) / 1000);
-        refreshOutgoingTransferUI(tx, true);
-      } catch (_) {
-        if (unmounted || tx.cancelled) return;
-        peerState.status = 'cancelled';
-        if (peers.has(peerSession.id)) {
-          sendPacketToPeer(peerSession, { kind: 'file-cancel', transferId: tx.transferId });
+        try {
+          await sendChunkToPeer(peerSession, {
+            kind: 'file-chunk',
+            transferId: tx.transferId,
+            index: i,
+            data: b64,
+            byteLen: slice.size
+          });
+        } catch (_) {
+          if (unmounted || tx.cancelled) return;
+          peerState.status = 'disconnected';
+          refreshOutgoingTransferUI(tx, true);
+          return;
         }
-        outgoingTransfers.delete(tx.transferId);
-        updateTransferCard(tx.transferId, {
-          barState: 'aborted',
-          label: '读取本地文件失败，已中止',
-          statTone: 'danger',
-          sizeText: ViApp.formatBytes(tx.size),
-          speedText: '',
-          showCancel: false
-        });
+
+        peerState.sentChunks = i + 1;
+        peerState.sentBytes += slice.size;
+        peerState.speedTracker.record(slice.size);
+        refreshOutgoingTransferUI(tx, i === 0 || i === tx.totalChunks - 1);
+
+        const isWebRTC = Boolean(peerSession.dc && peerSession.dc.readyState === 'open');
+        const dcBuffered = isWebRTC && peerSession.dc.bufferedAmount > 512 * 1024;
+        const wsBuffered = !isWebRTC && ws && ws.bufferedAmount > 384 * 1024;
+        if (dcBuffered || wsBuffered) {
+          await new Promise((r) => setTimeout(r, 22));
+        } else if (i % 12 === 11) {
+          await new Promise((r) => setTimeout(r, 2));
+        }
       }
+
+      if (unmounted || tx.cancelled || peerState.status !== 'streaming') return;
+      if (!peers.has(peerSession.id)) {
+        peerState.status = 'disconnected';
+        refreshOutgoingTransferUI(tx, true);
+        return;
+      }
+
+      peerState.rawElapsedSec = Math.max(0, (performance.now() - peerState.startedAt) / 1000);
+      peerState.status = 'awaiting-complete';
+      refreshOutgoingTransferUI(tx, true);
+
+      sendControlToPeer(peerSession, {
+        kind: 'file-end',
+        transferId: tx.transferId,
+        totalChunks: tx.totalChunks
+      });
+
+      // Fallback completion timer in case peer is an older client that does not emit file-complete
+      peerState.completeFallbackTimer = setTimeout(() => {
+        if (unmounted || tx.cancelled || peerState.status !== 'awaiting-complete') return;
+        markPeerTransferDone(tx, peerState);
+      }, 6500);
     }
 
     function handlePeerPayload(fromId, data) {
       if (!data || typeof data !== 'object') return;
+      if (data._cid && data.kind !== 'file-chunk') {
+        if (rememberCtrlId(`${fromId}:${data._cid}`)) return;
+      }
+
       const p = ensurePeerSession(fromId);
-      const chatKey = data.isPrivate ? fromId : 'all';
+      const scope = data.isPrivate ? 'private' : 'all';
 
       if (data.kind === 'text') {
-        if (chatKey !== currentChat) {
-          if (chatKey === 'all') unreadAll++;
-          else p.unread++;
+        if (currentChat !== 'all' && currentChat !== fromId) {
+          p.unread++;
+          unreadAll++;
           renderPeerLists();
         }
-        appendTextBubble(chatKey, 'received', p.nickname, String(data.text ?? ''));
+        appendTextBubble({
+          scope,
+          peerId: fromId,
+          dir: 'received',
+          sender: p.nickname,
+          text: String(data.text ?? '')
+        });
         return;
       }
 
@@ -1272,27 +2372,26 @@
         const fileSize = Math.max(0, Number(data.size) || 0);
         const fileMime = String(data.mime || 'application/octet-stream').slice(0, 120);
         const rawChunks = Number(data.totalChunks);
-        const totalChunks = (fileSize === 0 && rawChunks === 0)
+        const totalChunks = fileSize === 0
           ? 0
           : Math.max(1, Math.floor(rawChunks || Math.ceil(fileSize / CHUNK_SIZE) || 1));
 
         if (totalChunks > MAX_TOTAL_CHUNKS) {
-          sendPacketToPeer(p, { kind: 'file-reject', transferId });
+          sendControlToPeer(p, { kind: 'file-reject', transferId });
           return;
         }
 
-        if (chatKey !== currentChat) {
-          if (chatKey === 'all') unreadAll++;
-          else p.unread++;
+        if (currentChat !== 'all' && currentChat !== fromId) {
+          p.unread++;
+          unreadAll++;
           renderPeerLists();
         }
 
         if (!confirmBeforeReceive) {
-          // Automatic receive mode: allocate chunk array immediately and reply file-accept
-          incomingTransfers.set(transferId, {
+          const tr = {
             transferId,
             fromId,
-            chatKey,
+            scope,
             name: fileName,
             size: fileSize,
             mime: fileMime,
@@ -1301,24 +2400,38 @@
             chunks: new Array(totalChunks),
             receivedChunks: 0,
             receivedBytes: 0,
+            eofReceived: false,
+            finalized: false,
+            acceptRetryTimer: null,
+            nackTimer: null,
             startedAt: performance.now(),
             lastUiAt: 0,
             speedTracker: createSpeedTracker()
+          };
+          incomingTransfers.set(transferId, tr);
+          appendFileBubble({
+            scope,
+            peerId: fromId,
+            dir: 'received',
+            sender: p.nickname,
+            transferId,
+            name: fileName,
+            size: fileSize,
+            opts: {
+              mime: fileMime,
+              initialStatus: '准备接收...',
+              showConfirmActions: false,
+              showCancel: true,
+              onCancel: () => cancelIncomingTransfer(transferId)
+            }
           });
-          appendFileBubble(chatKey, 'received', p.nickname, transferId, fileName, fileSize, {
-            mime: fileMime,
-            initialStatus: '准备接收...',
-            showConfirmActions: false,
-            showCancel: true,
-            onCancel: () => cancelIncomingTransfer(transferId)
-          });
-          sendPacketToPeer(p, { kind: 'file-accept', transferId });
+          sendControlToPeer(p, { kind: 'file-accept', transferId });
+          startAcceptHandshakeGuard(tr);
         } else {
-          // Manual confirmation mode: store lightweight metadata only (zero chunk array allocation until accepted)
           incomingTransfers.set(transferId, {
             transferId,
             fromId,
-            chatKey,
+            scope,
             name: fileName,
             size: fileSize,
             mime: fileMime,
@@ -1327,20 +2440,34 @@
             chunks: null,
             receivedChunks: 0,
             receivedBytes: 0,
+            eofReceived: false,
+            finalized: false,
+            acceptRetryTimer: null,
+            nackTimer: null,
             startedAt: 0,
             lastUiAt: 0,
             speedTracker: null
           });
-          appendFileBubble(chatKey, 'received', p.nickname, transferId, fileName, fileSize, {
-            mime: fileMime,
-            initialStatus: '等待您确认是否接收',
-            statTone: 'pending',
-            showConfirmActions: true,
-            showCancel: false,
-            onAccept: () => acceptIncomingTransfer(transferId),
-            onReject: () => rejectIncomingTransfer(transferId),
-            onCancel: () => cancelIncomingTransfer(transferId)
+          appendFileBubble({
+            scope,
+            peerId: fromId,
+            dir: 'received',
+            sender: p.nickname,
+            transferId,
+            name: fileName,
+            size: fileSize,
+            opts: {
+              mime: fileMime,
+              initialStatus: '等待您确认是否接收',
+              statTone: 'pending',
+              showConfirmActions: true,
+              showCancel: false,
+              onAccept: () => acceptIncomingTransfer(transferId),
+              onReject: () => rejectIncomingTransfer(transferId),
+              onCancel: () => cancelIncomingTransfer(transferId)
+            }
           });
+          refreshPendingConfirmBar();
           ViApp.toast(`${p.nickname} 请求发送文件: ${fileName} (${ViApp.formatBytes(fileSize)})`, 'info');
         }
         return;
@@ -1351,15 +2478,59 @@
         const tx = outgoingTransfers.get(transferId);
         if (!tx || tx.cancelled) return;
         const peerState = tx.peerStates.get(fromId);
-        if (!peerState || peerState.status !== 'pending') return;
+        if (!peerState) return;
+        if (peerState.status === 'awaiting-complete') {
+          sendControlToPeer(p, { kind: 'file-end', transferId, totalChunks: tx.totalChunks });
+          return;
+        }
+        if (peerState.status !== 'pending') return;
 
         peerState.status = 'streaming';
         peerState.sentChunks = 0;
         peerState.sentBytes = 0;
+        peerState.ackedChunks = 0;
         peerState.startedAt = performance.now();
         peerState.speedTracker = createSpeedTracker();
         refreshOutgoingTransferUI(tx, true);
         streamTransferToPeer(tx, p, peerState);
+        return;
+      }
+
+      if (data.kind === 'file-ack') {
+        const transferId = sanitizeTransferId(data.transferId);
+        const tx = outgoingTransfers.get(transferId);
+        if (!tx || tx.cancelled) return;
+        const peerState = tx.peerStates.get(fromId);
+        if (!peerState) return;
+        const acked = Math.max(0, Number(data.receivedChunks) || 0);
+        if (acked > peerState.ackedChunks) {
+          peerState.ackedChunks = acked;
+        }
+        if (typeof peerState.wakeAck === 'function' && peerState.sentChunks - peerState.ackedChunks < WINDOW_CHUNKS) {
+          const fn = peerState.wakeAck;
+          peerState.wakeAck = null;
+          fn();
+        }
+        return;
+      }
+
+      if (data.kind === 'file-nack') {
+        const transferId = sanitizeTransferId(data.transferId);
+        const tx = outgoingTransfers.get(transferId);
+        if (!tx || tx.cancelled) return;
+        const peerState = tx.peerStates.get(fromId);
+        if (!peerState || (peerState.status !== 'streaming' && peerState.status !== 'awaiting-complete')) return;
+        retransmitMissingChunks(tx, p, data.missing);
+        return;
+      }
+
+      if (data.kind === 'file-complete') {
+        const transferId = sanitizeTransferId(data.transferId);
+        const tx = outgoingTransfers.get(transferId);
+        if (!tx || tx.cancelled) return;
+        const peerState = tx.peerStates.get(fromId);
+        if (!peerState) return;
+        markPeerTransferDone(tx, peerState);
         return;
       }
 
@@ -1368,8 +2539,9 @@
         const tx = outgoingTransfers.get(transferId);
         if (!tx || tx.cancelled) return;
         const peerState = tx.peerStates.get(fromId);
-        if (!peerState || (peerState.status !== 'pending' && peerState.status !== 'streaming')) return;
+        if (!peerState || (peerState.status !== 'pending' && peerState.status !== 'streaming' && peerState.status !== 'awaiting-complete')) return;
 
+        clearPeerStateTimers(peerState);
         peerState.status = 'rejected';
         peerState.rejectedMidTransfer = Boolean(data.midTransfer);
         refreshOutgoingTransferUI(tx, true);
@@ -1382,8 +2554,10 @@
         if (tr && tr.fromId !== fromId) return;
         const sizeBytes = tr ? tr.size : undefined;
         if (tr) {
+          clearIncomingTimers(tr);
           tr.chunks = null;
           incomingTransfers.delete(transferId);
+          refreshPendingConfirmBar();
         }
         if (tr || document.getElementById(`p2pCard_${transferId}`)) {
           updateTransferCard(transferId, {
@@ -1404,28 +2578,43 @@
         const tr = incomingTransfers.get(transferId);
         if (!tr || tr.fromId !== fromId || tr.state !== 'accepted' || !tr.chunks) return;
 
+        if (tr.acceptRetryTimer) {
+          clearInterval(tr.acceptRetryTimer);
+          tr.acceptRetryTimer = null;
+        }
+
         const idx = Number(data.index);
         if (!Number.isInteger(idx) || idx < 0 || idx >= tr.totalChunks) return;
-        if (tr.chunks[idx] !== undefined) return;
+        if (tr.chunks[idx] instanceof Uint8Array) return;
 
-        const b64Str = typeof data.data === 'string' ? data.data : '';
-        const chunkBytes = (typeof data.byteLen === 'number' && Number.isFinite(data.byteLen) && data.byteLen >= 0)
-          ? data.byteLen
-          : calcBase64DecodedBytes(b64Str);
+        let bytes;
+        try {
+          bytes = decodeBase64ToUint8(data.data);
+        } catch (_) {
+          return;
+        }
 
-        tr.chunks[idx] = b64Str;
+        tr.chunks[idx] = bytes;
         tr.receivedChunks++;
         tr.receivedBytes = tr.size > 0
-          ? Math.min(tr.size, tr.receivedBytes + chunkBytes)
-          : tr.receivedBytes + chunkBytes;
-        tr.speedTracker.record(chunkBytes);
+          ? Math.min(tr.size, tr.receivedBytes + bytes.byteLength)
+          : tr.receivedBytes + bytes.byteLength;
+        tr.speedTracker.record(bytes.byteLength);
+
+        if (tr.receivedChunks % ACK_EVERY_CHUNKS === 0 || tr.receivedChunks === tr.totalChunks) {
+          sendControlToPeer(p, {
+            kind: 'file-ack',
+            transferId,
+            receivedChunks: tr.receivedChunks
+          });
+        }
 
         const now = performance.now();
         if (tr.receivedChunks === 1 || tr.receivedChunks === tr.totalChunks || now - tr.lastUiAt >= 50) {
           tr.lastUiAt = now;
           const pct = tr.size > 0
-            ? Math.min(100, Math.round((tr.receivedBytes / tr.size) * 100))
-            : Math.min(100, Math.round((tr.receivedChunks / Math.max(1, tr.totalChunks)) * 100));
+            ? Math.min(99, Math.round((tr.receivedBytes / tr.size) * 100))
+            : Math.min(99, Math.round((tr.receivedChunks / Math.max(1, tr.totalChunks)) * 100));
           updateTransferCard(transferId, {
             pct,
             label: `接收中 ${pct}%`,
@@ -1434,6 +2623,10 @@
             speedText: tr.speedTracker.getDisplay()
           });
         }
+
+        if (tr.eofReceived && tr.receivedChunks >= tr.totalChunks) {
+          finalizeIncomingTransfer(tr);
+        }
         return;
       }
 
@@ -1441,61 +2634,20 @@
         const transferId = sanitizeTransferId(data.transferId);
         const tr = incomingTransfers.get(transferId);
         if (!tr || tr.fromId !== fromId || tr.state !== 'accepted' || !tr.chunks) return;
-        incomingTransfers.delete(transferId);
 
-        try {
-          const byteParts = new Array(tr.chunks.length);
-          let assembledBytes = 0;
-          for (let i = 0; i < tr.chunks.length; i++) {
-            const bin = atob(tr.chunks[i] || '');
-            const arr = new Uint8Array(bin.length);
-            for (let j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j);
-            byteParts[i] = arr;
-            assembledBytes += arr.byteLength;
-          }
-          tr.chunks = null;
-
-          const blob = new Blob(byteParts, { type: tr.mime });
-          const url = URL.createObjectURL(blob);
-          blobUrls.push(url);
-
-          const rawElapsedSec = Math.max(0, (performance.now() - tr.startedAt) / 1000);
-          const finalBytes = tr.size > 0 ? tr.size : assembledBytes;
-          const speedSummary = formatAvgSpeedLabel(finalBytes, rawElapsedSec);
-
-          updateTransferCard(transferId, {
-            pct: 100,
-            barState: 'done',
-            label: `接收完成 · ${speedSummary}`,
-            statTone: 'done',
-            sizeText: ViApp.formatBytes(finalBytes),
-            speedText: '',
-            showConfirm: false,
-            showCancel: false,
-            blobUrl: url,
-            showDownload: true,
-            mime: tr.mime,
-            fileName: tr.name
-          });
-          ViApp.toast(`已接收文件: ${tr.name}`, 'success');
-        } catch (_) {
-          tr.chunks = null;
-          updateTransferCard(transferId, {
-            pct: 100,
-            barState: 'aborted',
-            label: '重组文件失败',
-            statTone: 'danger',
-            speedText: '',
-            showConfirm: false,
-            showCancel: false
-          });
+        tr.eofReceived = true;
+        if (tr.receivedChunks >= tr.totalChunks) {
+          finalizeIncomingTransfer(tr);
+        } else {
+          // Final chunks may still be draining from WebRTC DataChannel or need selective NACK retransmission
+          scheduleMissingChunksRecovery(tr);
         }
       }
     }
 
     function activeTargets() {
       if (peers.size === 0) {
-        ViApp.toast('请先连接至少一台设备（点击左侧同网设备或输入对方 6 位 ID）', 'error');
+        ViApp.toast('请先连接至少一台设备（扫码配对、点击左侧同网设备或输入对方 6 位 ID）', 'error');
         return null;
       }
       if (currentChat === 'all') return Array.from(peers.values());
@@ -1514,9 +2666,16 @@
       const targets = activeTargets();
       if (!targets) return;
 
-      const pkt = { kind: 'text', text, isPrivate: currentChat !== 'all' };
-      targets.forEach((t) => sendPacketToPeer(t, pkt));
-      appendTextBubble(currentChat, 'sent', '我', text);
+      const isPrivate = currentChat !== 'all';
+      const pkt = { kind: 'text', text, isPrivate };
+      targets.forEach((t) => sendControlToPeer(t, pkt));
+      appendTextBubble({
+        scope: isPrivate ? 'private' : 'all',
+        peerId: isPrivate ? currentChat : (targets.length === 1 ? targets[0].id : ''),
+        dir: 'sent',
+        sender: '我',
+        text
+      });
       inp.value = '';
       inp.style.height = 'auto';
     }
@@ -1525,13 +2684,14 @@
       const targets = activeTargets();
       if (!targets) return;
 
-      const chatKey = currentChat;
-      const isPrivate = chatKey !== 'all';
+      const isPrivate = currentChat !== 'all';
+      const scope = isPrivate ? 'private' : 'all';
+      const singlePeerId = isPrivate ? currentChat : (targets.length === 1 ? targets[0].id : '');
 
       for (const file of files) {
-        const transferId = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const transferId = `t_${Date.now().toString(36)}_${randomHex(4)}`;
         const mime = file.type || 'application/octet-stream';
-        const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+        const totalChunks = file.size === 0 ? 0 : Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
         const localPreviewUrl = mime.startsWith('image/') ? URL.createObjectURL(file) : '';
         if (localPreviewUrl) blobUrls.push(localPreviewUrl);
 
@@ -1542,6 +2702,9 @@
             status: 'pending',
             sentChunks: 0,
             sentBytes: 0,
+            ackedChunks: 0,
+            wakeAck: null,
+            completeFallbackTimer: null,
             startedAt: 0,
             rawElapsedSec: 0,
             rejectedMidTransfer: false,
@@ -1557,7 +2720,6 @@
           mime,
           chunkSize: CHUNK_SIZE,
           totalChunks,
-          chatKey,
           isPrivate,
           localPreviewUrl,
           cancelled: false,
@@ -1572,12 +2734,21 @@
           ? `等待对方确认接收... (${targets.length} 台待确认)`
           : '等待对方确认接收...';
 
-        appendFileBubble(chatKey, 'sent', '我', transferId, file.name, file.size, {
-          mime,
-          initialStatus: initialLabel,
-          statTone: 'pending',
-          showCancel: true,
-          onCancel: () => cancelOutgoingTransfer(transferId)
+        appendFileBubble({
+          scope,
+          peerId: singlePeerId,
+          dir: 'sent',
+          sender: '我',
+          transferId,
+          name: file.name,
+          size: file.size,
+          opts: {
+            mime,
+            initialStatus: initialLabel,
+            statTone: 'pending',
+            showCancel: true,
+            onCancel: () => cancelOutgoingTransfer(transferId)
+          }
         });
 
         const offerPkt = {
@@ -1589,11 +2760,12 @@
           totalChunks,
           isPrivate
         };
-        targets.forEach((t) => sendPacketToPeer(t, offerPkt));
+        targets.forEach((t) => sendControlToPeer(t, offerPkt));
       }
     }
 
     function blobToBase64(blob) {
+      if (!blob || blob.size === 0) return Promise.resolve('');
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -1609,23 +2781,47 @@
     // Bind UI controls
     const peerInp = document.getElementById('p2pPeerInput');
     peerInp.addEventListener('input', () => {
-      peerInp.value = ViApp.parsePinInput(peerInp.value, 6);
+      const raw = peerInp.value;
+      const parsed = ViApp.parsePinInput(raw, 6);
+      peerInp.value = parsed;
+      // Auto-pair immediately when user pastes a magic link containing ?connect=654321
+      if ((raw.includes('://') || raw.includes('connect=') || raw.includes('pair=')) && parsed.length === 6) {
+        peerInp.value = '';
+        requestPair(parsed, { via: 'qr' });
+      }
     });
     document.getElementById('p2pPairForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const val = peerInp.value;
       peerInp.value = '';
-      requestPair(val);
+      requestPair(val, { via: 'manual' });
     });
+
+    document.getElementById('p2pAutoPairCancelBtn').onclick = () => {
+      clearPendingAutoPair();
+      ViApp.toast('已取消自动配对', 'info');
+    };
+
+    document.getElementById('p2pAcceptAllBtn').onclick = acceptAllPendingTransfers;
+    document.getElementById('p2pRejectAllBtn').onclick = rejectAllPendingTransfers;
 
     const confirmToggleEl = document.getElementById('p2pConfirmRecvToggle');
     const confirmSubEl = document.getElementById('p2pConfirmRecvSub');
     const toggleConfirmMode = () => {
       confirmBeforeReceive = !confirmBeforeReceive;
-      localStorage.setItem(CONFIRM_RECV_KEY, confirmBeforeReceive ? 'true' : 'false');
+      try {
+        localStorage.setItem(CONFIRM_RECV_KEY, confirmBeforeReceive ? 'true' : 'false');
+      } catch (_) {}
       confirmToggleEl.classList.toggle('active', confirmBeforeReceive);
       confirmToggleEl.setAttribute('aria-checked', String(confirmBeforeReceive));
       confirmSubEl.textContent = confirmBeforeReceive ? '已开启：需确认后接收' : '已关闭：自动直接接收';
+      if (!confirmBeforeReceive) {
+        // Switching to automatic receive also immediately accepts any currently queued file offers
+        const waiting = getPendingConfirmEntries();
+        if (waiting.length > 0) {
+          acceptAllPendingTransfers();
+        }
+      }
       ViApp.toast(
         confirmBeforeReceive ? '已开启：接收文件前需手动确认' : '已关闭：收到文件将自动直接接收',
         'info'
@@ -1640,12 +2836,54 @@
     });
 
     document.getElementById('p2pCopyIdBtn').onclick = () => ViApp.copyText(myId, `本机 ID ${myId} 已复制`);
-    document.getElementById('p2pLinkBtn').onclick = () => ViApp.copyText(magicLink(), '直连配对链接已复制，发给对方打开即连');
-    document.getElementById('p2pQrBtn').onclick = () => ViApp.showQRModal({
-      title: '手机扫码一键直连配对',
-      subtitle: `扫描后自动与 ${myNick} (${myId}) 建立点对点飞传`,
-      code: myId,
-      url: magicLink()
+    document.getElementById('p2pLinkBtn').onclick = () => ViApp.copyText(magicLink(), '直连配对链接已复制，发给对方打开即自动配对');
+    document.getElementById('p2pQrBtn').onclick = () => openPairModal('show');
+
+    // QR Pairing Modal bindings
+    const pairModalEl = document.getElementById('p2pPairModal');
+    document.getElementById('p2pPairModalClose').onclick = closePairModal;
+    pairModalEl.addEventListener('click', (e) => {
+      if (e.target === pairModalEl) closePairModal();
+    });
+    document.getElementById('p2pTabShowBtn').onclick = () => switchPairModalTab('show');
+    document.getElementById('p2pTabScanBtn').onclick = () => switchPairModalTab('scan');
+    document.getElementById('p2pLanHostSelect').addEventListener('change', (e) => {
+      selectedLanIp = e.target.value;
+      refreshPairModalShowPane();
+    });
+    document.getElementById('p2pModalCopyIdBtn').onclick = () => ViApp.copyText(myId, `本机 ID ${myId} 已复制`);
+    document.getElementById('p2pModalCopyLinkBtn').onclick = () => ViApp.copyText(magicLink(), '直连配对链接已复制，打开即可自动配对');
+    document.getElementById('p2pStartCamBtn').onclick = toggleCameraScanner;
+
+    const qrImgInput = document.getElementById('p2pQrImgInput');
+    document.getElementById('p2pPickQrImgBtn').onclick = () => qrImgInput.click();
+    qrImgInput.addEventListener('change', () => {
+      if (qrImgInput.files && qrImgInput.files[0]) {
+        decodeQrImageFile(qrImgInput.files[0]);
+      }
+      qrImgInput.value = '';
+    });
+
+    const modalPeerInp = document.getElementById('p2pModalPeerInput');
+    modalPeerInp.addEventListener('input', () => {
+      const raw = modalPeerInp.value;
+      const parsed = ViApp.parsePinInput(raw, 6);
+      if ((raw.includes('://') || raw.includes('connect=') || raw.includes('pair=')) && parsed.length === 6) {
+        modalPeerInp.value = '';
+        closePairModal();
+        requestPair(parsed, { via: 'qr' });
+      }
+    });
+    document.getElementById('p2pModalQuickPairForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const parsed = ViApp.parsePinInput(modalPeerInp.value, 6);
+      modalPeerInp.value = '';
+      if (parsed.length === 6) {
+        closePairModal();
+        requestPair(parsed, { via: 'qr' });
+      } else {
+        ViApp.toast('请输入有效的 6 位配对 ID 或直连配对链接', 'error');
+      }
     });
 
     document.getElementById('p2pEditNickBtn').onclick = async () => {
@@ -1657,10 +2895,11 @@
       });
       if (next) {
         myNick = next;
-        localStorage.setItem(NICK_KEY, myNick);
+        try { localStorage.setItem(NICK_KEY, myNick); } catch (_) {}
         document.getElementById('p2pMyNick').textContent = myNick;
         document.getElementById('p2pMyAvatar').textContent = myNick.slice(0, 1);
-        wsSend({ type: 'update-profile', nickname: myNick });
+        if (isPairModalOpen()) refreshPairModalShowPane();
+        wsSend({ type: 'update-profile', nickname: myNick }, true);
         ViApp.toast('设备昵称已更新', 'success');
       }
     };
@@ -1685,9 +2924,10 @@
       fInput.value = '';
     });
 
-    // Global drag & drop + Ctrl+V screenshot paste in P2P view
+    // Global drag & drop + Ctrl+V screenshot paste + Escape modal handling in P2P view
     let dragDepth = 0;
     const onDragEnter = (e) => {
+      if (isPairModalOpen()) return;
       if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
         e.preventDefault();
         dragDepth++;
@@ -1697,6 +2937,7 @@
       }
     };
     const onDragOver = (e) => {
+      if (isPairModalOpen()) return;
       if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
     };
     const onDragLeave = (e) => {
@@ -1706,6 +2947,7 @@
       }
     };
     const onDrop = (e) => {
+      if (isPairModalOpen()) return;
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         e.preventDefault();
         dragDepth = 0;
@@ -1714,6 +2956,7 @@
       }
     };
     const onPaste = (e) => {
+      if (isPairModalOpen()) return;
       const items = e.clipboardData?.items || [];
       const pasted = [];
       for (const it of items) {
@@ -1731,36 +2974,54 @@
         sendFiles(pasted);
       }
     };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isPairModalOpen()) {
+        closePairModal();
+      }
+    };
 
     window.addEventListener('dragenter', onDragEnter);
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     window.addEventListener('paste', onPaste);
+    window.addEventListener('keydown', onKeyDown);
 
+    updateAutoPairBanner();
     renderPeerLists();
     connectSignaling();
 
     return function cleanup() {
       unmounted = true;
+      closePairModal();
+      clearPendingAutoPair();
+      resolveWsWaiters(false);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       outgoingTransfers.forEach((tx) => {
         tx.cancelled = true;
+        tx.peerStates.forEach((ps) => clearPeerStateTimers(ps));
       });
       outgoingTransfers.clear();
       incomingTransfers.forEach((tr) => {
+        clearIncomingTimers(tr);
         tr.chunks = null;
       });
       incomingTransfers.clear();
       peers.forEach((p) => closePeerWebRTC(p));
       peers.clear();
-      try { if (ws) ws.close(); } catch (_) {}
+      try {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'leave' }));
+        }
+        if (ws) ws.close();
+      } catch (_) {}
       blobUrls.forEach((u) => URL.revokeObjectURL(u));
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
+      window.removeEventListener('keydown', onKeyDown);
       document.body.classList.remove('global-dragging');
     };
   }

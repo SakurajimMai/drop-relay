@@ -14,7 +14,7 @@ import (
 func readMsgType(t *testing.T, conn *websocket.Conn, wantType string) wsMessage {
 	t.Helper()
 	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 16; i++ {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
 			t.Fatalf("read waiting for %s: %v", wantType, err)
@@ -58,16 +58,16 @@ func TestHub_LANDiscoveryPairingAndRelay(t *testing.T) {
 		t.Fatalf("expected c2 to auto-discover Alice on same LAN, got %+v", w2)
 	}
 
-	// Pair c1 -> c2
-	if err := c1.WriteJSON(wsMessage{Type: "pair-request", To: "654321"}); err != nil {
+	// Pair c2 -> c1 via QR scan metadata
+	if err := c2.WriteJSON(wsMessage{Type: "pair-request", To: "123456", Via: "qr"}); err != nil {
 		t.Fatalf("pair-request: %v", err)
 	}
-	ready := readMsgType(t, c1, "pair-ready")
-	if ready.From != "654321" || ready.Nickname != "Bob" {
+	ready := readMsgType(t, c2, "pair-ready")
+	if ready.From != "123456" || ready.Nickname != "Alice" || ready.Via != "qr" {
 		t.Fatalf("unexpected pair-ready: %+v", ready)
 	}
-	inc := readMsgType(t, c2, "pair-incoming")
-	if inc.From != "123456" || inc.Nickname != "Alice" {
+	inc := readMsgType(t, c1, "pair-incoming")
+	if inc.From != "654321" || inc.Nickname != "Bob" || inc.Via != "qr" {
 		t.Fatalf("unexpected pair-incoming: %+v", inc)
 	}
 
@@ -79,5 +79,129 @@ func TestHub_LANDiscoveryPairingAndRelay(t *testing.T) {
 	got := readMsgType(t, c2, "relay-data")
 	if got.From != "123456" || string(got.Payload) != string(payload) {
 		t.Fatalf("unexpected relay-data: %+v", got)
+	}
+}
+
+func TestHub_TokenSessionResume_ZombieSocketAndGraceQueue(t *testing.T) {
+	hub := NewHub()
+	hub.reconnectGrace = 2 * time.Second
+	srv := httptest.NewServer(http.HandlerFunc(hub.HandleWS))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	tokA := "tab_token_alice_0001"
+	tokB := "tab_token_bob_000002"
+
+	// 1. Alice connects with token
+	cA1, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=222333&nickname=Alice&token="+tokA, nil)
+	if err != nil {
+		t.Fatalf("dial cA1: %v", err)
+	}
+	defer cA1.Close()
+	wA1 := readMsgType(t, cA1, "welcome")
+	if wA1.ID != "222333" {
+		t.Fatalf("expected ID 222333, got %s", wA1.ID)
+	}
+
+	// 2. Second tab with DIFFERENT token requesting 222333 MUST get a different 6-digit ID
+	cOther, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=222333&nickname=OtherTab&token=different_tab_token_99", nil)
+	if err != nil {
+		t.Fatalf("dial cOther: %v", err)
+	}
+	defer cOther.Close()
+	wOther := readMsgType(t, cOther, "welcome")
+	if wOther.ID == "222333" {
+		t.Fatalf("expected distinct ID when token differs, got %s", wOther.ID)
+	}
+	_ = cOther.WriteJSON(wsMessage{Type: "leave"})
+	_ = cOther.Close()
+
+	// 3. Bob connects and pairs with Alice
+	cB, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=444555&nickname=Bob&token="+tokB, nil)
+	if err != nil {
+		t.Fatalf("dial cB: %v", err)
+	}
+	defer cB.Close()
+	_ = readMsgType(t, cB, "welcome")
+	if err := cB.WriteJSON(wsMessage{Type: "pair-request", To: "222333"}); err != nil {
+		t.Fatalf("pair: %v", err)
+	}
+	_ = readMsgType(t, cB, "pair-ready")
+	_ = readMsgType(t, cA1, "pair-incoming")
+
+	// 4. Zombie socket takeover: Alice reconnects with SAME token BEFORE cA1 closes
+	cA2, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=222333&nickname=Alice&token="+tokA, nil)
+	if err != nil {
+		t.Fatalf("dial cA2: %v", err)
+	}
+	defer cA2.Close()
+	wA2 := readMsgType(t, cA2, "welcome")
+	if wA2.ID != "222333" {
+		t.Fatalf("expected Alice takeover to preserve ID 222333, got %s", wA2.ID)
+	}
+
+	// Verify pairing survived zombie socket takeover without peer-left
+	acceptPayload := json.RawMessage(`{"kind":"file-accept","transferId":"t_test_1"}`)
+	if err := cA2.WriteJSON(wsMessage{Type: "relay-data", To: "444555", Payload: acceptPayload}); err != nil {
+		t.Fatalf("relay-data after takeover: %v", err)
+	}
+	gotB := readMsgType(t, cB, "relay-data")
+	if gotB.From != "222333" || string(gotB.Payload) != string(acceptPayload) {
+		t.Fatalf("expected Bob to receive relay-data from 222333 after takeover, got %+v", gotB)
+	}
+
+	// 5. Abrupt disconnect grace period: Alice drops connection briefly while Bob sends file-offer & third peer QR-scans Alice
+	_ = cA2.Close()
+	time.Sleep(80 * time.Millisecond)
+
+	cScanner, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=777888&nickname=Phone&token=phone_tok_123456", nil)
+	if err != nil {
+		t.Fatalf("dial cScanner: %v", err)
+	}
+	defer cScanner.Close()
+	_ = readMsgType(t, cScanner, "welcome")
+
+	// Phone scans Alice's QR code while Alice is mid-reconnect in grace window
+	if err := cScanner.WriteJSON(wsMessage{Type: "pair-request", To: "222333", Via: "qr"}); err != nil {
+		t.Fatalf("scanner pair-request: %v", err)
+	}
+	scanReady := readMsgType(t, cScanner, "pair-ready")
+	if scanReady.From != "222333" || scanReady.Via != "qr" {
+		t.Fatalf("expected scanner pair-ready during grace, got %+v", scanReady)
+	}
+
+	// Bob sends relay-data to Alice during grace window
+	offerPayload := json.RawMessage(`{"kind":"file-offer","transferId":"t_grace_1"}`)
+	if err := cB.WriteJSON(wsMessage{Type: "relay-data", To: "222333", Payload: offerPayload}); err != nil {
+		t.Fatalf("bob relay during grace: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+
+	// Alice reconnects within grace window and must receive both queued messages
+	cA3, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=222333&nickname=Alice&token="+tokA, nil)
+	if err != nil {
+		t.Fatalf("dial cA3: %v", err)
+	}
+	defer cA3.Close()
+	wA3 := readMsgType(t, cA3, "welcome")
+	if wA3.ID != "222333" {
+		t.Fatalf("expected Alice grace resume to preserve ID 222333, got %s", wA3.ID)
+	}
+	queuedInc := readMsgType(t, cA3, "pair-incoming")
+	if queuedInc.From != "777888" || queuedInc.Via != "qr" {
+		t.Fatalf("expected queued pair-incoming from 777888, got %+v", queuedInc)
+	}
+	queuedOffer := readMsgType(t, cA3, "relay-data")
+	if queuedOffer.From != "444555" || string(queuedOffer.Payload) != string(offerPayload) {
+		t.Fatalf("expected queued relay-data from 444555, got %+v", queuedOffer)
+	}
+
+	// 6. Explicit leave immediately notifies peers without waiting for grace timeout
+	if err := cA3.WriteJSON(wsMessage{Type: "leave"}); err != nil {
+		t.Fatalf("write leave: %v", err)
+	}
+	leftB := readMsgType(t, cB, "peer-left")
+	if leftB.From != "222333" {
+		t.Fatalf("expected immediate peer-left from 222333, got %+v", leftB)
 	}
 }

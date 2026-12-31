@@ -1751,6 +1751,224 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: block;
 }
 
+/* Auto-pairing banner & sticky pending file confirmation bar */
+.p2p-autopair-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: rgba(6, 182, 212, 0.14);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.p2p-autopair-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.p2p-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7);
+  animation: p2pPulse 1.6s infinite;
+  flex-shrink: 0;
+}
+@keyframes p2pPulse {
+  0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65); }
+  70% { box-shadow: 0 0 0 7px rgba(56, 189, 248, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
+
+.p2p-pending-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 16px;
+  background: rgba(245, 158, 11, 0.13);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.32);
+  font-size: 0.82rem;
+}
+.p2p-pending-confirm-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: #fde68a;
+  min-width: 0;
+}
+.p2p-pending-confirm-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.p2p-act-btn.compact {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+.chip-btn.compact {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+/* P2P Dual-Tab QR Pairing & Camera Scan Modal */
+.p2p-pair-dialog {
+  max-width: 410px;
+  width: 92vw;
+  text-align: center;
+}
+.p2p-pair-modal-title {
+  margin: 0 0 10px;
+  color: var(--text-main);
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+.p2p-pair-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid var(--border-glass);
+  margin-bottom: 12px;
+}
+.p2p-pair-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.16s ease;
+}
+.p2p-pair-tab:hover {
+  color: var(--primary);
+}
+.p2p-pair-tab.active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.32), rgba(6, 182, 212, 0.24));
+  border-color: rgba(56, 189, 248, 0.44);
+  color: #ffffff;
+}
+.p2p-pair-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.p2p-pair-sub {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.p2p-lan-host-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.p2p-lan-host-label {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.vi-select.compact {
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  width: auto;
+  max-width: 210px;
+}
+.p2p-qr-frame {
+  margin: 2px auto;
+}
+.p2p-pair-id-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+}
+.p2p-pair-id-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.p2p-pair-id-code {
+  font-family: var(--font-mono);
+  font-size: 1.32rem;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: 4px;
+}
+.p2p-pair-wait-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.p2p-scan-stage {
+  width: 100%;
+  height: 220px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(10, 16, 30, 0.9);
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.p2p-scan-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.p2p-scan-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.p2p-scan-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.p2p-scan-actions .btn-outline {
+  flex: 1;
+  justify-content: center;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+
 .p2p-compose {
   padding: 11px 15px;
   background: rgba(10, 16, 30, 0.95);
@@ -4092,6 +4310,69 @@ html[data-theme="light"] body {
 
 [data-theme="light"] .p2p-stat-text.danger {
   color: #dc2626;
+}
+
+[data-theme="light"] .p2p-act-btn.reject,
+[data-theme="light"] .p2p-mini-cancel {
+  background: #fef2f2;
+  border-color: rgba(220, 38, 38, 0.32);
+  color: #dc2626;
+}
+
+[data-theme="light"] .p2p-act-btn.reject:hover,
+[data-theme="light"] .p2p-mini-cancel:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+[data-theme="light"] .p2p-dl-link {
+  background: #f0f9ff;
+  border-color: rgba(2, 132, 199, 0.34);
+  color: #0284c7;
+}
+
+[data-theme="light"] .p2p-dl-link:hover {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+[data-theme="light"] .p2p-autopair-banner {
+  background: #f0f9ff;
+  border-bottom-color: rgba(2, 132, 199, 0.25);
+  color: #0369a1;
+}
+
+[data-theme="light"] .p2p-pending-confirm-bar {
+  background: #fffbeb;
+  border-bottom-color: rgba(217, 119, 6, 0.3);
+}
+
+[data-theme="light"] .p2p-pending-confirm-text {
+  color: #b45309;
+}
+
+[data-theme="light"] .p2p-pair-tabs {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .p2p-pair-tab.active {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.32);
+  color: #0284c7;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .p2p-pair-id-row {
+  background: #f0f9ff;
+  border-color: rgba(2, 132, 199, 0.26);
+}
+
+[data-theme="light"] .p2p-scan-stage {
+  background: #f8fafc;
+  border-color: rgba(2, 132, 199, 0.35);
 }
 
 /* Light MCP Hub (/mcp-hub) */
