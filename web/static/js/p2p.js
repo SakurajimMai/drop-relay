@@ -257,7 +257,7 @@
                 <p style="margin:0 0 10px;">
                   内置本地信令与同网自动发现，文件与文字<strong>绝不落盘服务器</strong>：
                 </p>
-                <div style="display:flex;flex-direction:column;gap:6px;color:#cbd5e1;font-size:0.82rem;">
+                <div style="display:flex;flex-direction:column;gap:6px;color:var(--text-main);font-size:0.82rem;">
                   <div><strong>1. 同网一键连：</strong>同一局域网设备打开本页后，会自动出现在左侧「附近同网设备」，点击即可配对。</div>
                   <div><strong>2. 跨网 6 位码 / 扫码：</strong>输入对方 6 位数字 ID，或手机扫描右上角「扫码配对」二维码自动直连。</div>
                   <div><strong>3. 拖拽与贴图：</strong>配对后支持发送文字、<strong>拖拽任意大文件</strong>，或直接按 <strong>Ctrl + V 发送剪贴板截图</strong>。</div>

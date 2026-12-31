@@ -3213,7 +3213,26 @@
       'Demasiadas subidas pendientes desde esta IP; completa o cancela las anteriores',
       'Trop d’envois inachevés depuis cette IP ; terminez ou annulez les précédents',
       'Zu viele offene Upload-Sitzungen von dieser IP; alte Sitzungen abschließen oder abbrechen'
-    ]
+    ],
+
+    // ================= 3-Day / 7-Day TTL, Light/Dark Theme Toggle & Browser Locale Auto-Follow =================
+    '3 天': ['3 Days', '3 日間', '3일', '3 天', '3 días', '3 jours', '3 Tage'],
+    '7 天': ['7 Days', '7 日間', '7일', '7 天', '7 días', '7 jours', '7 Tage'],
+    '3 天后销毁': ['Destroy after 3 days', '3 日後に消去', '3일 후 파기', '3 天後銷毀', 'Destruir tras 3 días', 'Détruire après 3 jours', 'Nach 3 Tagen löschen'],
+    '7 天后销毁': ['Destroy after 7 days', '7 日後に消去', '7일 후 파기', '7 天後銷毀', 'Destruir tras 7 días', 'Détruire après 7 jours', 'Nach 7 Tagen löschen'],
+    '切换为深色模式': ['Switch to Dark Mode', 'ダークモードに切替', '다크 모드로 전환', '切換為深色模式', 'Cambiar a modo oscuro', 'Passer en mode sombre', 'Zum Dunkelmodus wechseln'],
+    '切换为浅色模式': ['Switch to Light Mode', 'ライトモードに切替', '라이트 모드로 전환', '切換為淺色模式', 'Cambiar a modo claro', 'Passer en mode clair', 'Zum Hellmodus wechseln'],
+    '切换深色模式': ['Switch to Dark Mode', 'ダークモードに切替', '다크 모드로 전환', '切換深色模式', 'Modo oscuro', 'Mode sombre', 'Dunkelmodus'],
+    '切换深色或浅色主题': [
+      'Toggle light or dark theme',
+      'ライト / ダークテーマを切替',
+      '라이트 / 다크 테마 전환',
+      '切換深色或淺色主題',
+      'Alternar tema claro u oscuro',
+      'Basculer le thème clair ou sombre',
+      'Helles oder dunkles Design umschalten'
+    ],
+    '跟随浏览器语言': ['Follow Browser', 'ブラウザ言語に追従', '브라우저 언어 따르기', '跟隨瀏覽器語言', 'Idioma del navegador', 'Langue du navigateur', 'Browsersprache']
   };
 
   window.ViI18nDictUI = UI_PHRASES;

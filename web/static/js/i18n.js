@@ -1,7 +1,8 @@
 // DropRelay Core Multilingual Engine (ViI18n) — Zero-dependency live DOM & dynamic template localization
 // Supports 8 languages: zh-CN, zh-TW, en, ja, ko, es, fr, de
 (function () {
-  const STORAGE_KEY = 'droprelay_lang';
+  const STORAGE_KEY = 'droprelay_lang_manual';
+  const LEGACY_STORAGE_KEY = 'droprelay_lang';
 
   // Index mapping into dictionary tuple [en, ja, ko, zh-TW, es, fr, de]
   const TUPLE_IDX = {
@@ -58,7 +59,7 @@
   const SKIP_IDS = new Set(['p2pMyNick', 'p2pMyAvatar', 'p2pMyId', 'extractedTextBox', 'mcpGeneratedCode']);
 
   function normalizeLangCode(raw) {
-    const s = String(raw || '').trim();
+    const s = String(raw || '').trim().replace(/_/g, '-');
     if (!s) return '';
     if (LOCALE_SET.has(s)) return s;
     const low = s.toLowerCase();
@@ -73,28 +74,64 @@
     return '';
   }
 
-  function detectInitialLang() {
+  function detectBrowserLang() {
+    const candidates = [];
+    if (typeof navigator !== 'undefined') {
+      if (Array.isArray(navigator.languages) && navigator.languages.length) {
+        candidates.push(...navigator.languages);
+      }
+      if (navigator.language) candidates.push(navigator.language);
+      if (navigator.userLanguage) candidates.push(navigator.userLanguage);
+    }
     try {
-      const urlLang = normalizeLangCode(new URLSearchParams(window.location.search).get('lang'));
+      const intlLoc = Intl?.DateTimeFormat?.().resolvedOptions?.().locale;
+      if (intlLoc) candidates.push(intlLoc);
+    } catch (_) {}
+
+    let hasAnyHint = false;
+    for (const cand of candidates) {
+      const trimmed = String(cand || '').trim();
+      if (!trimmed) continue;
+      hasAnyHint = true;
+      const matched = normalizeLangCode(trimmed);
+      if (matched) return matched;
+    }
+    // Fall back to English for non-Chinese international browser locales (e.g. pt, ru, it, nl)
+    return hasAnyHint ? 'en' : 'zh-CN';
+  }
+
+  let langMode = 'auto'; // 'auto' follows browser language; 'manual' uses user-pinned locale
+
+  function detectInitialLang() {
+    // Clean up legacy auto-persisted key so unpinned browsers follow browser language cleanly
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch (_) {}
+
+    try {
+      const rawQuery = String(new URLSearchParams(window.location.search).get('lang') || '').trim();
+      if (rawQuery.toLowerCase() === 'auto') {
+        localStorage.removeItem(STORAGE_KEY);
+        langMode = 'auto';
+        return detectBrowserLang();
+      }
+      const urlLang = normalizeLangCode(rawQuery);
       if (urlLang) {
-        localStorage.setItem(STORAGE_KEY, urlLang);
+        langMode = 'url';
         return urlLang;
       }
     } catch (_) {}
 
     try {
       const saved = normalizeLangCode(localStorage.getItem(STORAGE_KEY));
-      if (saved) return saved;
+      if (saved) {
+        langMode = 'manual';
+        return saved;
+      }
     } catch (_) {}
 
-    const navList = Array.isArray(navigator.languages) && navigator.languages.length
-      ? navigator.languages
-      : [navigator.language || ''];
-    for (const cand of navList) {
-      const matched = normalizeLangCode(cand);
-      if (matched) return matched;
-    }
-    return 'zh-CN';
+    langMode = 'auto';
+    return detectBrowserLang();
   }
 
   // Helper to pick per-locale string from an object { en, ja, ko, 'zh-TW', es, fr, de }
@@ -104,7 +141,31 @@
 
   // Parameterized dynamic pattern rules (matches live counters, durations, speeds, pagination, and dynamic notices)
   const PATTERNS = [
-    // Duration formats: "1天 2小时 3分", "2小时 05分", "1小时 2分 3秒", "29分 58秒", "45秒"
+    // Duration formats: "7天", "1天 2小时 3分", "2小时", "2小时 05分", "1小时 2分 3秒", "29分 58秒", "45秒"
+    {
+      re: /^(\d+)天$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]}d`,
+        ja: `${m[1]}日間`,
+        ko: `${m[1]}일`,
+        'zh-TW': `${m[1]}天`,
+        es: `${m[1]}d`,
+        fr: `${m[1]}j`,
+        de: `${m[1]}T`
+      })
+    },
+    {
+      re: /^(\d+)小时$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]}h`,
+        ja: `${m[1]}時間`,
+        ko: `${m[1]}시간`,
+        'zh-TW': `${m[1]}小時`,
+        es: `${m[1]}h`,
+        fr: `${m[1]}h`,
+        de: `${m[1]}Std`
+      })
+    },
     {
       re: /^(\d+)天\s*(\d+)小时\s*(\d+)分$/,
       fn: (m, l) => pick(l, {
@@ -1919,6 +1980,31 @@
         fr: `Trop d’envois inachevés simultanés pour cette IP (max ${m[1]}). Terminez ou annulez une tâche existante.`,
         de: `Zu viele gleichzeitige offene Uploads für diese IP (max. ${m[1]}). Bitte alte Aufgabe beenden oder abbrechen.`
       })
+    },
+    // Page <title> templates for SPA routes
+    {
+      re: /^文件临时中转站 - 不限文件类型 · 单文件默认2GB与批量打包 - (.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Temporary File Relay - Any Format · 2GB Default & Batch ZIP - DropRelay`,
+        ja: `一時ファイル中継 - 形式無制限 · 2GB標準＆一括ZIP - DropRelay`,
+        ko: `임시 파일 릴레이 - 형식 무제한 · 기본 2GB 및 일괄 ZIP - DropRelay`,
+        'zh-TW': `檔案臨時中轉站 - 不限檔案類型 · 單檔預設2GB與批次打包 - DropRelay`,
+        es: `Relé de Archivos - Cualquier formato · 2GB y lote ZIP - DropRelay`,
+        fr: `Relais de Fichiers - Tout format · 2 Go et lot ZIP - DropRelay`,
+        de: `Datei-Relay - Alle Formate · 2 GB & Stapel-ZIP - DropRelay`
+      })
+    },
+    {
+      re: /^游客反馈与功能建议 - 社区共建与采纳回复 - (.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Guest Feedback & Suggestions - Community Board - DropRelay`,
+        ja: `フィードバック＆機能提案 - コミュニティボード - DropRelay`,
+        ko: `피드백 및 기능 제안 - 커뮤니티 보드 - DropRelay`,
+        'zh-TW': `遊客回饋與功能建議 - 社群共建與採納回覆 - DropRelay`,
+        es: `Sugerencias y Comentarios - Comunidad - DropRelay`,
+        fr: `Retours et Suggestions - Communauté - DropRelay`,
+        de: `Gäste-Feedback & Vorschläge - Community - DropRelay`
+      })
     }
   ];
 
@@ -2101,6 +2187,7 @@
       : '▾';
 
     const curMeta = LOCALES.find((x) => x.code === currentLang) || LOCALES[0];
+    const autoText = translatePreservingWhitespace('跟随浏览器语言', currentLang);
 
     wrap.innerHTML = `
       <button type="button" class="vi-lang-btn" aria-haspopup="listbox" aria-expanded="false">
@@ -2109,12 +2196,22 @@
         <span class="vi-lang-chev">${chevSvg}</span>
       </button>
       <div class="vi-lang-menu" role="listbox">
+        <button
+          type="button"
+          class="vi-lang-opt ${langMode === 'auto' ? 'active' : ''}"
+          role="option"
+          aria-selected="${langMode === 'auto'}"
+          data-lang-code="auto"
+        >
+          <span class="vi-lang-auto-label">${autoText}</span>
+          <span class="vi-lang-code">AUTO</span>
+        </button>
         ${LOCALES.map((loc) => `
           <button
             type="button"
-            class="vi-lang-opt ${loc.code === currentLang ? 'active' : ''}"
+            class="vi-lang-opt ${langMode !== 'auto' && loc.code === currentLang ? 'active' : ''}"
             role="option"
-            aria-selected="${loc.code === currentLang}"
+            aria-selected="${langMode !== 'auto' && loc.code === currentLang}"
             data-lang-code="${loc.code}"
           >
             <span>${loc.label}</span>
@@ -2153,6 +2250,7 @@
   function updateAllSwitchersUI() {
     const curMeta = LOCALES.find((x) => x.code === currentLang) || LOCALES[0];
     const tip = translatePreservingWhitespace('切换界面语言', currentLang);
+    const autoText = translatePreservingWhitespace('跟随浏览器语言', currentLang);
     document.querySelectorAll('.vi-lang-switcher').forEach((sw) => {
       const btn = sw.querySelector('.vi-lang-btn');
       if (btn) {
@@ -2161,8 +2259,13 @@
       }
       const cur = sw.querySelector('.vi-lang-cur');
       if (cur) cur.textContent = curMeta.short;
+      const autoLbl = sw.querySelector('.vi-lang-auto-label');
+      if (autoLbl) autoLbl.textContent = autoText;
       sw.querySelectorAll('[data-lang-code]').forEach((opt) => {
-        const active = opt.getAttribute('data-lang-code') === currentLang;
+        const code = opt.getAttribute('data-lang-code');
+        const active = code === 'auto'
+          ? langMode === 'auto'
+          : (langMode !== 'auto' && code === currentLang);
         opt.classList.toggle('active', active);
         opt.setAttribute('aria-selected', String(active));
       });
@@ -2187,19 +2290,52 @@
   }
 
   function setLang(nextRaw) {
+    if (String(nextRaw || '').trim().toLowerCase() === 'auto') {
+      langMode = 'auto';
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (_) {}
+      const detected = detectBrowserLang();
+      const changed = detected !== currentLang;
+      currentLang = detected;
+      updateAllSwitchersUI();
+      if (changed) {
+        syncDocumentMeta();
+        translateSubtree(document.body);
+        window.dispatchEvent(new CustomEvent('vi-lang-changed', { detail: { lang: currentLang, mode: 'auto' } }));
+      }
+      return currentLang;
+    }
+
     const next = normalizeLangCode(nextRaw);
-    if (!next || next === currentLang) return currentLang;
+    if (!next) return currentLang;
+    const prevLang = currentLang;
+    langMode = 'manual';
     currentLang = next;
     try {
       localStorage.setItem(STORAGE_KEY, currentLang);
     } catch (_) {}
 
     updateAllSwitchersUI();
-    syncDocumentMeta();
-    translateSubtree(document.body);
-    window.dispatchEvent(new CustomEvent('vi-lang-changed', { detail: { lang: currentLang } }));
+    if (prevLang !== currentLang) {
+      syncDocumentMeta();
+      translateSubtree(document.body);
+      window.dispatchEvent(new CustomEvent('vi-lang-changed', { detail: { lang: currentLang, mode: 'manual' } }));
+    }
     return currentLang;
   }
+
+  window.addEventListener('languagechange', () => {
+    if (langMode !== 'auto') return;
+    const next = detectBrowserLang();
+    if (next && next !== currentLang) {
+      currentLang = next;
+      updateAllSwitchersUI();
+      syncDocumentMeta();
+      translateSubtree(document.body);
+      window.dispatchEvent(new CustomEvent('vi-lang-changed', { detail: { lang: currentLang, mode: 'auto' } }));
+    }
+  });
 
   // Batched MutationObserver for zero-flicker translation of dynamic SPA views, modals, and toasts
   const pendingRoots = new Set();

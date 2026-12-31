@@ -1,9 +1,11 @@
 // Core SPA shell, router, stats polling, modals, lightbox, clipboard & local recent history
 (function () {
   const RECENT_KEY = 'vitoolbox_recent_items_v1';
+  const THEME_KEY = 'droprelay_theme';
 
   const ViApp = {
     currentRoute: 'pan',
+    theme: 'light',
     stats: null,
     siteConfig: {
       siteTitle: '',
@@ -46,10 +48,18 @@
     formatDuration(sec) {
       const s = Math.max(0, Math.floor(Number(sec || 0)));
       if (s === 0) return '已到期';
-      const h = Math.floor(s / 3600);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
       const m = Math.floor((s % 3600) / 60);
       const r = s % 60;
-      if (h > 0) return `${h}小时 ${String(m).padStart(2, '0')}分`;
+      if (d > 0) {
+        if (h === 0 && m === 0) return `${d}天`;
+        return `${d}天 ${h}小时 ${String(m).padStart(2, '0')}分`;
+      }
+      if (h > 0) {
+        if (m === 0 && r === 0) return `${h}小时`;
+        return `${h}小时 ${String(m).padStart(2, '0')}分`;
+      }
       if (m > 0) return `${m}分 ${String(r).padStart(2, '0')}秒`;
       return `${r}秒`;
     },
@@ -282,7 +292,46 @@
         'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`,
         feedback: `游客反馈与功能建议 - 社区共建与采纳回复 - ${brand}`
       };
-      document.title = titles[ViApp.currentRoute] || titles.pan;
+      const rawTitle = titles[ViApp.currentRoute] || titles.pan;
+      document.title = window.ViI18n ? window.ViI18n.t(rawTitle) : rawTitle;
+    },
+
+    getTheme() {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'dark' || attr === 'light') return attr;
+      try {
+        return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+      } catch (_) {
+        return 'light';
+      }
+    },
+
+    applyTheme(nextTheme, persist = false) {
+      const theme = nextTheme === 'dark' ? 'dark' : 'light';
+      ViApp.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_KEY, theme);
+        } catch (_) {}
+      }
+      const isDark = theme === 'dark';
+      const iconName = isDark ? 'sun' : 'moon';
+      const tipRaw = isDark ? '切换为浅色模式' : '切换为深色模式';
+      const tipText = window.ViI18n ? window.ViI18n.t(tipRaw) : tipRaw;
+      ['desktopThemeBtn', 'mobileThemeBtn'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.innerHTML = viIcon(iconName, 16);
+        btn.setAttribute('title', tipText);
+        btn.setAttribute('aria-label', tipText);
+        btn.setAttribute('aria-pressed', String(isDark));
+      });
+    },
+
+    toggleTheme() {
+      const next = ViApp.getTheme() === 'dark' ? 'light' : 'dark';
+      ViApp.applyTheme(next, true);
     },
 
     renderStageCallout() {
@@ -471,6 +520,19 @@
     },
 
     initShell() {
+      // Initialize default Light Mode & bind SVG theme toggle buttons
+      ViApp.applyTheme(ViApp.getTheme(), false);
+      ['desktopThemeBtn', 'mobileThemeBtn'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.addEventListener('click', () => ViApp.toggleTheme());
+        }
+      });
+      window.addEventListener('vi-lang-changed', () => {
+        ViApp.applyTheme(ViApp.getTheme(), false);
+        ViApp.updatePageTitle();
+      });
+
       // Hydrate static shell SVG icons
       document.getElementById('desktopBrandIcon').innerHTML = viIcon('microchip', 20);
       document.getElementById('mobileBrandIcon').innerHTML = viIcon('microchip', 19);

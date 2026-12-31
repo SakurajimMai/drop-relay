@@ -778,6 +778,7 @@ func (s *Store) Stats() Stats {
 		MaxFilesPerBatch:    pol.MaxFilesPerBatch,
 		MaxImagesPerBatch:   pol.MaxImagesPerBatch,
 		DefaultTTLSeconds:   pol.DefaultTTLSeconds,
+		MaxTTLSeconds:       pol.MaxTTLSeconds,
 		TotalProcessedCount: s.totalProcessed,
 	}
 

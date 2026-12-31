@@ -1,11 +1,21 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DropRelay 临时中转站 - 极简安全文件中转与局域网飞传</title>
   <meta name="description" content="轻量极客级文件临时中转站。支持小文件多文件打包中转、图片剪贴板中转、纯文本阅后即焚中转与局域网 P2P 跨屏极速飞传，4位提取码与二维码直达，到期自动物理擦除。">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('droprelay_theme');
+        document.documentElement.setAttribute('data-theme', savedTheme === 'dark' ? 'dark' : 'light');
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -22,6 +32,7 @@
       <span class="domain-primary">Drop<span class="domain-tld">Relay</span></span>
     </a>
     <div class="mobile-topbar-actions">
+      <button type="button" class="vi-theme-btn compact" id="mobileThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
       <div id="mobileLangMount"></div>
       <button type="button" class="hamburger-btn" id="hamburgerBtn" aria-label="打开导航菜单">
         <span></span><span></span><span></span>
@@ -44,10 +55,13 @@
       <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="关闭菜单">✕</button>
     </div>
 
-    <!-- 多语言无刷新切换栏 -->
+    <!-- 多语言与深浅色主题无刷新切换栏 -->
     <div class="sidebar-lang-bar">
       <span class="sidebar-lang-label">界面语言</span>
-      <div id="desktopLangMount"></div>
+      <div class="sidebar-util-right">
+        <div id="desktopLangMount"></div>
+        <button type="button" class="vi-theme-btn" id="desktopThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
+      </div>
     </div>
 
     <!-- 全局 4 位提取码直达框 -->
@@ -108,7 +122,6 @@
         <span class="nav-icon-badge" data-icon="plug"></span>
         <span class="nav-item-meta">
           <span>MCP 智能接入</span>
-          <span class="nav-item-sub">Kettu · Claude · Cursor · 一键配置</span>
         </span>
       </a>
 
@@ -157,9 +170,9 @@
   <div class="modal-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
     <div class="modal-dialog" style="text-align: center;">
       <button type="button" class="modal-close" id="qrModalClose" aria-label="关闭弹窗">✕</button>
-      <h3 id="qrModalTitle" style="margin: 0 0 6px; color: #f8fafc; font-size: 1.15rem;">手机扫码提取</h3>
-      <p id="qrModalSub" style="margin: 0 0 14px; font-size: 0.84rem; color: #94a3b8;"></p>
-      <div style="background: #fff; padding: 14px; border-radius: 14px; width: 228px; height: 228px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center;">
+      <h3 id="qrModalTitle" style="margin: 0 0 6px; color: var(--text-main); font-size: 1.15rem;">手机扫码提取</h3>
+      <p id="qrModalSub" style="margin: 0 0 14px; font-size: 0.84rem; color: var(--text-secondary);"></p>
+      <div class="qr-modal-frame">
         <img id="qrModalImg" alt="提取二维码" style="width: 100%; height: 100%; display: block;">
       </div>
       <div id="qrModalCodeBadge" style="font-family: var(--font-mono); font-size: 1.5rem; font-weight: 800; color: var(--primary); letter-spacing: 5px; margin-bottom: 12px;"></div>
@@ -172,8 +185,8 @@
   <!-- 确认操作弹窗 -->
   <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal-dialog">
-      <h3 id="confirmTitle" style="margin: 0 0 8px; font-size: 1.1rem; color: #f8fafc;">确认操作</h3>
-      <p id="confirmMessage" style="margin: 0 0 18px; font-size: 0.9rem; color: #cbd5e1; line-height: 1.6;"></p>
+      <h3 id="confirmTitle" style="margin: 0 0 8px; font-size: 1.1rem; color: var(--text-main);">确认操作</h3>
+      <p id="confirmMessage" style="margin: 0 0 18px; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;"></p>
       <div style="display: flex; justify-content: flex-end; gap: 10px;">
         <button type="button" class="btn-outline" id="confirmCancelBtn">取消</button>
         <button type="button" class="btn-outline danger" id="confirmOkBtn">确认销毁</button>
@@ -184,7 +197,7 @@
   <!-- 输入框弹窗 (修改昵称等) -->
   <div class="modal-backdrop" id="promptModal" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
     <div class="modal-dialog">
-      <h3 id="promptTitle" style="margin: 0 0 10px; font-size: 1.08rem; color: #f8fafc;">修改设置</h3>
+      <h3 id="promptTitle" style="margin: 0 0 10px; font-size: 1.08rem; color: var(--text-main);">修改设置</h3>
       <input type="text" id="promptInput" class="vi-input" maxlength="20" autocomplete="off">
       <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
         <button type="button" class="btn-outline" id="promptCancelBtn">取消</button>
@@ -197,12 +210,12 @@
   <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-label="原图预览">
     <div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 94vw;">
       <img id="lightboxImg" class="lightbox-img" alt="原图预览">
-      <div style="display: flex; align-items: center; gap: 10px; background: rgba(10, 15, 28, 0.92); border: 1px solid var(--border-glass); padding: 7px 14px; border-radius: 99px;">
+      <div class="lightbox-toolbar">
         <button type="button" class="chip-btn" id="lbPrevBtn" aria-label="上一张">上一张</button>
-        <span id="lbCaption" style="font-size: 0.82rem; color: #cbd5e1; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
+        <span id="lbCaption" class="lightbox-caption"></span>
         <button type="button" class="chip-btn" id="lbNextBtn" aria-label="下一张">下一张</button>
-        <a id="lbDownloadBtn" class="chip-btn" download style="text-decoration: none; color: #34d399; border-color: rgba(16,185,129,0.4);">下载原图</a>
-        <button type="button" class="chip-btn" id="lbCloseBtn" style="color: #f87171; border-color: rgba(239,68,68,0.35);">关闭</button>
+        <a id="lbDownloadBtn" class="chip-btn lb-dl-btn" download style="text-decoration: none;">下载原图</a>
+        <button type="button" class="chip-btn lb-close-btn" id="lbCloseBtn">关闭</button>
       </div>
     </div>
   </div>

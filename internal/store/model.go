@@ -256,5 +256,6 @@ type Stats struct {
 	MaxFilesPerBatch    int   `json:"max_files_per_batch"`
 	MaxImagesPerBatch   int   `json:"max_images_per_batch"`
 	DefaultTTLSeconds   int   `json:"default_ttl_seconds"`
+	MaxTTLSeconds       int   `json:"max_ttl_seconds"`
 	TotalProcessedCount int64 `json:"total_processed_count"`
 }

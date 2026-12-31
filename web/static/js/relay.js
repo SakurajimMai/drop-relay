@@ -158,7 +158,7 @@
         <section id="secExtract" style="display: none;">
           <div class="extract-pin-wrap">
             <form id="extractPinForm">
-              <label for="extractPinInput" style="font-size: 1rem; font-weight: 700; color: #cbd5e1; display: inline-flex; align-items: center; gap: 7px;">
+              <label for="extractPinInput" style="font-size: 1rem; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 7px;">
                 ${viIcon('key', 18)}<span>请输入 4 位数字提取码</span>
               </label>
               <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 6px 0 0;">
@@ -220,6 +220,18 @@
       const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
       barEl.style.width = `${pct}%`;
       updateQuotaSpecsBar();
+      const maxTTL = Number(st.max_ttl_seconds || 604800);
+      const ttlSel = document.getElementById('ttlSelect');
+      if (ttlSel && maxTTL > 0) {
+        Array.from(ttlSel.options).forEach((opt) => {
+          const val = Number(opt.value || 0);
+          opt.disabled = val > maxTTL;
+        });
+        if (Number(ttlSel.value || 0) > maxTTL) {
+          const validOpts = Array.from(ttlSel.options).filter((o) => !o.disabled);
+          if (validOpts.length) ttlSel.value = validOpts[validOpts.length - 1].value;
+        }
+      }
     }
 
     function renderInlineApiError(mountId, data, fallbackMsg) {
@@ -489,17 +501,17 @@
             <div class="resume-hint-main">
               <div class="resume-hint-title">${viIcon('bolt', 15)}<span>检测到未完成的分片上传任务</span></div>
               <div class="resume-hint-sub">
-                <strong data-no-i18n="1" style="color:#e2e8f0;">${ViApp.escapeHtml(pendingResumeSession.label)}</strong>
+                <strong data-no-i18n="1" style="color:var(--text-main);">${ViApp.escapeHtml(pendingResumeSession.label)}</strong>
                 <span> · </span>
                 <span>已保存进度 ${ViApp.formatBytes(pendingResumeSession.receivedBytes)} / ${ViApp.formatBytes(pendingResumeSession.totalSize)} (${pct}%)</span>
               </div>
               <div class="resume-hint-sub" style="margin-top:2px;">重新选择或拖入原文件即可从已保存断点继续续传，无需重头上传</div>
             </div>
             <div class="resume-hint-actions">
-              <button type="button" class="chip-btn" id="btnPickResumeFiles" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+              <button type="button" class="chip-btn" id="btnPickResumeFiles">
                 ${viIcon('cloudUpload', 13)}<span>选择原文件续传</span>
               </button>
-              <button type="button" class="chip-btn" id="btnDiscardResumeSession" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);">
+              <button type="button" class="chip-btn danger-chip" id="btnDiscardResumeSession">
                 ${viIcon('x', 12)}<span>放弃断点</span>
               </button>
             </div>
@@ -1591,7 +1603,7 @@
 
       mountEl.innerHTML = `
         <div class="result-card" id="latestResultCard">
-          <div style="color:#cbd5e1;font-weight:700;display:inline-flex;align-items:center;gap:6px;">
+          <div style="color:var(--text-main);font-weight:700;display:inline-flex;align-items:center;gap:6px;">
             ${viIcon('checkCircle', 18)}<span>暂存就绪！接收方凭此 4 位提取码或扫码即可提取：</span>
           </div>
           <div class="result-layout">
@@ -1732,7 +1744,7 @@
           <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 14px;">
             请输入发送方设置的访问密码完成解锁${item.burn_after_read ? '（注意：该内容开启了阅后即焚）' : ''}
           </p>
-          ${errMsg ? `<div style="color:#f87171;font-size:0.84rem;margin-bottom:10px;">${ViApp.escapeHtml(errMsg)}</div>` : ''}
+          ${errMsg ? `<div style="color:var(--danger);font-size:0.84rem;margin-bottom:10px;">${ViApp.escapeHtml(errMsg)}</div>` : ''}
           <form id="unlockPwdForm" style="max-width: 320px; margin: 0 auto; display: flex; gap: 8px;">
             <input type="password" id="unlockPwdInput" class="vi-input" placeholder="输入访问密码..." required autocomplete="off">
             <button type="submit" class="btn-outline" style="white-space:nowrap;background:linear-gradient(135deg,var(--accent-blue),var(--accent-cyan));color:#fff;border:none;">
@@ -1753,8 +1765,8 @@
       const resMount = document.getElementById('extractResultMount');
       resMount.innerHTML = `
         <div class="extracted-panel" style="text-align: center; border-color: rgba(249, 115, 22, 0.45);">
-          <div style="color: #f97316; margin-bottom: 8px;">${viIcon('flame', 30)}</div>
-          <div style="font-weight: 700; font-size: 1.02rem; color: #fdba74; margin-bottom: 6px;">检测到「阅后即焚」保护内容</div>
+          <div style="color: var(--orange); margin-bottom: 8px;">${viIcon('flame', 30)}</div>
+          <div style="font-weight: 700; font-size: 1.02rem; color: var(--orange); margin-bottom: 6px;">检测到「阅后即焚」保护内容</div>
           <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 14px;">
             为防止聊天软件链接预览自动消耗次数，请手动点击下方按钮提取（提取后云端将自动物理销毁）。
           </p>
@@ -1894,14 +1906,14 @@
             <span class="vi-badge">${viIcon('folder', 13)} ${files.length} 个文件 · 共 ${ViApp.formatBytes(item.total_size)}</span>
             ${dlBadge}
           </div>
-          ${item.title ? `<div style="font-size:0.86rem;color:#cbd5e1;margin-bottom:10px;padding:7px 10px;background:rgba(56,189,248,0.07);border-radius:7px;">备注：${ViApp.escapeHtml(item.title)}</div>` : ''}
+          ${item.title ? `<div style="font-size:0.86rem;color:var(--text-main);margin-bottom:10px;padding:7px 10px;background:rgba(56,189,248,0.09);border-radius:7px;">备注：${ViApp.escapeHtml(item.title)}</div>` : ''}
           ${multiMode ? `
             <div class="batch-select-bar">
               <label class="batch-select-label">
                 <input type="checkbox" id="panSelectAllCheck" checked>
                 <span id="panSelectedSummary">已全选 ${files.length} 个文件</span>
               </label>
-              <a href="${zipUrl}" id="btnDownloadSelectedZip" class="chip-btn pan-dl-trigger" style="text-decoration:none;color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+              <a href="${zipUrl}" id="btnDownloadSelectedZip" class="chip-btn pan-dl-trigger" style="text-decoration:none;">
                 ${viIcon('zip', 13)}<span>批量打包下载所选 (ZIP)</span>
               </a>
             </div>
@@ -2050,13 +2062,13 @@
             <div style="display:flex;align-items:center;gap:9px;min-width:0;">
               <span class="recent-code">${ViApp.escapeHtml(r.code)}</span>
               <span style="font-size:0.74rem;color:var(--primary);border:1px solid rgba(56,189,248,0.28);padding:1px 6px;border-radius:4px;flex-shrink:0;">${kindTag}</span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;">${ViApp.escapeHtml(r.label)}</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-main);">${ViApp.escapeHtml(r.label)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <span style="font-size:0.75rem;color:var(--text-muted);font-family:var(--font-mono);" data-exp="${r.expiresAtMs}">${ViApp.formatDuration(remSec)}</span>
               <button type="button" class="chip-btn" data-rec-qr="${r.code}" data-rec-kind="${r.kind}">扫码/链接</button>
               <button type="button" class="chip-btn" data-rec-open="${r.code}" data-rec-kind="${r.kind}">提取页</button>
-              <button type="button" class="chip-btn" data-rec-del="${r.code}" style="color:#f87171;border-color:rgba(239,68,68,0.3);">销毁</button>
+              <button type="button" class="chip-btn danger-chip" data-rec-del="${r.code}">销毁</button>
             </div>
           </div>
         `;
@@ -2173,6 +2185,8 @@
               <option value="1800" selected>30 分钟后销毁</option>
               <option value="7200">2 小时后销毁</option>
               <option value="86400">24 小时后销毁</option>
+              <option value="259200">3 天后销毁</option>
+              <option value="604800">7 天后销毁</option>
             </select>
           </div>
 
@@ -2241,6 +2255,8 @@
             <option value="7200">2 小时</option>
             <option value="21600">6 小时</option>
             <option value="86400">24 小时</option>
+            <option value="259200">3 天</option>
+            <option value="604800">7 天</option>
           </select>
         </div>
 
