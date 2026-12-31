@@ -8,7 +8,7 @@ const (
 	ProtocolVersion20241105 = "2024-11-05"
 
 	ServerName    = "drop-relay-mcp"
-	ServerVersion = "1.0.1"
+	ServerVersion = "1.1.0"
 
 	HeaderSessionID = "Mcp-Session-Id"
 )
