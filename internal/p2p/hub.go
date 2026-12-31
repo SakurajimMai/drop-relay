@@ -21,7 +21,7 @@ const (
 	pongWait           = 55 * time.Second
 	pingPeriod         = 25 * time.Second
 	enqueueWait        = 2 * time.Second
-	defaultGracePeriod = 8 * time.Second
+	defaultGracePeriod = 45 * time.Second
 	maxGraceQueueLen   = 64
 	sendBufferCap      = 512
 	maxMessageSize     = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
@@ -40,9 +40,10 @@ type wsMessage struct {
 	From     string          `json:"from,omitempty"`
 	Via      string          `json:"via,omitempty"`
 	Silent   bool            `json:"silent,omitempty"`
-	Nickname string          `json:"nickname,omitempty"`
-	LANPeers []PeerInfo      `json:"lan_peers,omitempty"`
-	LANIPs   []string        `json:"lan_ips,omitempty"`
+	Nickname    string          `json:"nickname,omitempty"`
+	LANPeers    []PeerInfo      `json:"lan_peers,omitempty"`
+	PairedPeers []PeerInfo      `json:"paired_peers,omitempty"`
+	LANIPs      []string        `json:"lan_ips,omitempty"`
 	Signal   json.RawMessage `json:"signal,omitempty"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	Error    string          `json:"error,omitempty"`
@@ -212,6 +213,19 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	h.clients[assignedID] = c
 	lanPeers := h.lanPeersForLocked(c)
+	pairedPeers := make([]PeerInfo, 0, len(restoredPaired))
+	reconnectedNotify := make([]*client, 0, len(restoredPaired))
+	for pid := range restoredPaired {
+		if peer, ok := h.clients[pid]; ok {
+			pairedPeers = append(pairedPeers, PeerInfo{ID: peer.id, Nickname: peer.nickname})
+			reconnectedNotify = append(reconnectedNotify, peer)
+		} else if peerGrace, ok := h.grace[pid]; ok {
+			pairedPeers = append(pairedPeers, PeerInfo{ID: peerGrace.id, Nickname: peerGrace.nickname})
+		}
+	}
+	sort.Slice(pairedPeers, func(i, j int) bool {
+		return pairedPeers[i].ID < pairedPeers[j].ID
+	})
 	h.mu.Unlock()
 
 	if evictedOld != nil {
@@ -220,14 +234,22 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.enqueue(wsMessage{
-		Type:     "welcome",
-		ID:       assignedID,
-		Nickname: nickname,
-		LANPeers: lanPeers,
-		LANIPs:   lanIPs,
+		Type:        "welcome",
+		ID:          assignedID,
+		Nickname:    nickname,
+		LANPeers:    lanPeers,
+		PairedPeers: pairedPeers,
+		LANIPs:      lanIPs,
 	})
 	for _, qm := range queuedMsgs {
 		c.enqueue(qm)
+	}
+	for _, peer := range reconnectedNotify {
+		peer.enqueue(wsMessage{
+			Type:     "peer-reconnected",
+			From:     assignedID,
+			Nickname: nickname,
+		})
 	}
 	h.broadcastLANGroup(lanGroup)
 
@@ -565,11 +587,38 @@ func (c *client) handleMessage(msg wsMessage) {
 
 	case "signal":
 		targetID := strings.TrimSpace(msg.To)
+		if targetID == "" || targetID == c.id {
+			return
+		}
 		c.hub.mu.Lock()
-		allowed := c.paired[targetID]
 		target := c.hub.clients[targetID]
-		if allowed && target == nil {
-			if gs, inGrace := c.hub.grace[targetID]; inGrace && len(gs.queued) < maxGraceQueueLen {
+		gs, inGrace := c.hub.grace[targetID]
+		if target == nil && !inGrace {
+			c.hub.mu.Unlock()
+			return
+		}
+		var autoNotifyTarget *client
+		myName := c.nickname
+		if !c.paired[targetID] {
+			c.paired[targetID] = true
+			if target != nil {
+				target.paired[c.id] = true
+				autoNotifyTarget = target
+			} else if inGrace {
+				gs.paired[c.id] = true
+				if len(gs.queued) < maxGraceQueueLen {
+					gs.queued = append(gs.queued, wsMessage{
+						Type:     "pair-incoming",
+						From:     c.id,
+						Nickname: myName,
+						Via:      "resume",
+						Silent:   true,
+					})
+				}
+			}
+		}
+		if target == nil && inGrace {
+			if len(gs.queued) < maxGraceQueueLen {
 				gs.queued = append(gs.queued, wsMessage{
 					Type:   "signal",
 					From:   c.id,
@@ -580,8 +629,15 @@ func (c *client) handleMessage(msg wsMessage) {
 			return
 		}
 		c.hub.mu.Unlock()
-		if !allowed || target == nil {
-			return
+
+		if autoNotifyTarget != nil {
+			autoNotifyTarget.enqueue(wsMessage{
+				Type:     "pair-incoming",
+				From:     c.id,
+				Nickname: myName,
+				Via:      "resume",
+				Silent:   true,
+			})
 		}
 		target.enqueue(wsMessage{
 			Type:   "signal",
@@ -591,11 +647,52 @@ func (c *client) handleMessage(msg wsMessage) {
 
 	case "relay-data":
 		targetID := strings.TrimSpace(msg.To)
+		if targetID == "" || targetID == c.id {
+			return
+		}
 		c.hub.mu.Lock()
-		allowed := c.paired[targetID]
 		target := c.hub.clients[targetID]
-		if allowed && target == nil {
-			if gs, inGrace := c.hub.grace[targetID]; inGrace && len(gs.queued) < maxGraceQueueLen {
+		gs, inGrace := c.hub.grace[targetID]
+		if target == nil && !inGrace {
+			delete(c.paired, targetID)
+			c.hub.mu.Unlock()
+			c.enqueue(wsMessage{
+				Type:   "pair-error",
+				From:   targetID,
+				Silent: true,
+				Error:  fmt.Sprintf("设备 %s 当前已离线", targetID),
+			})
+			return
+		}
+
+		var autoNotifyTarget *client
+		var autoTargetName string
+		myName := c.nickname
+		autoHealed := false
+		if !c.paired[targetID] {
+			autoHealed = true
+			c.paired[targetID] = true
+			if target != nil {
+				target.paired[c.id] = true
+				autoNotifyTarget = target
+				autoTargetName = target.nickname
+			} else if inGrace {
+				gs.paired[c.id] = true
+				autoTargetName = gs.nickname
+				if len(gs.queued) < maxGraceQueueLen {
+					gs.queued = append(gs.queued, wsMessage{
+						Type:     "pair-incoming",
+						From:     c.id,
+						Nickname: myName,
+						Via:      "resume",
+						Silent:   true,
+					})
+				}
+			}
+		}
+
+		if target == nil && inGrace {
+			if len(gs.queued) < maxGraceQueueLen {
 				gs.queued = append(gs.queued, wsMessage{
 					Type:    "relay-data",
 					From:    c.id,
@@ -603,11 +700,36 @@ func (c *client) handleMessage(msg wsMessage) {
 				})
 			}
 			c.hub.mu.Unlock()
+			if autoHealed {
+				c.enqueue(wsMessage{
+					Type:     "pair-ready",
+					From:     targetID,
+					Nickname: autoTargetName,
+					Via:      "resume",
+					Silent:   true,
+				})
+			}
 			return
 		}
 		c.hub.mu.Unlock()
-		if !allowed || target == nil {
-			return
+
+		if autoHealed {
+			c.enqueue(wsMessage{
+				Type:     "pair-ready",
+				From:     targetID,
+				Nickname: autoTargetName,
+				Via:      "resume",
+				Silent:   true,
+			})
+		}
+		if autoNotifyTarget != nil {
+			autoNotifyTarget.enqueue(wsMessage{
+				Type:     "pair-incoming",
+				From:     c.id,
+				Nickname: myName,
+				Via:      "resume",
+				Silent:   true,
+			})
 		}
 		target.enqueue(wsMessage{
 			Type:    "relay-data",

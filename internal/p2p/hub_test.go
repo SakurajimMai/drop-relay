@@ -139,6 +139,13 @@ func TestHub_TokenSessionResume_ZombieSocketAndGraceQueue(t *testing.T) {
 	if wA2.ID != "222333" {
 		t.Fatalf("expected Alice takeover to preserve ID 222333, got %s", wA2.ID)
 	}
+	if len(wA2.PairedPeers) != 1 || wA2.PairedPeers[0].ID != "444555" || wA2.PairedPeers[0].Nickname != "Bob" {
+		t.Fatalf("expected welcome paired_peers to restore Bob on page refresh, got %+v", wA2.PairedPeers)
+	}
+	recB := readMsgType(t, cB, "peer-reconnected")
+	if recB.From != "222333" {
+		t.Fatalf("expected Bob to receive peer-reconnected when Alice refreshed, got %+v", recB)
+	}
 
 	// Verify pairing survived zombie socket takeover without peer-left
 	acceptPayload := json.RawMessage(`{"kind":"file-accept","transferId":"t_test_1"}`)
@@ -187,6 +194,9 @@ func TestHub_TokenSessionResume_ZombieSocketAndGraceQueue(t *testing.T) {
 	if wA3.ID != "222333" {
 		t.Fatalf("expected Alice grace resume to preserve ID 222333, got %s", wA3.ID)
 	}
+	if len(wA3.PairedPeers) != 2 {
+		t.Fatalf("expected Alice welcome to restore 2 paired peers (444555 & 777888), got %+v", wA3.PairedPeers)
+	}
 	queuedInc := readMsgType(t, cA3, "pair-incoming")
 	if queuedInc.From != "777888" || queuedInc.Via != "qr" {
 		t.Fatalf("expected queued pair-incoming from 777888, got %+v", queuedInc)
@@ -203,5 +213,19 @@ func TestHub_TokenSessionResume_ZombieSocketAndGraceQueue(t *testing.T) {
 	leftB := readMsgType(t, cB, "peer-left")
 	if leftB.From != "222333" {
 		t.Fatalf("expected immediate peer-left from 222333, got %+v", leftB)
+	}
+
+	// 7. Auto-heal 1-on-1 relay-data even if pair state had expired between cB (444555) and cScanner (777888)
+	directPayload := json.RawMessage(`{"kind":"text","text":"Direct 1-on-1 auto-heal","isPrivate":true}`)
+	if err := cB.WriteJSON(wsMessage{Type: "relay-data", To: "777888", Payload: directPayload}); err != nil {
+		t.Fatalf("direct relay-data: %v", err)
+	}
+	autoInc := readMsgType(t, cScanner, "pair-incoming")
+	if autoInc.From != "444555" || !autoInc.Silent {
+		t.Fatalf("expected silent auto-healed pair-incoming on 777888, got %+v", autoInc)
+	}
+	gotDirect := readMsgType(t, cScanner, "relay-data")
+	if gotDirect.From != "444555" || string(gotDirect.Payload) != string(directPayload) {
+		t.Fatalf("expected 1-on-1 relay-data delivered after auto-heal, got %+v", gotDirect)
 	}
 }

@@ -1545,6 +1545,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 0.7rem;
   color: var(--text-muted);
   margin-bottom: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.p2p-private-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: var(--primary);
+}
+.peer-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.peer-direct-btn {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  gap: 3px;
 }
 .msg-bubble {
   padding: 10px 14px;
@@ -4373,6 +4396,12 @@ html[data-theme="light"] body {
 [data-theme="light"] .p2p-scan-stage {
   background: #f8fafc;
   border-color: rgba(2, 132, 199, 0.35);
+}
+
+[data-theme="light"] .p2p-private-tag {
+  background: rgba(2, 132, 199, 0.1);
+  border-color: rgba(2, 132, 199, 0.28);
+  color: #0369a1;
 }
 
 /* Light MCP Hub (/mcp-hub) */

@@ -2102,6 +2102,66 @@
         fr: `${m[1]} fichier(s) en attente de confirmation (${m[2]})`,
         de: `${m[1]} Datei(en) warten auf Bestätigung (${m[2]})`
       })
+    },
+    {
+      re: /^单独发送：(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `1-on-1 Send: ${m[1]}`,
+        ja: `個別送信：${m[1]}`,
+        ko: `1:1 개별 전송: ${m[1]}`,
+        'zh-TW': `單獨傳送：${m[1]}`,
+        es: `Envío 1 a 1: ${m[1]}`,
+        fr: `Envoi direct : ${m[1]}`,
+        de: `Einzelversand: ${m[1]}`
+      })
+    },
+    {
+      re: /^单独发送给\s+(.+)\s+\(Enter 发送，支持拖拽文件与 Ctrl\+V 贴图\)\.\.\.$/,
+      fn: (m, l) => pick(l, {
+        en: `Send only to ${m[1]} (Enter to send, drag files or Ctrl+V image)...`,
+        ja: `${m[1]} へ個別送信（Enterで送信、ファイルドロップ・Ctrl+V対応）...`,
+        ko: `${m[1]} 기기에만 개별 전송 (Enter 전송, 파일 드래그·Ctrl+V 지원)...`,
+        'zh-TW': `單獨傳送給 ${m[1]} (Enter 傳送，支援拖曳檔案與 Ctrl+V 貼圖)...`,
+        es: `Enviar solo a ${m[1]} (Enter envía, arrastra archivos o Ctrl+V)...`,
+        fr: `Envoyer uniquement à ${m[1]} (Entrée, glisser-déposer ou Ctrl+V)...`,
+        de: `Nur an ${m[1]} senden (Enter zum Senden, Dateien ziehen oder Strg+V)...`
+      })
+    },
+    {
+      re: /^单独发送\s*→\s*(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `1-on-1 → ${m[1]}`,
+        ja: `個別 → ${m[1]}`,
+        ko: `개별 → ${m[1]}`,
+        'zh-TW': `單獨傳送 → ${m[1]}`,
+        es: `Directo → ${m[1]}`,
+        fr: `Direct → ${m[1]}`,
+        de: `Direkt → ${m[1]}`
+      })
+    },
+    {
+      re: /^收到来自\s+(.+)\s+的单独消息$/,
+      fn: (m, l) => pick(l, {
+        en: `New 1-on-1 message from ${m[1]}`,
+        ja: `${m[1]} から個別メッセージが届きました`,
+        ko: `${m[1]} 기기로부터 1:1 메시지가 도착했습니다`,
+        'zh-TW': `收到來自 ${m[1]} 的單獨訊息`,
+        es: `Nuevo mensaje directo de ${m[1]}`,
+        fr: `Nouveau message direct de ${m[1]}`,
+        de: `Neue Direktnachricht von ${m[1]}`
+      })
+    },
+    {
+      re: /^松开鼠标即可单独发送给\s+(.+)$/,
+      fn: (m, l) => pick(l, {
+        en: `Release to send exclusively to ${m[1]}`,
+        ja: `ドロップして ${m[1]} へ個別送信`,
+        ko: `마우스를 놓아 ${m[1]} 기기에만 개별 전송`,
+        'zh-TW': `放開滑鼠即可單獨傳送給 ${m[1]}`,
+        es: `Suelta para enviar solo a ${m[1]}`,
+        fr: `Relâchez pour envoyer uniquement à ${m[1]}`,
+        de: `Loslassen, um direkt an ${m[1]} zu senden`
+      })
     }
   ];
 

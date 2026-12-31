@@ -3480,6 +3480,111 @@
       'Introduce un ID válido de 6 dígitos o un enlace de emparejamiento',
       'Saisissez un ID à 6 chiffres valide ou un lien d’appairage direct',
       'Bitte gültige 6-stellige Pairing-ID oder direkten Link eingeben'
+    ],
+
+    // ================= P2P Refresh-Persistent Pairing & 1-on-1 Direct Send =================
+    '切换群发': ['Switch to Broadcast', '一括送信に切替', '전체 전송으로 전환', '切換群發', 'Cambiar a difusión', 'Passer en diffusion', 'Auf Rundsendung wechseln'],
+    '内置本地信令与同网自动发现，页面刷新自动保持配对，文件与文字': [
+      'Built-in local signaling & LAN discovery — pairings persist across page refreshes, and files/messages ',
+      'ローカルシグナリング＆同一LAN自動検出内蔵（ページ更新でもペアリング維持）。ファイルとテキストは',
+      '로컬 시그널링 및 동일 네트워크 자동 탐색 내장 — 새로고침해도 페어링이 유지되며 파일과 텍스트는 ',
+      '內建本機信令與同網自動發現，頁面重新整理自動保持配對，檔案與文字',
+      'Señalización local y detección LAN integradas: el emparejamiento persiste al recargar y los datos ',
+      'Signalisation locale et découverte LAN : l’appairage survit au rechargement et vos fichiers ',
+      'Lokale Signalisierung & LAN-Erkennung — Kopplung bleibt beim Neuladen erhalten, Dateien & Texte '
+    ],
+    '1. 同网直连与单独发送：': [
+      '1. LAN Direct & 1-on-1 Send: ',
+      '1. 同一LAN直結＆個別送信：',
+      '1. 동일 네트워크 직결 및 개별 전송: ',
+      '1. 同網直連與單獨傳送：',
+      '1. Conexión LAN y envío individual: ',
+      '1. Connexion LAN et envoi individuel : ',
+      '1. LAN-Direkt & Einzelversand: '
+    ],
+    '左侧点击具体设备即可进入': [
+      'Click any peer on the left to enter ',
+      '左側の端末をクリックすると',
+      '왼쪽에서 특정 기기를 클릭하면 ',
+      '左側點擊具體裝置即可進入',
+      'Haz clic en un dispositivo a la izquierda para ',
+      'Cliquez sur un appareil à gauche pour passer en ',
+      'Gerät links anklicken für '
+    ],
+    '单独发送': ['1-on-1 Direct', '個別送信', '개별 전송', '單獨傳送', 'Envío individual', 'Envoi direct', 'Einzelversand'],
+    '，或直接点击设备右侧「发文件」定向投递。': [
+      ', or click “Send File” next to a device for direct delivery.',
+      'に切り替わり、右側の「ファイル送信」で直接送れます。',
+      ' 모드로 전환되며, 기기 오른쪽의 「파일 전송」으로 바로 보낼 수 있습니다.',
+      '，或直接點擊裝置右側「發檔案」定向投遞。',
+      ', o pulsa «Enviar archivo» junto al dispositivo.',
+      ', ou cliquez sur « Envoyer » à côté de l’appareil.',
+      ', oder rechts auf „Datei senden“ klicken.'
+    ],
+    '支持发送文字、': [
+      'Send text messages, ',
+      'テキスト送信、',
+      '텍스트 메시지, ',
+      '支援傳送文字、',
+      'Envía texto, ',
+      'Envoyez du texte, ',
+      'Text senden, '
+    ],
+    '，或按': [', or press ', '、または ', ', 또는 ', '，或按', ', o pulsa ', ', ou appuyez sur ', ', oder mit '],
+    '已切换至该设备的单独发送会话': [
+      'Switched to 1-on-1 direct session with this device',
+      'この端末との個別送信セッションに切り替えました',
+      '이 기기와의 1:1 개별 전송 대화로 전환했습니다',
+      '已切換至該裝置的單獨傳送會話',
+      'Cambiado al envío individual con este dispositivo',
+      'Basculé vers l’envoi individuel avec cet appareil',
+      'Zum 1:1-Einzelversand mit diesem Gerät gewechselt'
+    ],
+    '群发给所有已连设备 (Enter 发送，点击左侧设备可单独发送)...': [
+      'Broadcast to all connected peers (Enter to send; click a peer on the left for 1-on-1 send)...',
+      '全接続端末へ一括送信（Enterで送信、左の端末クリックで個別送信）...',
+      '연결된 모든 기기에 전체 전송 (Enter 전송, 왼쪽 기기 클릭 시 1:1 개별 전송)...',
+      '群發給所有已連裝置 (Enter 傳送，點擊左側裝置可單獨傳送)...',
+      'Difundir a todos (Enter envía; clic en un dispositivo a la izquierda para envío 1 a 1)...',
+      'Diffuser à tous (Entrée pour envoyer ; cliquez sur un appareil à gauche pour un envoi 1-à-1)...',
+      'An alle senden (Enter zum Senden; Gerät links anklicken für 1:1-Einzelversand)...'
+    ],
+    '发文件': ['Send File', 'ファイル送信', '파일 전송', '發檔案', 'Enviar', 'Envoyer', 'Datei'],
+    '单独发送文件给该用户': [
+      'Send files exclusively to this user',
+      'このユーザーにのみファイルを個別送信',
+      '이 사용자에게만 파일 개별 전송',
+      '單獨傳送檔案給該使用者',
+      'Enviar archivos solo a este usuario',
+      'Envoyer des fichiers uniquement à cet utilisateur',
+      'Dateien nur an diesen Nutzer senden'
+    ],
+    '附近同网在线设备 (点击即单独发送)': [
+      'Nearby LAN Devices (Click for 1-on-1 Send)',
+      '同一ネットワーク内の端末（クリックで個別送信）',
+      '주변 동일 네트워크 기기 (클릭하여 개별 전송)',
+      '附近同網線上裝置 (點擊即單獨傳送)',
+      'Dispositivos LAN cercanos (Clic para envío 1 a 1)',
+      'Appareils LAN proches (Cliquer pour envoi direct)',
+      'Geräte im selben LAN (Klicken für Einzelversand)'
+    ],
+    '自动连接并单独发送文件给该用户': [
+      'Auto-pair and send files exclusively to this user',
+      '自動接続してこのユーザーにファイルを個別送信',
+      '자동 연결 후 이 사용자에게만 파일 전송',
+      '自動連線並單獨傳送檔案給該使用者',
+      'Conectar automáticamente y enviar archivos solo a este usuario',
+      'Appairer automatiquement et envoyer à cet utilisateur',
+      'Automatisch verbinden & Dateien direkt senden'
+    ],
+    '请先连接至少一台设备（点击左侧设备、扫码配对或输入对方 6 位 ID）': [
+      'Connect at least one device first (click a device on the left, scan QR, or enter a 6-digit ID)',
+      '先に端末を接続してください（左の端末をクリック、QRスキャン、または6桁IDを入力）',
+      '먼저 기기를 연결하세요 (왼쪽 기기 클릭, QR 스캔 또는 6자리 ID 입력)',
+      '請先連線至少一台裝置（點擊左側裝置、掃碼配對或輸入對方 6 位 ID）',
+      'Conecta un dispositivo primero (clic a la izquierda, QR o ID de 6 dígitos)',
+      'Connectez d’abord un appareil (clic à gauche, code QR ou ID à 6 chiffres)',
+      'Bitte zuerst ein Gerät verbinden (links anklicken, QR scannen oder 6-stellige ID)'
     ]
   };
 
