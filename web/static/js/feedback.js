@@ -82,7 +82,7 @@
             </div>
           </div>
 
-          <div id="fbDisabledBanner" class="site-callout-banner maintenance" style="display: none; margin-top: 1rem;">
+          <div id="fbDisabledBanner" class="site-callout-banner maintenance" style="display: none; margin-top: 1rem;" role="status">
             <span class="site-callout-icon">${viIcon('alert', 17)}</span>
             <div class="site-callout-body">管理员当前已暂停接收新的游客反馈建议。</div>
           </div>
@@ -90,11 +90,11 @@
           <form id="fbSubmitForm" class="fb-submit-form" autocomplete="off">
             <div class="fb-cat-row">
               <span class="field-label">${viIcon('layers', 15)}<span>反馈类型</span></span>
-              <div class="fb-cat-pills" id="fbCreateCatPills">
-                <button type="button" class="fb-cat-btn active" data-cat="feature">${viIcon('sparkles', 14)}<span>功能建议</span></button>
-                <button type="button" class="fb-cat-btn" data-cat="bug">${viIcon('alert', 14)}<span>问题反馈</span></button>
-                <button type="button" class="fb-cat-btn" data-cat="ux">${viIcon('sliders', 14)}<span>体验优化</span></button>
-                <button type="button" class="fb-cat-btn" data-cat="other">${viIcon('messageSquare', 14)}<span>其他留言</span></button>
+              <div class="fb-cat-pills" id="fbCreateCatPills" role="group" aria-label="反馈类型">
+                <button type="button" class="fb-cat-btn active" data-cat="feature" aria-pressed="true">${viIcon('sparkles', 14)}<span>功能建议</span></button>
+                <button type="button" class="fb-cat-btn" data-cat="bug" aria-pressed="false">${viIcon('alert', 14)}<span>问题反馈</span></button>
+                <button type="button" class="fb-cat-btn" data-cat="ux" aria-pressed="false">${viIcon('sliders', 14)}<span>体验优化</span></button>
+                <button type="button" class="fb-cat-btn" data-cat="other" aria-pressed="false">${viIcon('messageSquare', 14)}<span>其他留言</span></button>
               </div>
             </div>
 
@@ -130,7 +130,7 @@
               ></textarea>
             </div>
 
-            <div id="fbModerationHint" class="fb-moderation-note" style="display: none;">
+            <div id="fbModerationHint" class="fb-moderation-note" style="display: none;" role="status">
               ${viIcon('shield', 14)}
               <span>当前站点已开启「先审后发」防垃圾保护：提交后您可立即在本机「我的提交」查看管理员回复与采纳进度，审核通过后将展示到公开墙。</span>
             </div>
@@ -148,12 +148,12 @@
 
         <div class="card fb-wall-card">
           <div class="fb-wall-toolbar">
-            <div class="fb-filter-tabs" id="fbStatusTabs">
-              <button type="button" class="fb-tab-pill active" data-fb-status="">全部公开</button>
-              <button type="button" class="fb-tab-pill adopted" data-fb-status="adopted">${viIcon('sparkles', 13)}<span>已采纳</span></button>
-              <button type="button" class="fb-tab-pill" data-fb-status="replied">已回复</button>
-              <button type="button" class="fb-tab-pill" data-fb-status="pending">待处理</button>
-              <button type="button" class="fb-tab-pill mine" data-fb-status="mine" id="fbMineTabBtn" style="display: none;">我的提交 (<span id="fbMineCount">0</span>)</button>
+            <div class="fb-filter-tabs" id="fbStatusTabs" role="group" aria-label="按反馈处理状态筛选">
+              <button type="button" class="fb-tab-pill active" data-fb-status="" aria-pressed="true">全部公开</button>
+              <button type="button" class="fb-tab-pill adopted" data-fb-status="adopted" aria-pressed="false">${viIcon('sparkles', 13)}<span>已采纳</span></button>
+              <button type="button" class="fb-tab-pill" data-fb-status="replied" aria-pressed="false">已回复</button>
+              <button type="button" class="fb-tab-pill" data-fb-status="pending" aria-pressed="false">待处理</button>
+              <button type="button" class="fb-tab-pill mine" data-fb-status="mine" id="fbMineTabBtn" aria-pressed="false" style="display: none;">我的提交 (<span id="fbMineCount">0</span>)</button>
             </div>
 
             <div class="fb-search-row">
@@ -165,7 +165,7 @@
                 <option value="other">其他留言</option>
               </select>
               <div class="fb-search-box">
-                <input type="text" id="fbSearchInput" class="vi-input" maxlength="60" placeholder="搜索建议标题、内容或管理员回复...">
+                <input type="text" id="fbSearchInput" class="vi-input" maxlength="60" placeholder="搜索建议标题、内容或管理员回复..." aria-label="搜索建议标题、内容或管理员回复...">
               </div>
               <button type="button" class="chip-btn" id="fbRefreshBtn">${viIcon('refresh', 14)}<span>刷新</span></button>
             </div>
@@ -383,7 +383,9 @@
       btn.addEventListener('click', () => {
         selectedCategory = btn.getAttribute('data-cat') || 'feature';
         container.querySelectorAll('#fbCreateCatPills [data-cat]').forEach((b) => {
-          b.classList.toggle('active', b === btn);
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
         });
       });
     });
@@ -448,7 +450,9 @@
           if (data.auto_public === false) {
             filterStatus = 'mine';
             container.querySelectorAll('#fbStatusTabs [data-fb-status]').forEach((t) => {
-              t.classList.toggle('active', t.getAttribute('data-fb-status') === 'mine');
+              const active = t.getAttribute('data-fb-status') === 'mine';
+              t.classList.toggle('active', active);
+              t.setAttribute('aria-pressed', String(active));
             });
           } else {
             currentPage = 1;
@@ -471,7 +475,9 @@
         filterStatus = tab.getAttribute('data-fb-status') || '';
         currentPage = 1;
         container.querySelectorAll('#fbStatusTabs [data-fb-status]').forEach((t) => {
-          t.classList.toggle('active', t === tab);
+          const active = t === tab;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-pressed', String(active));
         });
         if (filterStatus === 'mine') {
           renderList();

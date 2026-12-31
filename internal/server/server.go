@@ -198,6 +198,7 @@ func (s *Server) registerRoutes() {
 				http.NotFound(w, r)
 				return
 			}
+			w.Header().Set("Cache-Control", "no-cache")
 			fileServer.ServeHTTP(w, r)
 			return
 		}

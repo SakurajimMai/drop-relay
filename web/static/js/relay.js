@@ -174,7 +174,7 @@
                 autocomplete="off"
               >
               <div class="action-row" style="margin-top: 0.5rem;">
-                <button type="submit" class="btn-primary-wide" style="margin-top: 0; max-width: 240px;">
+                <button type="submit" class="btn-primary-wide extract-submit-btn">
                   ${viIcon('search', 18)}<span>立即提取</span>
                 </button>
                 <button type="button" class="btn-outline danger" id="quickDestroyBtn">
@@ -314,25 +314,49 @@
     const pwdToggle = document.getElementById('pwdTogglePill');
     const pwdRow = document.getElementById('pwdInputBlock');
     const pwdInput = document.getElementById('relayPwdInput');
-    pwdToggle.addEventListener('click', () => {
-      pwdEnabled = !pwdEnabled;
+    const syncPwdToggle = () => {
       pwdToggle.classList.toggle('active', pwdEnabled);
+      pwdToggle.setAttribute('aria-checked', String(pwdEnabled));
       document.getElementById('pwdToggleText').textContent = pwdEnabled ? '已启用访问密码' : '无需密码 (仅凭提取码)';
       pwdRow.style.display = pwdEnabled ? 'flex' : 'none';
+    };
+    const togglePwd = () => {
+      pwdEnabled = !pwdEnabled;
+      syncPwdToggle();
       if (pwdEnabled) setTimeout(() => pwdInput.focus(), 20);
       else pwdInput.value = '';
+    };
+    syncPwdToggle();
+    pwdToggle.addEventListener('click', togglePwd);
+    pwdToggle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        togglePwd();
+      }
     });
 
     const burnToggle = document.getElementById('burnTogglePill');
     if (burnToggle) {
-      burnToggle.addEventListener('click', () => {
-        burnEnabled = !burnEnabled;
+      const syncBurnToggle = () => {
         burnToggle.classList.toggle('active', burnEnabled);
+        burnToggle.setAttribute('aria-checked', String(burnEnabled));
+      };
+      const toggleBurn = () => {
+        burnEnabled = !burnEnabled;
+        syncBurnToggle();
         const maxDlSel = document.getElementById('maxDlSelect');
         if (maxDlSel && burnEnabled) {
           maxDlSel.value = '1';
         } else if (maxDlSel && !burnEnabled && maxDlSel.value === '1') {
           maxDlSel.value = '0';
+        }
+      };
+      syncBurnToggle();
+      burnToggle.addEventListener('click', toggleBurn);
+      burnToggle.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleBurn();
         }
       });
     }
@@ -341,7 +365,10 @@
     if (maxDlSel) {
       maxDlSel.addEventListener('change', () => {
         burnEnabled = maxDlSel.value === '1';
-        if (burnToggle) burnToggle.classList.toggle('active', burnEnabled);
+        if (burnToggle) {
+          burnToggle.classList.toggle('active', burnEnabled);
+          burnToggle.setAttribute('aria-checked', String(burnEnabled));
+        }
       });
     }
 
@@ -684,9 +711,23 @@
       }
 
       dropZone.addEventListener('click', (e) => {
-        if (e.target && e.target.closest('#btnPickFolder')) return;
+        if (e.target && (e.target.closest('#btnPickFolder') || e.target.closest('#btnPickFiles'))) return;
         fileInput.click();
       });
+      dropZone.addEventListener('keydown', (e) => {
+        if (e.target !== dropZone) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+      const pickFilesBtn = document.getElementById('btnPickFiles');
+      if (pickFilesBtn) {
+        pickFilesBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          fileInput.click();
+        });
+      }
       const pickFolderBtn = document.getElementById('btnPickFolder');
       if (pickFolderBtn && folderInput) {
         pickFolderBtn.addEventListener('click', (e) => {
@@ -1611,7 +1652,7 @@
               <div class="code-hero">${ViApp.escapeHtml(item.code)}</div>
               <div style="font-size:0.8rem;color:var(--text-secondary);">${ViApp.escapeHtml(policyTags.join(' · '))}</div>
             </div>
-            <div class="qr-thumb-box" id="resQrThumb" title="点击放大二维码">
+            <div class="qr-thumb-box" id="resQrThumb" role="button" tabindex="0" title="点击放大二维码" aria-label="点击放大二维码">
               <img src="${qrSrc}" alt="扫码提取二维码">
             </div>
           </div>
@@ -1637,9 +1678,17 @@
         code: item.code,
         url: shareUrl
       });
-      document.getElementById('resQrThumb').onclick = openQr;
+      const qrThumb = document.getElementById('resQrThumb');
+      qrThumb.onclick = openQr;
+      qrThumb.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openQr();
+        }
+      };
       document.getElementById('resZoomQrBtn').onclick = openQr;
-      document.getElementById('latestResultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById('latestResultCard').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
     }
 
     // ================= Extract & Destroy Logic =================
@@ -1744,10 +1793,10 @@
           <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 14px;">
             请输入发送方设置的访问密码完成解锁${item.burn_after_read ? '（注意：该内容开启了阅后即焚）' : ''}
           </p>
-          ${errMsg ? `<div style="color:var(--danger);font-size:0.84rem;margin-bottom:10px;">${ViApp.escapeHtml(errMsg)}</div>` : ''}
-          <form id="unlockPwdForm" style="max-width: 320px; margin: 0 auto; display: flex; gap: 8px;">
-            <input type="password" id="unlockPwdInput" class="vi-input" placeholder="输入访问密码..." required autocomplete="off">
-            <button type="submit" class="btn-outline" style="white-space:nowrap;background:linear-gradient(135deg,var(--accent-blue),var(--accent-cyan));color:#fff;border:none;">
+          ${errMsg ? `<div role="alert" style="color:var(--danger);font-size:0.84rem;margin-bottom:10px;">${ViApp.escapeHtml(errMsg)}</div>` : ''}
+          <form id="unlockPwdForm" class="unlock-pwd-form">
+            <input type="password" id="unlockPwdInput" class="vi-input" placeholder="输入访问密码..." aria-label="输入访问密码..." required autocomplete="off">
+            <button type="submit" class="btn-outline unlock-pwd-btn">
               解锁提取
             </button>
           </form>
@@ -1801,7 +1850,7 @@
             </div>
             <div class="text-viewer-box" id="extractedTextBox">${ViApp.escapeHtml(content)}</div>
             <div class="action-row">
-              <button type="button" class="btn-primary-wide" id="copyFullTxtBtn" style="margin-top:0;flex:1;min-width:160px;">
+              <button type="button" class="btn-primary-wide extract-primary-action" id="copyFullTxtBtn">
                 ${viIcon('copy', 17)}<span>一键复制全文</span>
               </button>
               <button type="button" class="btn-outline" id="dlTxtFileBtn">
@@ -1840,12 +1889,12 @@
 
         const cardsHtml = files.map((f, idx) => `
           <div class="gallery-card">
-            <div class="gallery-img-wrap" data-lb="${idx}" title="点击放大查看原图">
+            <div class="gallery-img-wrap" data-lb="${idx}" role="button" tabindex="0" title="点击放大查看原图">
               <img src="${lbItems[idx].inlineUrl}" alt="${ViApp.escapeHtml(f.name)}" loading="lazy">
             </div>
             <div class="gallery-foot">
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:95px;" title="${ViApp.escapeHtml(f.name)}">${ViApp.escapeHtml(f.name)}</span>
-              <a href="${lbItems[idx].downloadUrl}" download="${ViApp.escapeHtml(f.name)}" style="color:var(--primary);text-decoration:none;font-weight:700;">原图</a>
+              <span class="gallery-foot-name" title="${ViApp.escapeHtml(f.name)}">${ViApp.escapeHtml(f.name)}</span>
+              <a href="${lbItems[idx].downloadUrl}" download="${ViApp.escapeHtml(f.name)}" class="gallery-foot-dl">原图</a>
             </div>
           </div>
         `).join('');
@@ -1858,7 +1907,7 @@
             </div>
             <div class="gallery-grid">${cardsHtml}</div>
             <div class="action-row">
-              <a href="${qJoin(`/api/relay/${item.code}/zip`)}" class="btn-primary-wide emerald" style="margin-top:0;flex:1;min-width:190px;">
+              <a href="${qJoin(`/api/relay/${item.code}/zip`)}" class="btn-primary-wide emerald extract-primary-action">
                 ${viIcon('zip', 18)}<span>打包下载全部原图 (ZIP)</span>
               </a>
               <button type="button" class="btn-outline danger" id="destroyExtractedBtn">
@@ -1868,7 +1917,14 @@
           </div>
         `;
         resMount.querySelectorAll('[data-lb]').forEach((el) => {
-          el.onclick = () => ViApp.openLightbox(lbItems, Number(el.getAttribute('data-lb')));
+          const openSlide = () => ViApp.openLightbox(lbItems, Number(el.getAttribute('data-lb')));
+          el.onclick = openSlide;
+          el.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openSlide();
+            }
+          };
         });
         document.getElementById('destroyExtractedBtn').onclick = () => triggerDestroy(item.code, token);
         return;
@@ -1920,7 +1976,7 @@
           ` : ''}
           <div>${rowsHtml}</div>
           <div class="action-row">
-            <a href="${singlePrimaryUrl}" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} pan-dl-trigger" style="margin-top:0;flex:1;min-width:210px;">
+            <a href="${singlePrimaryUrl}" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} pan-dl-trigger extract-primary-action">
               ${viIcon(files.length > 1 ? 'zip' : 'download', 18)}<span>${ViApp.escapeHtml(primaryLabel)}</span>
             </a>
             ${files.length === 1 ? `
@@ -2059,13 +2115,13 @@
         const kindTag = r.kind === 'img' ? '图片' : r.kind === 'txt' ? '文本' : '文件';
         return `
           <div class="recent-row">
-            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+            <div class="recent-row-main">
               <span class="recent-code">${ViApp.escapeHtml(r.code)}</span>
-              <span style="font-size:0.74rem;color:var(--primary);border:1px solid rgba(56,189,248,0.28);padding:1px 6px;border-radius:4px;flex-shrink:0;">${kindTag}</span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-main);">${ViApp.escapeHtml(r.label)}</span>
+              <span class="recent-kind-tag">${kindTag}</span>
+              <span class="recent-label">${ViApp.escapeHtml(r.label)}</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-              <span style="font-size:0.75rem;color:var(--text-muted);font-family:var(--font-mono);" data-exp="${r.expiresAtMs}">${ViApp.formatDuration(remSec)}</span>
+            <div class="recent-row-actions">
+              <span class="recent-exp" data-exp="${r.expiresAtMs}">${ViApp.formatDuration(remSec)}</span>
               <button type="button" class="chip-btn" data-rec-qr="${r.code}" data-rec-kind="${r.kind}">扫码/链接</button>
               <button type="button" class="chip-btn" data-rec-open="${r.code}" data-rec-kind="${r.kind}">提取页</button>
               <button type="button" class="chip-btn danger-chip" data-rec-del="${r.code}">销毁</button>
@@ -2175,6 +2231,7 @@
           id="txtContentInput"
           class="vi-textarea"
           placeholder="在此输入或粘贴纯文本、密码凭据、API Token、代码片段或配置内容（底层字节级原样保存）..."
+          aria-label="在此输入或粘贴纯文本、密码凭据、API Token、代码片段或配置内容（底层字节级原样保存）..."
         ></textarea>
 
         <div class="settings-grid">
@@ -2192,7 +2249,7 @@
 
           <div class="field-block">
             <span class="field-label">${viIcon('flame', 15)}<span>阅后即焚模式</span></span>
-            <div class="toggle-pill burn" id="burnTogglePill" role="switch" tabindex="0">
+            <div class="toggle-pill burn" id="burnTogglePill" role="switch" aria-checked="false" tabindex="0">
               <span class="toggle-pill-label">${viIcon('flame', 15)}<span>首次提取后立即销毁</span></span>
               <span class="toggle-switch"></span>
             </div>
@@ -2200,14 +2257,14 @@
 
           <div class="field-block full">
             <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护 (可选)</span></span>
-            <div class="toggle-pill" id="pwdTogglePill" role="switch" tabindex="0">
+            <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
               <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
               <span class="toggle-switch"></span>
             </div>
           </div>
 
           <div class="field-block full" id="pwdInputBlock" style="display: none;">
-            <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取时需验证)">
+            <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取时需验证)" aria-label="设置访问密码 (至少 4 位，提取时需验证)">
           </div>
         </div>
 
@@ -2219,7 +2276,7 @@
 
     const isImg = kind === 'img';
     return `
-      <div class="drop-zone" id="relayDropZone">
+      <div class="drop-zone" id="relayDropZone" role="button" tabindex="0" aria-label="${isImg ? '点击选择或将图片拖拽至此处' : '点击选择或将文件 / 文件夹全屏拖拽至此处'}">
         <input
           type="file"
           id="relayFileInput"
@@ -2237,7 +2294,7 @@
         </div>
         ${!isImg ? `
           <div class="drop-batch-actions">
-            <span class="chip-btn">${viIcon('file', 13)}<span>批量选择文件</span></span>
+            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('file', 13)}<span>批量选择文件</span></button>
             <button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 13)}<span>选择整个文件夹批量添加</span></button>
           </div>
         ` : ''}
@@ -2263,7 +2320,7 @@
         ${isImg ? `
           <div class="field-block">
             <span class="field-label">${viIcon('flame', 15)}<span>阅后自毁保护</span></span>
-            <div class="toggle-pill burn" id="burnTogglePill" role="switch" tabindex="0">
+            <div class="toggle-pill burn" id="burnTogglePill" role="switch" aria-checked="false" tabindex="0">
               <span class="toggle-pill-label">${viIcon('flame', 15)}<span>查看一次即锁定自毁</span></span>
               <span class="toggle-switch"></span>
             </div>
@@ -2283,7 +2340,7 @@
 
         <div class="field-block ${isImg ? 'full' : ''}">
           <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护</span></span>
-          <div class="toggle-pill" id="pwdTogglePill" role="switch" tabindex="0">
+          <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
             <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
             <span class="toggle-switch"></span>
           </div>
@@ -2297,7 +2354,7 @@
         ` : ''}
 
         <div class="field-block full" id="pwdInputBlock" style="display: none;">
-          <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取者需输入密码解锁)">
+          <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取者需输入密码解锁)" aria-label="设置访问密码 (至少 4 位，提取者需输入密码解锁)">
         </div>
       </div>
 

@@ -26,6 +26,69 @@
     cleanupCurrentView: null,
     lightboxList: [],
     lightboxIdx: 0,
+    openModalStack: [],
+
+    getFocusableElements(root) {
+      if (!root) return [];
+      const selector = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(root.querySelectorAll(selector)).filter((el) => {
+        if (el.getClientRects().length === 0) return false;
+        const cs = window.getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden';
+      });
+    },
+
+    activateModal(modal, { onClose = null, initialFocus = null, selectInitial = false } = {}) {
+      if (!modal) return;
+      const existingIdx = ViApp.openModalStack.findIndex((entry) => entry.modal === modal);
+      if (existingIdx >= 0) {
+        const entry = ViApp.openModalStack[existingIdx];
+        entry.onClose = onClose;
+        ViApp.openModalStack.splice(existingIdx, 1);
+        ViApp.openModalStack.push(entry);
+      } else {
+        const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        ViApp.openModalStack.push({ modal, onClose, prevFocus });
+      }
+      modal.classList.add('open');
+
+      setTimeout(() => {
+        if (!modal.classList.contains('open')) return;
+        let target = typeof initialFocus === 'function' ? initialFocus() : initialFocus;
+        if (!target || !modal.contains(target) || target.disabled || target.getClientRects().length === 0) {
+          const focusables = ViApp.getFocusableElements(modal);
+          target = focusables[0] || modal.querySelector('.modal-dialog') || modal;
+          if (target && !target.hasAttribute('tabindex') && target.tabIndex < 0) {
+            target.setAttribute('tabindex', '-1');
+          }
+        }
+        if (target && typeof target.focus === 'function') {
+          target.focus();
+          if (selectInitial && typeof target.select === 'function') {
+            target.select();
+          }
+        }
+      }, 20);
+    },
+
+    deactivateModal(modal, { restoreFocus = true } = {}) {
+      if (!modal) return;
+      modal.classList.remove('open');
+      const idx = ViApp.openModalStack.findIndex((entry) => entry.modal === modal);
+      const entry = idx >= 0 ? ViApp.openModalStack.splice(idx, 1)[0] : null;
+      if (
+        restoreFocus &&
+        ViApp.openModalStack.length === 0 &&
+        entry &&
+        entry.prevFocus &&
+        document.contains(entry.prevFocus) &&
+        typeof entry.prevFocus.focus === 'function'
+      ) {
+        try {
+          entry.prevFocus.focus();
+        } catch (_) {}
+      }
+    },
 
     escapeHtml(str) {
       return String(str ?? '')
@@ -167,12 +230,15 @@
       document.getElementById('qrModalCodeBadge').textContent = code ? `${badgeLabel}: ${code}` : '';
       const copyBtn = document.getElementById('qrModalCopyLinkBtn');
       copyBtn.onclick = () => ViApp.copyText(url, copyMsg);
-      modal.classList.add('open');
+      ViApp.activateModal(modal, {
+        onClose: () => ViApp.closeQRModal(),
+        initialFocus: document.getElementById('qrModalClose')
+      });
     },
 
     closeQRModal() {
       const modal = document.getElementById('qrModal');
-      if (modal) modal.classList.remove('open');
+      if (modal) ViApp.deactivateModal(modal);
     },
 
     confirmDialog({ title = '安全确认', message = '', confirmText = '确认执行', danger = true }) {
@@ -185,10 +251,14 @@
         okBtn.textContent = confirmText;
         okBtn.className = danger ? 'btn-outline danger' : 'btn-outline';
 
+        let settled = false;
         const done = (val) => {
-          modal.classList.remove('open');
+          if (settled) return;
+          settled = true;
           okBtn.onclick = null;
           cancelBtn.onclick = null;
+          modal.onclick = null;
+          ViApp.deactivateModal(modal);
           resolve(val);
         };
         okBtn.onclick = () => done(true);
@@ -196,7 +266,10 @@
         modal.onclick = (e) => {
           if (e.target === modal) done(false);
         };
-        modal.classList.add('open');
+        ViApp.activateModal(modal, {
+          onClose: () => done(false),
+          initialFocus: cancelBtn
+        });
       });
     },
 
@@ -212,11 +285,15 @@
         input.placeholder = placeholder;
         input.maxLength = maxLength;
 
+        let settled = false;
         const done = (val) => {
-          modal.classList.remove('open');
+          if (settled) return;
+          settled = true;
           okBtn.onclick = null;
           cancelBtn.onclick = null;
           input.onkeydown = null;
+          modal.onclick = null;
+          ViApp.deactivateModal(modal);
           resolve(val);
         };
         okBtn.onclick = () => done(input.value.trim());
@@ -225,18 +302,16 @@
           if (e.key === 'Enter') {
             e.preventDefault();
             done(input.value.trim());
-          } else if (e.key === 'Escape') {
-            done(null);
           }
         };
         modal.onclick = (e) => {
           if (e.target === modal) done(null);
         };
-        modal.classList.add('open');
-        setTimeout(() => {
-          input.focus();
-          input.select();
-        }, 30);
+        ViApp.activateModal(modal, {
+          onClose: () => done(null),
+          initialFocus: input,
+          selectInitial: true
+        });
       });
     },
 
@@ -245,7 +320,16 @@
       ViApp.lightboxList = items;
       ViApp.lightboxIdx = Math.max(0, Math.min(startIndex, items.length - 1));
       ViApp.renderLightboxSlide();
-      document.getElementById('lightboxModal').classList.add('open');
+      const lbModal = document.getElementById('lightboxModal');
+      ViApp.activateModal(lbModal, {
+        onClose: () => ViApp.closeLightbox(),
+        initialFocus: document.getElementById('lbCloseBtn')
+      });
+    },
+
+    closeLightbox() {
+      const lbModal = document.getElementById('lightboxModal');
+      if (lbModal) ViApp.deactivateModal(lbModal);
     },
 
     renderLightboxSlide() {
@@ -500,6 +584,7 @@
 
       const stage = document.getElementById('mainStage');
       stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub' || route === 'feedback');
+      stage.classList.toggle('route-p2p', route === 'p2p');
 
       ViApp.updatePageTitle();
 
@@ -537,9 +622,18 @@
       }
     },
 
-    closeMobileSidebar() {
-      document.getElementById('mainSidebar').classList.remove('open');
-      document.getElementById('sidebarOverlay').classList.remove('show');
+    closeMobileSidebar({ restoreFocus = false } = {}) {
+      const sb = document.getElementById('mainSidebar');
+      const ov = document.getElementById('sidebarOverlay');
+      const hb = document.getElementById('hamburgerBtn');
+      if (sb) sb.classList.remove('open');
+      if (ov) ov.classList.remove('show');
+      if (hb) {
+        hb.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && typeof hb.focus === 'function') {
+          hb.focus();
+        }
+      }
     },
 
     initShell() {
@@ -576,12 +670,79 @@
       // Mobile drawer toggles
       const sidebar = document.getElementById('mainSidebar');
       const overlay = document.getElementById('sidebarOverlay');
-      document.getElementById('hamburgerBtn').addEventListener('click', () => {
+      const hamburgerBtn = document.getElementById('hamburgerBtn');
+      hamburgerBtn.addEventListener('click', () => {
         const open = sidebar.classList.toggle('open');
         overlay.classList.toggle('show', open);
+        hamburgerBtn.setAttribute('aria-expanded', String(open));
       });
-      document.getElementById('sidebarCloseBtn').addEventListener('click', () => ViApp.closeMobileSidebar());
-      overlay.addEventListener('click', () => ViApp.closeMobileSidebar());
+      document.getElementById('sidebarCloseBtn').addEventListener('click', () => ViApp.closeMobileSidebar({ restoreFocus: true }));
+      overlay.addEventListener('click', () => ViApp.closeMobileSidebar({ restoreFocus: true }));
+
+      // Priority 2 keyboard manager: active modal Escape close, Tab focus trap, and lightbox arrows
+      document.addEventListener('keydown', (e) => {
+        if (e.defaultPrevented || ViApp.openModalStack.length === 0) return;
+        while (ViApp.openModalStack.length > 0 && !ViApp.openModalStack[ViApp.openModalStack.length - 1].modal.classList.contains('open')) {
+          ViApp.openModalStack.pop();
+        }
+        if (ViApp.openModalStack.length === 0) return;
+        const top = ViApp.openModalStack[ViApp.openModalStack.length - 1];
+
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          if (typeof top.onClose === 'function') {
+            top.onClose();
+          } else {
+            ViApp.deactivateModal(top.modal);
+          }
+          return;
+        }
+
+        if (e.key === 'Tab') {
+          const focusables = ViApp.getFocusableElements(top.modal);
+          if (focusables.length === 0) {
+            e.preventDefault();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (!top.modal.contains(document.activeElement)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          } else if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+          return;
+        }
+
+        if (top.modal.id === 'lightboxModal' && ViApp.lightboxList.length > 1) {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            ViApp.lightboxIdx = (ViApp.lightboxIdx - 1 + ViApp.lightboxList.length) % ViApp.lightboxList.length;
+            ViApp.renderLightboxSlide();
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            ViApp.lightboxIdx = (ViApp.lightboxIdx + 1) % ViApp.lightboxList.length;
+            ViApp.renderLightboxSlide();
+          }
+        }
+      });
+
+      // Priority 3 Escape handler: mobile sidebar drawer (only if no language menu or modal consumed Escape)
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (document.querySelector('.vi-lang-switcher.open, .modal-backdrop.open')) return;
+        if (sidebar.classList.contains('open')) {
+          e.preventDefault();
+          ViApp.closeMobileSidebar({ restoreFocus: true });
+        }
+      });
 
       // Sidebar quick 4-digit extract box
       const qInput = document.getElementById('quickExtractInput');
@@ -597,16 +758,16 @@
 
       // QR Modal close
       const qrModal = document.getElementById('qrModal');
-      document.getElementById('qrModalClose').addEventListener('click', () => qrModal.classList.remove('open'));
+      document.getElementById('qrModalClose').addEventListener('click', () => ViApp.closeQRModal());
       qrModal.addEventListener('click', (e) => {
-        if (e.target === qrModal) qrModal.classList.remove('open');
+        if (e.target === qrModal) ViApp.closeQRModal();
       });
 
       // Lightbox controls
       const lbModal = document.getElementById('lightboxModal');
-      document.getElementById('lbCloseBtn').addEventListener('click', () => lbModal.classList.remove('open'));
+      document.getElementById('lbCloseBtn').addEventListener('click', () => ViApp.closeLightbox());
       lbModal.addEventListener('click', (e) => {
-        if (e.target === lbModal) lbModal.classList.remove('open');
+        if (e.target === lbModal) ViApp.closeLightbox();
       });
       document.getElementById('lbPrevBtn').addEventListener('click', () => {
         ViApp.lightboxIdx = (ViApp.lightboxIdx - 1 + ViApp.lightboxList.length) % ViApp.lightboxList.length;
@@ -615,18 +776,6 @@
       document.getElementById('lbNextBtn').addEventListener('click', () => {
         ViApp.lightboxIdx = (ViApp.lightboxIdx + 1) % ViApp.lightboxList.length;
         ViApp.renderLightboxSlide();
-      });
-      window.addEventListener('keydown', (e) => {
-        if (!lbModal.classList.contains('open')) return;
-        if (e.key === 'Escape') lbModal.classList.remove('open');
-        if (e.key === 'ArrowLeft' && ViApp.lightboxList.length > 1) {
-          ViApp.lightboxIdx = (ViApp.lightboxIdx - 1 + ViApp.lightboxList.length) % ViApp.lightboxList.length;
-          ViApp.renderLightboxSlide();
-        }
-        if (e.key === 'ArrowRight' && ViApp.lightboxList.length > 1) {
-          ViApp.lightboxIdx = (ViApp.lightboxIdx + 1) % ViApp.lightboxList.length;
-          ViApp.renderLightboxSlide();
-        }
       });
 
       window.addEventListener('popstate', () => ViApp.mountRoute());

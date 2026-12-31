@@ -243,6 +243,67 @@
     };
   }
 
+  const openModalStack = [];
+
+  function getFocusableElements(root) {
+    if (!root) return [];
+    const selector = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(root.querySelectorAll(selector)).filter((el) => {
+      if (el.getClientRects().length === 0) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden';
+    });
+  }
+
+  function activateModal(modal, { onClose = null, initialFocus = null } = {}) {
+    if (!modal) return;
+    const existingIdx = openModalStack.findIndex((entry) => entry.modal === modal);
+    if (existingIdx >= 0) {
+      const entry = openModalStack[existingIdx];
+      entry.onClose = onClose;
+      openModalStack.splice(existingIdx, 1);
+      openModalStack.push(entry);
+    } else {
+      const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      openModalStack.push({ modal, onClose, prevFocus });
+    }
+    modal.classList.add('open');
+
+    setTimeout(() => {
+      if (!modal.classList.contains('open')) return;
+      let target = typeof initialFocus === 'function' ? initialFocus() : initialFocus;
+      if (!target || !modal.contains(target) || target.disabled || target.getClientRects().length === 0) {
+        const focusables = getFocusableElements(modal);
+        target = focusables[0] || modal.querySelector('.modal-dialog') || modal;
+        if (target && !target.hasAttribute('tabindex') && target.tabIndex < 0) {
+          target.setAttribute('tabindex', '-1');
+        }
+      }
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+    }, 20);
+  }
+
+  function deactivateModal(modal, { restoreFocus = true } = {}) {
+    if (!modal) return;
+    modal.classList.remove('open');
+    const idx = openModalStack.findIndex((entry) => entry.modal === modal);
+    const entry = idx >= 0 ? openModalStack.splice(idx, 1)[0] : null;
+    if (
+      restoreFocus &&
+      openModalStack.length === 0 &&
+      entry &&
+      entry.prevFocus &&
+      document.contains(entry.prevFocus) &&
+      typeof entry.prevFocus.focus === 'function'
+    ) {
+      try {
+        entry.prevFocus.focus();
+      } catch (_) {}
+    }
+  }
+
   function confirmDialog({ title = '安全操作确认', message = '', confirmText = '确认执行', danger = true }) {
     return new Promise((resolve) => {
       const modal = document.getElementById('adminConfirmModal');
@@ -253,11 +314,14 @@
       okBtn.textContent = confirmText;
       okBtn.className = danger ? 'btn-outline danger' : 'btn-outline';
 
+      let settled = false;
       const done = (val) => {
-        modal.classList.remove('open');
+        if (settled) return;
+        settled = true;
         okBtn.onclick = null;
         cancelBtn.onclick = null;
         modal.onclick = null;
+        deactivateModal(modal);
         resolve(val);
       };
       okBtn.onclick = () => done(true);
@@ -265,7 +329,10 @@
       modal.onclick = (e) => {
         if (e.target === modal) done(false);
       };
-      modal.classList.add('open');
+      activateModal(modal, {
+        onClose: () => done(false),
+        initialFocus: cancelBtn
+      });
     });
   }
 
@@ -284,13 +351,16 @@
       };
       input.oninput = onInput;
 
+      let settled = false;
       const done = (confirmed) => {
-        modal.classList.remove('open');
+        if (settled) return;
+        settled = true;
         input.oninput = null;
         input.onkeydown = null;
         okBtn.onclick = null;
         cancelBtn.onclick = null;
         modal.onclick = null;
+        deactivateModal(modal);
         resolve(confirmed);
       };
 
@@ -298,8 +368,6 @@
         if (e.key === 'Enter' && input.value.trim() === 'PURGE') {
           e.preventDefault();
           done(true);
-        } else if (e.key === 'Escape') {
-          done(false);
         }
       };
       okBtn.onclick = () => {
@@ -309,8 +377,10 @@
       modal.onclick = (e) => {
         if (e.target === modal) done(false);
       };
-      modal.classList.add('open');
-      setTimeout(() => input.focus(), 30);
+      activateModal(modal, {
+        onClose: () => done(false),
+        initialFocus: input
+      });
     });
   }
 
@@ -325,11 +395,14 @@
       daysInput.value = '7';
       clearCheck.checked = false;
 
+      let settled = false;
       const done = (val) => {
-        modal.classList.remove('open');
+        if (settled) return;
+        settled = true;
         okBtn.onclick = null;
         cancelBtn.onclick = null;
         modal.onclick = null;
+        deactivateModal(modal);
         resolve(val);
       };
       okBtn.onclick = () => {
@@ -340,8 +413,10 @@
       modal.onclick = (e) => {
         if (e.target === modal) done({ confirmed: false });
       };
-      modal.classList.add('open');
-      setTimeout(() => daysInput.focus(), 30);
+      activateModal(modal, {
+        onClose: () => done({ confirmed: false }),
+        initialFocus: daysInput
+      });
     });
   }
 
@@ -586,9 +661,18 @@
   }
 
   // ================= Navigation & Active Storage Indicators =================
-  function closeMobileSidebar() {
-    document.getElementById('adminSidebar').classList.remove('open');
-    document.getElementById('adminSidebarOverlay').classList.remove('show');
+  function closeMobileSidebar({ restoreFocus = false } = {}) {
+    const sb = document.getElementById('adminSidebar');
+    const ov = document.getElementById('adminSidebarOverlay');
+    const hb = document.getElementById('adminHamburgerBtn');
+    if (sb) sb.classList.remove('open');
+    if (ov) ov.classList.remove('show');
+    if (hb) {
+      hb.setAttribute('aria-expanded', 'false');
+      if (restoreFocus && typeof hb.focus === 'function') {
+        hb.focus();
+      }
+    }
   }
 
   function switchView(viewName) {
@@ -1633,7 +1717,9 @@
   function renderDBForm() {
     const pills = document.querySelectorAll('#dbDriverPills [data-db-driver]');
     pills.forEach((pill) => {
-      pill.classList.toggle('active', pill.getAttribute('data-db-driver') === state.dbDriver);
+      const active = pill.getAttribute('data-db-driver') === state.dbDriver;
+      pill.classList.toggle('active', active);
+      pill.setAttribute('aria-pressed', String(active));
     });
     const mount = document.getElementById('dbDynamicFields');
     if (!mount) return;
@@ -2796,13 +2882,16 @@
     pubCheck.checked = item.status === 'pending' && !state.feedbackAutoPublic ? true : Boolean(item.is_public);
     ta.value = item.admin_reply || '';
 
-    modal.classList.add('open');
-    setTimeout(() => ta.focus(), 30);
+    activateModal(modal, {
+      onClose: () => closeFeedbackReplyModal(),
+      initialFocus: ta
+    });
   }
 
   function closeFeedbackReplyModal() {
     state.editingFeedbackItem = null;
-    document.getElementById('adminFeedbackReplyModal')?.classList.remove('open');
+    const modal = document.getElementById('adminFeedbackReplyModal');
+    if (modal) deactivateModal(modal);
   }
 
   async function submitFeedbackModal({ forceAdopt = false } = {}) {
@@ -3264,12 +3353,66 @@
     // Mobile drawer
     const sidebar = document.getElementById('adminSidebar');
     const overlay = document.getElementById('adminSidebarOverlay');
-    document.getElementById('adminHamburgerBtn').addEventListener('click', () => {
+    const adminHamburgerBtn = document.getElementById('adminHamburgerBtn');
+    adminHamburgerBtn.addEventListener('click', () => {
       const open = sidebar.classList.toggle('open');
       overlay.classList.toggle('show', open);
+      adminHamburgerBtn.setAttribute('aria-expanded', String(open));
     });
-    document.getElementById('adminSidebarCloseBtn').addEventListener('click', closeMobileSidebar);
-    overlay.addEventListener('click', closeMobileSidebar);
+    document.getElementById('adminSidebarCloseBtn').addEventListener('click', () => closeMobileSidebar({ restoreFocus: true }));
+    overlay.addEventListener('click', () => closeMobileSidebar({ restoreFocus: true }));
+
+    // Priority 2 keyboard manager: active admin modal Escape close & Tab focus trap
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || openModalStack.length === 0) return;
+      while (openModalStack.length > 0 && !openModalStack[openModalStack.length - 1].modal.classList.contains('open')) {
+        openModalStack.pop();
+      }
+      if (openModalStack.length === 0) return;
+      const top = openModalStack[openModalStack.length - 1];
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (typeof top.onClose === 'function') {
+          top.onClose();
+        } else {
+          deactivateModal(top.modal);
+        }
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const focusables = getFocusableElements(top.modal);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!top.modal.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    // Priority 3 Escape handler: mobile admin sidebar drawer
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('.vi-lang-switcher.open, .modal-backdrop.open')) return;
+      if (sidebar.classList.contains('open')) {
+        e.preventDefault();
+        closeMobileSidebar({ restoreFocus: true });
+      }
+    });
 
     // Sidebar navigation
     document.querySelectorAll('.admin-nav-btn[data-view]').forEach((btn) => {
@@ -3286,7 +3429,10 @@
     document.getElementById('jumpChangePwdBtn').addEventListener('click', () => {
       switchView('policy');
       const card = document.getElementById('passwordSecurityCard');
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (card) {
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      }
       setTimeout(() => document.getElementById('pwdCurrentInput')?.focus(), 180);
     });
 
@@ -3358,7 +3504,9 @@
       pill.addEventListener('click', () => {
         state.itemsFilterKind = pill.getAttribute('data-kind') || '';
         document.querySelectorAll('#itemsKindPills [data-kind]').forEach((p) => {
-          p.classList.toggle('active', p === pill);
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
         });
         loadItems({ silent: false });
       });
@@ -3419,7 +3567,9 @@
         state.auditCategory = pill.getAttribute('data-category') || '';
         state.auditPage = 1;
         document.querySelectorAll('#auditCategoryPills [data-category]').forEach((p) => {
-          p.classList.toggle('active', p === pill);
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
         });
         loadAuditLogs({ silent: false });
       });
@@ -3430,7 +3580,9 @@
         state.auditStatus = pill.getAttribute('data-status') || '';
         state.auditPage = 1;
         document.querySelectorAll('#auditStatusPills [data-status]').forEach((p) => {
-          p.classList.toggle('active', p === pill);
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
         });
         loadAuditLogs({ silent: false });
       });
@@ -3587,7 +3739,11 @@
       pill.addEventListener('click', () => {
         state.feedbackStatus = pill.getAttribute('data-fb-st') || '';
         state.feedbackPage = 1;
-        document.querySelectorAll('#fbAdminStatusPills [data-fb-st]').forEach((p) => p.classList.toggle('active', p === pill));
+        document.querySelectorAll('#fbAdminStatusPills [data-fb-st]').forEach((p) => {
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
         loadAdminFeedback({ silent: false });
       });
     });
@@ -3596,7 +3752,11 @@
       pill.addEventListener('click', () => {
         state.feedbackVis = pill.getAttribute('data-fb-vis') || '';
         state.feedbackPage = 1;
-        document.querySelectorAll('#fbAdminVisPills [data-fb-vis]').forEach((p) => p.classList.toggle('active', p === pill));
+        document.querySelectorAll('#fbAdminVisPills [data-fb-vis]').forEach((p) => {
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
         loadAdminFeedback({ silent: false });
       });
     });
@@ -3605,7 +3765,11 @@
       pill.addEventListener('click', () => {
         state.feedbackCategory = pill.getAttribute('data-fb-cat') || '';
         state.feedbackPage = 1;
-        document.querySelectorAll('#fbAdminCatPills [data-fb-cat]').forEach((p) => p.classList.toggle('active', p === pill));
+        document.querySelectorAll('#fbAdminCatPills [data-fb-cat]').forEach((p) => {
+          const active = p === pill;
+          p.classList.toggle('active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
         loadAdminFeedback({ silent: false });
       });
     });

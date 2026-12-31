@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>DropRelay 管理控制台 - 多云存储引擎与安全策略中心</title>
   <meta name="description" content="DropRelay 临时中转站管理后台：多云存储后端热切换（Local/S3/R2/OSS/COS/SFTP）、SQLite/MySQL 数据库引擎、操作审计日志与全局配额安全策略管理。">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -31,8 +31,8 @@
         <div id="loginLangMount" class="login-lang-mount"></div>
       </div>
 
-      <div class="admin-inline-banner ok" id="loginInfoBanner" style="display: none;"></div>
-      <div class="admin-inline-banner err" id="loginErrorBanner" style="display: none;"></div>
+      <div class="admin-inline-banner ok" id="loginInfoBanner" style="display: none;" role="status" aria-live="polite"></div>
+      <div class="admin-inline-banner err" id="loginErrorBanner" style="display: none;" role="alert"></div>
 
       <form id="adminLoginForm" class="admin-login-form" autocomplete="off">
         <div class="field-block">
@@ -81,7 +81,7 @@
       <div class="mobile-topbar-right">
         <span class="storage-mini-pill" id="mobileStoragePill">LOCAL</span>
         <div id="adminMobileLangMount"></div>
-        <button type="button" class="hamburger-btn" id="adminHamburgerBtn" aria-label="打开管理菜单">
+        <button type="button" class="hamburger-btn" id="adminHamburgerBtn" aria-label="打开管理菜单" aria-expanded="false" aria-controls="adminSidebar">
           <span></span><span></span><span></span>
         </button>
       </div>
@@ -316,7 +316,7 @@
                 </button>
               </div>
             </div>
-            <div id="maintResultBanner" class="admin-inline-banner ok" style="display: none; margin-top: 1rem;"></div>
+            <div id="maintResultBanner" class="admin-inline-banner ok" style="display: none; margin-top: 1rem;" role="status" aria-live="polite"></div>
           </div>
         </section>
 
@@ -367,7 +367,7 @@
                   <span class="toggle-switch"></span>
                 </div>
 
-                <div id="storageProbeBanner" class="admin-inline-banner" style="display: none;"></div>
+                <div id="storageProbeBanner" class="admin-inline-banner" style="display: none;" role="status" aria-live="polite"></div>
 
                 <div class="storage-actions-row">
                   <button type="button" class="btn-outline" id="btnTestStorage">
@@ -451,16 +451,16 @@
                     <span data-admin-icon="database" data-size="14"></span>
                     <span>数据库驱动类型 (driver)</span>
                   </label>
-                  <div class="filter-pills" id="dbDriverPills" role="tablist" aria-label="数据库驱动类型选择">
-                    <button type="button" class="filter-pill active" data-db-driver="sqlite">SQLite（纯 Go 内嵌 · 默认）</button>
-                    <button type="button" class="filter-pill" data-db-driver="mysql">MySQL 8.0+（外部数据库）</button>
+                  <div class="filter-pills" id="dbDriverPills" role="group" aria-label="数据库驱动类型选择">
+                    <button type="button" class="filter-pill active" data-db-driver="sqlite" aria-pressed="true">SQLite（纯 Go 内嵌 · 默认）</button>
+                    <button type="button" class="filter-pill" data-db-driver="mysql" aria-pressed="false">MySQL 8.0+（外部数据库）</button>
                   </div>
                 </div>
               </div>
 
               <div id="dbDynamicFields" style="margin-top: 0.35rem;"></div>
 
-              <div id="dbTestBanner" class="admin-inline-banner" style="display: none; margin-top: 1rem;"></div>
+              <div id="dbTestBanner" class="admin-inline-banner" style="display: none; margin-top: 1rem;" role="status" aria-live="polite"></div>
 
               <div class="admin-form-footer db-form-footer">
                 <button type="button" class="btn-outline" id="btnTestDB">
@@ -585,6 +585,7 @@
                   class="vi-input mcp-token-name-input"
                   maxlength="64"
                   placeholder="输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）..."
+                  aria-label="输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）..."
                   required
                 >
               </div>
@@ -640,11 +641,11 @@
           <div class="admin-panel">
             <!-- 筛选与搜索工具栏 -->
             <div class="items-toolbar">
-              <div class="filter-pills" id="itemsKindPills" role="tablist" aria-label="按中转模块筛选">
-                <button type="button" class="filter-pill active" data-kind="">全部模块</button>
-                <button type="button" class="filter-pill" data-kind="pan">小文件 (pan)</button>
-                <button type="button" class="filter-pill" data-kind="img">图片 (img)</button>
-                <button type="button" class="filter-pill" data-kind="txt">纯文本 (txt)</button>
+              <div class="filter-pills" id="itemsKindPills" role="group" aria-label="按中转模块筛选">
+                <button type="button" class="filter-pill active" data-kind="" aria-pressed="true">全部模块</button>
+                <button type="button" class="filter-pill" data-kind="pan" aria-pressed="false">小文件 (pan)</button>
+                <button type="button" class="filter-pill" data-kind="img" aria-pressed="false">图片 (img)</button>
+                <button type="button" class="filter-pill" data-kind="txt" aria-pressed="false">纯文本 (txt)</button>
               </div>
 
               <form class="items-search-form" id="itemsSearchForm">
@@ -655,6 +656,7 @@
                     id="itemsSearchInput"
                     class="items-search-input"
                     placeholder="搜索 4 位提取码、标题或文件名..."
+                    aria-label="搜索 4 位提取码、标题或文件名..."
                     autocomplete="off"
                   >
                   <button type="button" class="search-clear-btn" id="itemsSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
@@ -756,30 +758,30 @@
             <div class="audit-toolbar">
               <div class="audit-filter-row">
                 <span class="audit-filter-label">处理状态</span>
-                <div class="filter-pills" id="fbAdminStatusPills" role="tablist" aria-label="按反馈处理状态筛选">
-                  <button type="button" class="filter-pill active" data-fb-st="">全部</button>
-                  <button type="button" class="filter-pill" data-fb-st="pending">待处理</button>
-                  <button type="button" class="filter-pill" data-fb-st="adopted">已采纳</button>
-                  <button type="button" class="filter-pill" data-fb-st="replied">已回复</button>
-                  <button type="button" class="filter-pill" data-fb-st="closed">已归档</button>
+                <div class="filter-pills" id="fbAdminStatusPills" role="group" aria-label="按反馈处理状态筛选">
+                  <button type="button" class="filter-pill active" data-fb-st="" aria-pressed="true">全部</button>
+                  <button type="button" class="filter-pill" data-fb-st="pending" aria-pressed="false">待处理</button>
+                  <button type="button" class="filter-pill" data-fb-st="adopted" aria-pressed="false">已采纳</button>
+                  <button type="button" class="filter-pill" data-fb-st="replied" aria-pressed="false">已回复</button>
+                  <button type="button" class="filter-pill" data-fb-st="closed" aria-pressed="false">已归档</button>
                 </div>
               </div>
 
               <div class="audit-filter-row">
                 <span class="audit-filter-label">公开状态</span>
-                <div class="filter-pills" id="fbAdminVisPills" role="tablist" aria-label="按公开状态筛选">
-                  <button type="button" class="filter-pill active" data-fb-vis="">全部</button>
-                  <button type="button" class="filter-pill" data-fb-vis="public">公开上墙</button>
-                  <button type="button" class="filter-pill" data-fb-vis="hidden">待审 / 已隐藏</button>
+                <div class="filter-pills" id="fbAdminVisPills" role="group" aria-label="按公开状态筛选">
+                  <button type="button" class="filter-pill active" data-fb-vis="" aria-pressed="true">全部</button>
+                  <button type="button" class="filter-pill" data-fb-vis="public" aria-pressed="false">公开上墙</button>
+                  <button type="button" class="filter-pill" data-fb-vis="hidden" aria-pressed="false">待审 / 已隐藏</button>
                 </div>
 
-                <span class="audit-filter-label" style="margin-left: 8px;">类型</span>
-                <div class="filter-pills" id="fbAdminCatPills" role="tablist" aria-label="按反馈类型筛选">
-                  <button type="button" class="filter-pill active" data-fb-cat="">全部</button>
-                  <button type="button" class="filter-pill" data-fb-cat="feature">功能建议</button>
-                  <button type="button" class="filter-pill" data-fb-cat="bug">问题反馈</button>
-                  <button type="button" class="filter-pill" data-fb-cat="ux">体验优化</button>
-                  <button type="button" class="filter-pill" data-fb-cat="other">其他</button>
+                <span class="audit-filter-label audit-filter-label-sep">类型</span>
+                <div class="filter-pills" id="fbAdminCatPills" role="group" aria-label="按反馈类型筛选">
+                  <button type="button" class="filter-pill active" data-fb-cat="" aria-pressed="true">全部</button>
+                  <button type="button" class="filter-pill" data-fb-cat="feature" aria-pressed="false">功能建议</button>
+                  <button type="button" class="filter-pill" data-fb-cat="bug" aria-pressed="false">问题反馈</button>
+                  <button type="button" class="filter-pill" data-fb-cat="ux" aria-pressed="false">体验优化</button>
+                  <button type="button" class="filter-pill" data-fb-cat="other" aria-pressed="false">其他</button>
                 </div>
               </div>
 
@@ -791,6 +793,7 @@
                     id="fbAdminSearchInput"
                     class="items-search-input"
                     placeholder="搜索标题、正文、游客昵称、私密联系方式、IP 或管理员回复..."
+                    aria-label="搜索标题、正文、游客昵称、私密联系方式、IP 或管理员回复..."
                     autocomplete="off"
                   >
                   <button type="button" class="search-clear-btn" id="fbAdminSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
@@ -857,20 +860,20 @@
             <div class="audit-toolbar">
               <div class="audit-filter-row">
                 <span class="audit-filter-label">分类筛选</span>
-                <div class="filter-pills" id="auditCategoryPills" role="tablist" aria-label="按审计分类筛选">
-                  <button type="button" class="filter-pill active" data-category="">全部</button>
-                  <button type="button" class="filter-pill" data-category="admin">后台运维 admin</button>
-                  <button type="button" class="filter-pill" data-category="security">安全 security</button>
-                  <button type="button" class="filter-pill" data-category="relay">前台 relay</button>
+                <div class="filter-pills" id="auditCategoryPills" role="group" aria-label="按审计分类筛选">
+                  <button type="button" class="filter-pill active" data-category="" aria-pressed="true">全部</button>
+                  <button type="button" class="filter-pill" data-category="admin" aria-pressed="false">后台运维 admin</button>
+                  <button type="button" class="filter-pill" data-category="security" aria-pressed="false">安全 security</button>
+                  <button type="button" class="filter-pill" data-category="relay" aria-pressed="false">前台 relay</button>
                 </div>
               </div>
 
               <div class="audit-filter-row">
                 <span class="audit-filter-label">状态筛选</span>
-                <div class="filter-pills" id="auditStatusPills" role="tablist" aria-label="按审计状态筛选">
-                  <button type="button" class="filter-pill active" data-status="">全部</button>
-                  <button type="button" class="filter-pill" data-status="success">成功 success</button>
-                  <button type="button" class="filter-pill" data-status="failed">失败 failed</button>
+                <div class="filter-pills" id="auditStatusPills" role="group" aria-label="按审计状态筛选">
+                  <button type="button" class="filter-pill active" data-status="" aria-pressed="true">全部</button>
+                  <button type="button" class="filter-pill" data-status="success" aria-pressed="false">成功 success</button>
+                  <button type="button" class="filter-pill" data-status="failed" aria-pressed="false">失败 failed</button>
                 </div>
                 <div class="audit-toolbar-actions">
                   <button type="button" class="btn-outline btn-sm" id="auditExportCsvBtn">
@@ -896,6 +899,7 @@
                     id="auditSearchInput"
                     class="items-search-input"
                     placeholder="搜索 IP、提取码、动作或详情关键词..."
+                    aria-label="搜索 IP、提取码、动作或详情关键词..."
                     autocomplete="off"
                   >
                   <button type="button" class="search-clear-btn" id="auditSearchClearBtn" style="display: none;" aria-label="清空搜索">✕</button>
@@ -1167,7 +1171,7 @@
               </button>
             </div>
 
-            <div id="entryPathEnvPinNotice" class="admin-inline-banner" style="display: none; margin-bottom: 0.9rem;">
+            <div id="entryPathEnvPinNotice" class="admin-inline-banner" style="display: none; margin-bottom: 0.9rem;" role="status">
               提示：当前进程启动时指定了 ADMIN_PATH 环境变量或 -admin-path 参数；在线修改将立即对当前实例生效，但重启后仍以启动参数为准。
             </div>
 
@@ -1183,7 +1187,7 @@
                 </div>
               </div>
 
-              <div id="entryPathFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;"></div>
+              <div id="entryPathFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;" role="status" aria-live="polite"></div>
 
               <div class="admin-form-footer">
                 <button type="submit" class="btn-outline" id="btnUpdateEntryPath">
@@ -1222,7 +1226,7 @@
                 </div>
               </div>
 
-              <div id="pwdFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;"></div>
+              <div id="pwdFormBanner" class="admin-inline-banner" style="display: none; margin-top: 0.9rem;" role="status" aria-live="polite"></div>
 
               <div class="admin-form-footer">
                 <button type="submit" class="btn-outline" id="btnUpdatePassword">
@@ -1336,7 +1340,7 @@
           <span data-admin-icon="save" data-size="15"></span>
           <span>保存回复与状态</span>
         </button>
-        <button type="button" class="btn-outline" id="fbModalAdoptBtn" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none;">
+        <button type="button" class="btn-outline" id="fbModalAdoptBtn" style="background: linear-gradient(135deg, #047857, #065f46); color: #fff; border: none;">
           <span data-admin-icon="sparkles" data-size="15"></span>
           <span>保存并标记「已采纳」</span>
         </button>

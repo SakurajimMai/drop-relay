@@ -409,6 +409,38 @@
     let lanPeers = []; // [{ id, nickname }]
     let currentChat = 'all'; // 'all' or 6-digit peerId
     let unreadAll = 0;
+    let mobilePane = 'chat'; // 'chat' | 'peers' (<= 820px)
+    const isMobilePeersPaneActive = () => window.innerWidth <= 820 && mobilePane === 'peers';
+
+    function recalcUnreadAll() {
+      let total = 0;
+      peers.forEach((p) => {
+        total += Number(p.unread || 0);
+      });
+      unreadAll = total;
+      return unreadAll;
+    }
+
+    function clearVisibleChannelUnread() {
+      let changed = false;
+      if (currentChat === 'all') {
+        peers.forEach((p) => {
+          if (p.unread > 0) {
+            p.unread = 0;
+            changed = true;
+          }
+        });
+      } else {
+        const p = peers.get(currentChat);
+        if (p && p.unread > 0) {
+          p.unread = 0;
+          changed = true;
+        }
+      }
+      const prevAll = unreadAll;
+      recalcUnreadAll();
+      return changed || prevAll !== unreadAll;
+    }
 
     // Deduplication ring for dual-path control packets
     const seenCtrlIds = new Set();
@@ -424,20 +456,64 @@
     const blobUrls = [];
 
     container.innerHTML = `
-      <div class="p2p-wrapper">
+      <div class="p2p-wrapper" id="p2pWrapper" data-mobile-pane="chat">
         <header class="p2p-header">
           <div class="p2p-title">${viIcon('bolt', 20)}<span>局域网飞传 · P2P 跨屏极速互传</span></div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div class="p2p-header-actions">
             <button type="button" class="chip-btn" id="p2pQrBtn">${viIcon('qr', 14)}<span>扫码配对</span></button>
             <button type="button" class="chip-btn" id="p2pLinkBtn">${viIcon('link', 14)}<span>复制直连链接</span></button>
           </div>
         </header>
 
+        <!-- 移动端快捷状态与面板切换栏（桌面端隐藏） -->
+        <div class="p2p-mobile-bar" id="p2pMobileBar">
+          <button
+            type="button"
+            class="p2p-mb-id-pill"
+            id="p2pMobileCopyIdBtn"
+            title="复制本机 6 位 ID"
+          >
+            <span class="status-dot" id="p2pMobileStatusDot" aria-hidden="true"></span>
+            <span class="sr-only" id="p2pMobileConnStatus">信令未连接</span>
+            <span class="p2p-mb-id-label" data-no-i18n="1">ID:</span>
+            <strong class="p2p-mb-id-val" id="p2pMobileMyId" data-no-i18n="1">${ViApp.escapeHtml(myId)}</strong>
+            ${viIcon('copy', 12)}
+          </button>
+
+          <button
+            type="button"
+            class="p2p-mb-discover-pill ${autoDiscover ? 'active' : ''}"
+            id="p2pMobileAutoDiscoverBtn"
+            role="checkbox"
+            aria-checked="${autoDiscover}"
+            title="勾选后同网同样勾选该项的设备将自动互相发现并建立 P2P 直连，免扫码免输 ID；未勾选设备互相不可见"
+          >
+            <span class="p2p-checkbox-box p2p-mb-check" aria-hidden="true">${viIcon('check', 11)}</span>
+            ${viIcon('wifi', 13)}
+            <span class="p2p-mb-discover-txt">同网自动发现</span>
+          </button>
+
+          <button
+            type="button"
+            class="p2p-mb-pane-btn"
+            id="p2pMobilePaneToggleBtn"
+            aria-expanded="false"
+            aria-controls="p2pLeftPane"
+          >
+            ${viIcon('users', 14)}
+            <span id="p2pMobilePaneLabel">设备与配对</span>
+            <span class="p2p-mb-count" id="p2pMobilePeerCount" data-no-i18n="1">0</span>
+            <span class="sr-only">台已连设备</span>
+            <span class="p2p-mb-unread-dot" id="p2pMobileUnreadDot" style="display:none;" aria-hidden="true"></span>
+            <span class="sr-only" id="p2pMobileUnreadSr"></span>
+          </button>
+        </div>
+
         <div class="p2p-body">
-          <aside class="p2p-left">
+          <aside class="p2p-left" id="p2pLeftPane">
             <div class="p2p-card-sec">
-              <div class="p2p-status-pill">
-                <span class="status-dot" id="p2pStatusDot"></span>
+              <div class="p2p-status-pill" role="status" aria-live="polite">
+                <span class="status-dot" id="p2pStatusDot" aria-hidden="true"></span>
                 <span id="p2pStatusText">正在连接信令节点...</span>
               </div>
 
@@ -446,7 +522,7 @@
                 <div class="my-device-info">
                   <div class="my-device-name">
                     <span id="p2pMyNick" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ViApp.escapeHtml(myNick)}</span>
-                    <button type="button" id="p2pEditNickBtn" style="background:none;border:none;color:var(--text-muted);cursor:pointer;padding:2px;" title="修改设备昵称">
+                    <button type="button" id="p2pEditNickBtn" class="p2p-edit-nick-btn" aria-label="修改设备昵称" title="修改设备昵称">
                       ${viIcon('edit', 14)}
                     </button>
                   </div>
@@ -454,7 +530,7 @@
                     本机 ID: <strong id="p2pMyId">${ViApp.escapeHtml(myId)}</strong>
                   </div>
                 </div>
-                <button type="button" class="icon-action-sm" id="p2pCopyIdBtn" title="复制本机 6 位 ID">
+                <button type="button" class="icon-action-sm" id="p2pCopyIdBtn" aria-label="复制本机 6 位 ID" title="复制本机 6 位 ID">
                   ${viIcon('copy', 15)}
                 </button>
               </div>
@@ -467,6 +543,7 @@
                   inputmode="numeric"
                   maxlength="512"
                   placeholder="输入对方 6 位 ID"
+                  aria-label="输入对方 6 位 ID"
                   autocomplete="off"
                 >
                 <button type="submit" class="pair-btn">连接</button>
@@ -522,11 +599,14 @@
 
           <section class="p2p-chat">
             <div class="p2p-chat-top">
-              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <div class="p2p-chat-title-wrap" id="p2pChatTitleWrap">
                 ${viIcon('users', 16)}
                 <span id="p2pChatTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">当前频道：群发 (所有已连设备)</span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <div class="p2p-chat-top-actions">
+                <button type="button" class="chip-btn compact p2p-chat-peers-trigger" id="p2pChatPeersTrigger" aria-label="切换设备">
+                  ${viIcon('users', 13)}<span>切换设备</span>
+                </button>
                 <button type="button" class="chip-btn compact" id="p2pBackToAllBtn" style="display:none;">
                   <span>切换群发</span>
                 </button>
@@ -534,7 +614,7 @@
               </div>
             </div>
 
-            <div class="p2p-autopair-banner" id="p2pAutoPairBanner" style="display:none;">
+            <div class="p2p-autopair-banner" id="p2pAutoPairBanner" style="display:none;" role="status" aria-live="polite">
               <div class="p2p-autopair-info">
                 <span class="p2p-pulse-dot"></span>
                 <span id="p2pAutoPairText">正在与扫码设备自动配对连接...</span>
@@ -542,7 +622,7 @@
               <button type="button" class="p2p-mini-cancel" id="p2pAutoPairCancelBtn">${viIcon('x', 11)}<span>取消</span></button>
             </div>
 
-            <div class="p2p-pending-confirm-bar" id="p2pPendingConfirmBar" style="display:none;">
+            <div class="p2p-pending-confirm-bar" id="p2pPendingConfirmBar" style="display:none;" role="status" aria-live="polite">
               <div class="p2p-pending-confirm-text">
                 ${viIcon('shield', 15)}
                 <span id="p2pPendingConfirmSummary">有待确认接收的文件</span>
@@ -576,9 +656,9 @@
               </div>
             </div>
 
-            <div class="p2p-compose">
+            <div class="p2p-compose" id="p2pComposeBar">
               <input type="file" id="p2pFileInput" multiple style="display:none;">
-              <button type="button" class="circle-btn" id="p2pAttachBtn" title="发送文件或图片">
+              <button type="button" class="circle-btn" id="p2pAttachBtn" aria-label="发送文件或图片" title="发送文件或图片">
                 ${viIcon('plus', 19)}
               </button>
               <textarea
@@ -586,8 +666,9 @@
                 class="p2p-input"
                 rows="1"
                 placeholder="输入消息 (Enter 发送，支持拖拽文件或 Ctrl+V 粘贴截图)..."
+                aria-label="输入消息 (Enter 发送，支持拖拽文件或 Ctrl+V 粘贴截图)..."
               ></textarea>
-              <button type="button" class="circle-btn send" id="p2pSendBtn" title="发送消息">
+              <button type="button" class="circle-btn send" id="p2pSendBtn" aria-label="发送消息" title="发送消息">
                 ${viIcon('send', 17)}
               </button>
             </div>
@@ -623,7 +704,7 @@
             <div class="p2p-pair-id-row">
               <span class="p2p-pair-id-label">配对 ID:</span>
               <strong class="p2p-pair-id-code" id="p2pPairIdBadge" data-no-i18n="1">${ViApp.escapeHtml(myId)}</strong>
-              <button type="button" class="icon-action-sm" id="p2pModalCopyIdBtn" title="复制本机 6 位 ID">
+              <button type="button" class="icon-action-sm" id="p2pModalCopyIdBtn" aria-label="复制本机 6 位 ID" title="复制本机 6 位 ID">
                 ${viIcon('copy', 14)}
               </button>
             </div>
@@ -655,15 +736,15 @@
                 ${viIcon('image', 15)}<span>拍照 / 选图识别</span>
               </button>
             </div>
-            <form class="pair-input-row" id="p2pModalQuickPairForm" style="margin-top:10px;">
+            <form class="pair-input-row" id="p2pModalQuickPairForm" style="margin-top:10px;width:100%;">
               <input
                 type="text"
                 id="p2pModalPeerInput"
-                class="pair-input"
+                class="pair-input modal-pair-input"
                 maxlength="512"
                 placeholder="粘贴配对链接或输入对方 6 位 ID"
+                aria-label="粘贴配对链接或输入对方 6 位 ID"
                 autocomplete="off"
-                style="font-size:0.84rem;letter-spacing:0.5px;"
               >
               <button type="submit" class="pair-btn">立即配对</button>
             </form>
@@ -802,13 +883,16 @@
       if (!modal) return;
       refreshPairModalShowPane();
       switchPairModalTab(defaultTab);
-      modal.classList.add('open');
+      ViApp.activateModal(modal, {
+        onClose: () => closePairModal(),
+        initialFocus: document.getElementById('p2pPairModalClose')
+      });
     }
 
-    function closePairModal() {
+    function closePairModal({ restoreFocus = true } = {}) {
       stopQrScanner();
       const modal = document.getElementById('p2pPairModal');
-      if (modal) modal.classList.remove('open');
+      if (modal) ViApp.deactivateModal(modal, { restoreFocus });
     }
 
     function handleDecodedQrText(rawText) {
@@ -1030,9 +1114,60 @@
 
     function setWsStatus(text, connected) {
       const dot = document.getElementById('p2pStatusDot');
+      const mobileDot = document.getElementById('p2pMobileStatusDot');
+      const mobileStatusSr = document.getElementById('p2pMobileConnStatus');
       const txt = document.getElementById('p2pStatusText');
       if (dot) dot.classList.toggle('connected', Boolean(connected));
+      if (mobileDot) mobileDot.classList.toggle('connected', Boolean(connected));
+      if (mobileStatusSr) mobileStatusSr.textContent = connected ? '信令已连接' : '信令未连接';
       if (txt) txt.textContent = text;
+    }
+
+    function setMobilePane(nextPane) {
+      mobilePane = nextPane === 'peers' ? 'peers' : 'chat';
+      const wrapper = document.getElementById('p2pWrapper');
+      const btn = document.getElementById('p2pMobilePaneToggleBtn');
+      const label = document.getElementById('p2pMobilePaneLabel');
+      const isPeers = mobilePane === 'peers';
+      if (wrapper) wrapper.setAttribute('data-mobile-pane', mobilePane);
+      if (btn) {
+        btn.classList.toggle('active', isPeers);
+        btn.setAttribute('aria-expanded', String(isPeers));
+      }
+      if (label) {
+        label.textContent = isPeers ? '返回聊天' : '设备与配对';
+      }
+      if (!isPeers) {
+        const unreadChanged = clearVisibleChannelUnread();
+        if (unreadChanged) {
+          renderPeerLists();
+        } else {
+          syncMobileBarMeta();
+        }
+        const msgBox = document.getElementById('p2pMessages');
+        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+      }
+    }
+
+    function syncMobileBarMeta() {
+      const idEl = document.getElementById('p2pMobileMyId');
+      if (idEl) idEl.textContent = myId;
+      const cntEl = document.getElementById('p2pMobilePeerCount');
+      if (cntEl) cntEl.textContent = String(peers.size);
+      const totalUnread = recalcUnreadAll();
+      const unreadDot = document.getElementById('p2pMobileUnreadDot');
+      if (unreadDot) {
+        unreadDot.style.display = totalUnread > 0 ? 'inline-block' : 'none';
+      }
+      const unreadSr = document.getElementById('p2pMobileUnreadSr');
+      if (unreadSr) {
+        unreadSr.textContent = totalUnread > 0 ? '有未读消息' : '';
+      }
+      const discoverBtn = document.getElementById('p2pMobileAutoDiscoverBtn');
+      if (discoverBtn) {
+        discoverBtn.classList.toggle('active', Boolean(autoDiscover));
+        discoverBtn.setAttribute('aria-checked', String(Boolean(autoDiscover)));
+      }
     }
 
     function resolveWsWaiters(ok) {
@@ -1283,6 +1418,7 @@
           }
           const idEl = document.getElementById('p2pMyId');
           if (idEl) idEl.textContent = myId;
+          syncMobileBarMeta();
 
           if (Array.isArray(msg.lan_ips) && msg.lan_ips.length > 0) {
             serverLanIps = msg.lan_ips;
@@ -1445,6 +1581,7 @@
             if (!isAutoLan || peers.size === 1) {
               selectChat(msg.from);
             }
+            if (!isAutoLan) setMobilePane('chat');
             appendSysMsg(
               msg.from,
               isAutoQr
@@ -1461,6 +1598,7 @@
             );
           } else if (!msg.silent && !isAutoLan) {
             selectChat(msg.from);
+            setMobilePane('chat');
           }
 
           peerSession.rtcRetryCount = 0;
@@ -2086,13 +2224,7 @@
 
     function selectChat(target) {
       currentChat = target || 'all';
-      if (currentChat === 'all') {
-        unreadAll = 0;
-        peers.forEach((p) => { p.unread = 0; });
-      } else {
-        const p = peers.get(currentChat);
-        if (p) p.unread = 0;
-      }
+      clearVisibleChannelUnread();
       persistSessionState(false);
       renderPeerLists();
       updateChatHeader();
@@ -2110,7 +2242,11 @@
       if (currentChat === 'all') {
         titleEl.textContent = `当前频道：群发 (${peers.size} 台已连设备)`;
         badgeEl.style.display = 'none';
+        badgeEl.removeAttribute('role');
+        badgeEl.removeAttribute('tabindex');
+        badgeEl.removeAttribute('title');
         badgeEl.onclick = null;
+        badgeEl.onkeydown = null;
         if (backAllBtn) backAllBtn.style.display = 'none';
         inputEl.placeholder = '群发给所有已连设备 (Enter 发送，点击左侧设备可单独发送)...';
       } else {
@@ -2122,16 +2258,28 @@
         badgeEl.className = isWebRTC ? 'vi-badge ok' : 'vi-badge clickable-badge';
         badgeEl.textContent = formatPeerWebRTCBadge(p, false);
         if (!isWebRTC && p) {
-          badgeEl.title = '当前走服务器内存极速中转，点击可立即重新尝试建立 P2P 直连';
-          badgeEl.onclick = () => {
+          const retryWebRTC = () => {
             p.rtcRetryCount = 0;
             clearWebRTCRetryTimer(p);
             startWebRTC(p, true);
             ViApp.toast('正在重新尝试建立 P2P 直连通道...', 'info');
           };
+          badgeEl.setAttribute('role', 'button');
+          badgeEl.setAttribute('tabindex', '0');
+          badgeEl.title = '当前走服务器内存极速中转，点击可立即重新尝试建立 P2P 直连';
+          badgeEl.onclick = retryWebRTC;
+          badgeEl.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              retryWebRTC();
+            }
+          };
         } else {
+          badgeEl.removeAttribute('role');
+          badgeEl.removeAttribute('tabindex');
           if (typeof badgeEl.removeAttribute === 'function') badgeEl.removeAttribute('title');
           badgeEl.onclick = null;
+          badgeEl.onkeydown = null;
         }
         if (backAllBtn) backAllBtn.style.display = peers.size > 1 ? 'inline-flex' : 'none';
         inputEl.placeholder = `单独发送给 ${p ? p.nickname : currentChat} (Enter 发送，支持拖拽文件与 Ctrl+V 贴图)...`;
@@ -2171,7 +2319,10 @@
       if (hiddenPeers.size > 0) {
         const firstPeer = Array.from(hiddenPeers)[0];
         focusBtn.style.display = 'inline-flex';
-        focusBtn.onclick = () => selectChat(firstPeer);
+        focusBtn.onclick = () => {
+          selectChat(firstPeer);
+          setMobilePane('chat');
+        };
       } else {
         focusBtn.style.display = 'none';
         focusBtn.onclick = null;
@@ -2194,12 +2345,13 @@
       const listEl = document.getElementById('p2pPeersList');
       const lanHintEl = document.getElementById('p2pLanHint');
       if (!listEl) return;
+      recalcUnreadAll();
       countEl.textContent = String(peers.size);
 
       let html = `
-        <div class="peer-row ${currentChat === 'all' ? 'active' : ''}" data-sel="all">
+        <div class="peer-row ${currentChat === 'all' ? 'active' : ''}" data-sel="all" role="button" tabindex="0"${currentChat === 'all' ? ' aria-current="true"' : ''}>
           <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            <div class="avatar-circle" style="width:34px;height:34px;font-size:0.85rem;background:linear-gradient(135deg,#059669,#10b981);">群</div>
+            <div class="avatar-circle" style="width:34px;height:34px;font-size:0.85rem;background:linear-gradient(135deg,#047857,#065f46);">群</div>
             <div style="min-width:0;">
               <div style="font-size:0.88rem;font-weight:700;">群发 (所有人)</div>
               <div style="font-size:0.72rem;color:var(--text-muted);">查看全部会话与群发广播</div>
@@ -2213,7 +2365,7 @@
         const modeTxt = formatPeerWebRTCBadge(p, true);
         const safeId = ViApp.escapeHtml(p.id);
         html += `
-          <div class="peer-row ${currentChat === p.id ? 'active' : ''}" data-sel="${safeId}" data-drop-peer="${safeId}">
+          <div class="peer-row ${currentChat === p.id ? 'active' : ''}" data-sel="${safeId}" data-drop-peer="${safeId}" role="button" tabindex="0"${currentChat === p.id ? ' aria-current="true"' : ''}>
             <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
               <div class="avatar-circle" style="width:34px;height:34px;font-size:0.88rem;">${ViApp.escapeHtml(p.nickname.slice(0, 1))}</div>
               <div style="min-width:0;">
@@ -2242,7 +2394,7 @@
         unpairedLan.forEach((lp) => {
           const safeId = ViApp.escapeHtml(lp.id);
           html += `
-            <div class="peer-row" data-pair="${safeId}" data-drop-peer="${safeId}" style="border-style:dashed;">
+            <div class="peer-row" data-pair="${safeId}" data-drop-peer="${safeId}" role="button" tabindex="0" style="border-style:dashed;">
               <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
                 <div class="avatar-circle" style="width:32px;height:32px;font-size:0.82rem;background:rgba(56,189,248,0.18);color:var(--primary);">${ViApp.escapeHtml(lp.nickname.slice(0, 1))}</div>
                 <div style="min-width:0;">
@@ -2266,6 +2418,7 @@
 
       listEl.innerHTML = html;
       updateChatHeader();
+      syncMobileBarMeta();
     }
 
     // Message & File Bubble Rendering
@@ -2461,11 +2614,21 @@
         img.src = patch.blobUrl;
         img.alt = patch.fileName || '图片预览';
         img.className = 'p2p-img-preview';
-        img.onclick = () => ViApp.openLightbox([{
+        img.setAttribute('role', 'button');
+        img.setAttribute('tabindex', '0');
+        img.title = '点击放大查看原图';
+        const openPreview = () => ViApp.openLightbox([{
           name: patch.fileName || '图片预览',
           inlineUrl: patch.blobUrl,
           downloadUrl: patch.blobUrl
         }], 0);
+        img.onclick = openPreview;
+        img.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openPreview();
+          }
+        };
         imgSlot.appendChild(img);
       }
     }
@@ -3654,9 +3817,9 @@
 
       if (data.kind === 'text') {
         const msgText = String(data.text ?? '');
-        if (currentChat !== 'all' && currentChat !== fromId) {
+        if ((currentChat !== 'all' && currentChat !== fromId) || isMobilePeersPaneActive()) {
           p.unread++;
-          unreadAll++;
+          recalcUnreadAll();
           renderPeerLists();
           if (data.isPrivate) {
             ViApp.toast(`收到来自 ${p.nickname} 的单独消息`, 'info');
@@ -3691,9 +3854,9 @@
           return;
         }
 
-        if (currentChat !== 'all' && currentChat !== fromId) {
+        if ((currentChat !== 'all' && currentChat !== fromId) || isMobilePeersPaneActive()) {
           p.unread++;
-          unreadAll++;
+          recalcUnreadAll();
           renderPeerLists();
         }
 
@@ -4203,6 +4366,7 @@
         e.stopPropagation();
         filePickerTargetPeerId = directFileHit.val;
         selectChat(directFileHit.val);
+        setMobilePane('chat');
         fInput.click();
         return;
       }
@@ -4211,6 +4375,7 @@
       if (pairFileHit && pairFileHit.val) {
         e.stopPropagation();
         filePickerTargetPeerId = pairFileHit.val;
+        setMobilePane('chat');
         fInput.click();
         return;
       }
@@ -4218,12 +4383,32 @@
       const selHit = findAncestorAttr(e.target, 'data-sel', peersListEl);
       if (selHit && selHit.val) {
         selectChat(selHit.val);
+        setMobilePane('chat');
         return;
       }
 
       const pairHit = findAncestorAttr(e.target, 'data-pair', peersListEl);
       if (pairHit && pairHit.val) {
         requestPair(pairHit.val, { via: 'lan' });
+        setMobilePane('chat');
+      }
+    });
+
+    peersListEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target && e.target.closest('button')) return;
+      const selHit = findAncestorAttr(e.target, 'data-sel', peersListEl);
+      if (selHit && selHit.val) {
+        e.preventDefault();
+        selectChat(selHit.val);
+        setMobilePane('chat');
+        return;
+      }
+      const pairHit = findAncestorAttr(e.target, 'data-pair', peersListEl);
+      if (pairHit && pairHit.val) {
+        e.preventDefault();
+        requestPair(pairHit.val, { via: 'lan' });
+        setMobilePane('chat');
       }
     });
 
@@ -4231,6 +4416,30 @@
     const backAllBtn = document.getElementById('p2pBackToAllBtn');
     if (backAllBtn) {
       backAllBtn.onclick = () => selectChat('all');
+    }
+
+    const mobileCopyIdBtn = document.getElementById('p2pMobileCopyIdBtn');
+    if (mobileCopyIdBtn) {
+      mobileCopyIdBtn.onclick = () => ViApp.copyText(myId, `本机 ID ${myId} 已复制`);
+    }
+
+    const mobilePaneToggleBtn = document.getElementById('p2pMobilePaneToggleBtn');
+    if (mobilePaneToggleBtn) {
+      mobilePaneToggleBtn.onclick = () => setMobilePane(mobilePane === 'peers' ? 'chat' : 'peers');
+    }
+
+    const chatPeersTrigger = document.getElementById('p2pChatPeersTrigger');
+    if (chatPeersTrigger) {
+      chatPeersTrigger.onclick = () => setMobilePane('peers');
+    }
+
+    const chatTitleWrap = document.getElementById('p2pChatTitleWrap');
+    if (chatTitleWrap) {
+      chatTitleWrap.addEventListener('click', () => {
+        if (window.innerWidth <= 820) {
+          setMobilePane('peers');
+        }
+      });
     }
 
     const peerInp = document.getElementById('p2pPeerInput');
@@ -4241,13 +4450,18 @@
       if ((raw.includes('://') || raw.includes('connect=') || raw.includes('pair=')) && parsed.length === 6) {
         peerInp.value = '';
         requestPair(parsed, { via: 'qr' });
+        if (parsed !== myId) setMobilePane('chat');
       }
     });
     document.getElementById('p2pPairForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const val = peerInp.value;
+      const clean = ViApp.parsePinInput(val, 6);
       peerInp.value = '';
       requestPair(val, { via: 'manual' });
+      if (clean.length === 6 && clean !== myId) {
+        setMobilePane('chat');
+      }
     });
 
     document.getElementById('p2pAutoPairCancelBtn').onclick = () => {
@@ -4260,6 +4474,7 @@
 
     const autoDiscoverToggleEl = document.getElementById('p2pAutoDiscoverToggle');
     const autoDiscoverSubEl = document.getElementById('p2pAutoDiscoverSub');
+    const mobileAutoDiscoverBtn = document.getElementById('p2pMobileAutoDiscoverBtn');
     const toggleAutoDiscoverMode = () => {
       autoDiscover = !autoDiscover;
       safeLocalSet(AUTO_DISCOVER_KEY, autoDiscover ? 'true' : 'false');
@@ -4268,6 +4483,7 @@
       autoDiscoverSubEl.textContent = autoDiscover
         ? '已勾选：同网已勾选设备自动互连，免扫码免 ID'
         : '未勾选：对同网隐身，勾选后免扫码自动互连';
+      syncMobileBarMeta();
 
       if (!autoDiscover) {
         lanPeers = [];
@@ -4292,6 +4508,9 @@
         toggleAutoDiscoverMode();
       }
     });
+    if (mobileAutoDiscoverBtn) {
+      mobileAutoDiscoverBtn.addEventListener('click', toggleAutoDiscoverMode);
+    }
 
     const confirmToggleEl = document.getElementById('p2pConfirmRecvToggle');
     const confirmSubEl = document.getElementById('p2pConfirmRecvSub');
@@ -4326,7 +4545,7 @@
 
     // QR Pairing Modal bindings
     const pairModalEl = document.getElementById('p2pPairModal');
-    document.getElementById('p2pPairModalClose').onclick = closePairModal;
+    document.getElementById('p2pPairModalClose').onclick = () => closePairModal();
     pairModalEl.addEventListener('click', (e) => {
       if (e.target === pairModalEl) closePairModal();
     });
@@ -4390,6 +4609,18 @@
     };
 
     const textInput = document.getElementById('p2pTextInput');
+    const composeBar = document.getElementById('p2pComposeBar');
+    const p2pWrapperEl = document.getElementById('p2pWrapper');
+    if (composeBar && p2pWrapperEl) {
+      composeBar.addEventListener('focusin', () => {
+        p2pWrapperEl.classList.add('p2p-kb-focus');
+      });
+      composeBar.addEventListener('focusout', (e) => {
+        if (!composeBar.contains(e.relatedTarget)) {
+          p2pWrapperEl.classList.remove('p2p-kb-focus');
+        }
+      });
+    }
     textInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -4399,6 +4630,7 @@
     textInput.addEventListener('input', () => {
       textInput.style.height = 'auto';
       textInput.style.height = `${Math.min(100, textInput.scrollHeight)}px`;
+      textInput.style.overflowY = textInput.scrollHeight > 100 ? 'auto' : 'hidden';
     });
 
     document.getElementById('p2pSendBtn').onclick = sendText;
@@ -4472,11 +4704,6 @@
         sendFiles(pasted);
       }
     };
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && isPairModalOpen()) {
-        closePairModal();
-      }
-    };
     const onPageHide = () => {
       persistSessionState(true);
     };
@@ -4497,7 +4724,6 @@
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     window.addEventListener('paste', onPaste);
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', onPageHide);
     window.addEventListener('online', onOnline);
@@ -4513,7 +4739,7 @@
     return function cleanup() {
       unmounted = true;
       persistSessionState(false);
-      closePairModal();
+      closePairModal({ restoreFocus: false });
       clearPendingAutoPair();
       queuedDirectPayloads.clear();
       resolveWsWaiters(false);
@@ -4548,7 +4774,6 @@
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
-      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onPageHide);
       window.removeEventListener('online', onOnline);

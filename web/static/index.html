@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>DropRelay 临时中转站 - 极简安全文件中转与局域网飞传</title>
   <meta name="description" content="轻量极客级文件临时中转站。支持小文件多文件打包中转、图片剪贴板中转、纯文本阅后即焚中转与局域网 P2P 跨屏极速飞传，4位提取码与二维码直达，到期自动物理擦除。">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -16,7 +16,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/app.css?v=1.2.5">
 </head>
 <body>
   <!-- 全屏拖拽上传遮罩 -->
@@ -34,7 +34,7 @@
     <div class="mobile-topbar-actions">
       <button type="button" class="vi-theme-btn compact" id="mobileThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
       <div id="mobileLangMount"></div>
-      <button type="button" class="hamburger-btn" id="hamburgerBtn" aria-label="打开导航菜单">
+      <button type="button" class="hamburger-btn" id="hamburgerBtn" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mainSidebar">
         <span></span><span></span><span></span>
       </button>
     </div>
@@ -187,7 +187,7 @@
     <div class="modal-dialog">
       <h3 id="confirmTitle" style="margin: 0 0 8px; font-size: 1.1rem; color: var(--text-main);">确认操作</h3>
       <p id="confirmMessage" style="margin: 0 0 18px; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;"></p>
-      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+      <div class="modal-actions-row">
         <button type="button" class="btn-outline" id="confirmCancelBtn">取消</button>
         <button type="button" class="btn-outline danger" id="confirmOkBtn">确认销毁</button>
       </div>
@@ -198,17 +198,17 @@
   <div class="modal-backdrop" id="promptModal" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
     <div class="modal-dialog">
       <h3 id="promptTitle" style="margin: 0 0 10px; font-size: 1.08rem; color: var(--text-main);">修改设置</h3>
-      <input type="text" id="promptInput" class="vi-input" maxlength="20" autocomplete="off">
-      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+      <input type="text" id="promptInput" class="vi-input" maxlength="20" autocomplete="off" aria-labelledby="promptTitle">
+      <div class="modal-actions-row" style="margin-top: 16px;">
         <button type="button" class="btn-outline" id="promptCancelBtn">取消</button>
-        <button type="button" class="btn-outline" id="promptOkBtn" style="background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan)); color: #fff; border: none;">保存</button>
+        <button type="button" class="btn-outline" id="promptOkBtn" style="background: linear-gradient(135deg, #1d4ed8, #0369a1); color: #fff; border: none;">保存</button>
       </div>
     </div>
   </div>
 
   <!-- 图片灯箱预览弹窗 -->
   <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-label="原图预览">
-    <div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 94vw;">
+    <div class="lightbox-container">
       <img id="lightboxImg" class="lightbox-img" alt="原图预览">
       <div class="lightbox-toolbar">
         <button type="button" class="chip-btn" id="lbPrevBtn" aria-label="上一张">上一张</button>
@@ -223,13 +223,13 @@
   <!-- 全局轻提示 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="/js/icons.js"></script>
-  <script src="/js/i18n-dict-ui.js"></script>
-  <script src="/js/i18n.js"></script>
-  <script src="/js/app.js"></script>
-  <script src="/js/relay.js"></script>
-  <script src="/js/p2p.js"></script>
-  <script src="/js/mcp.js"></script>
-  <script src="/js/feedback.js"></script>
+  <script src="/js/icons.js?v=1.2.5"></script>
+  <script src="/js/i18n-dict-ui.js?v=1.2.5"></script>
+  <script src="/js/i18n.js?v=1.2.5"></script>
+  <script src="/js/app.js?v=1.2.5"></script>
+  <script src="/js/relay.js?v=1.2.5"></script>
+  <script src="/js/p2p.js?v=1.2.5"></script>
+  <script src="/js/mcp.js?v=1.2.5"></script>
+  <script src="/js/feedback.js?v=1.2.5"></script>
 </body>
 </html>

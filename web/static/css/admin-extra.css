@@ -25,6 +25,10 @@
   white-space: nowrap;
 }
 
+.audit-filter-label-sep {
+  margin-left: 8px;
+}
+
 .audit-toolbar-actions {
   display: inline-flex;
   align-items: center;
@@ -365,6 +369,13 @@
   flex-wrap: wrap;
 }
 
+.db-form-footer .btn-primary-wide {
+  width: auto;
+  margin-top: 0;
+  padding: 0.72rem 1.35rem;
+  font-size: 0.91rem;
+}
+
 .vi-badge.db-driver-mysql {
   color: #c4b5fd;
   background: rgba(139, 92, 246, 0.14);
@@ -390,18 +401,64 @@
 }
 
 @media (max-width: 640px) {
-  .db-status-grid,
-  .db-tables-grid {
-    grid-template-columns: 1fr;
+  .db-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .db-status-item {
+    padding: 0.72rem 0.78rem;
   }
   .db-status-item.wide {
-    grid-column: span 1;
+    grid-column: span 2;
   }
-  .audit-toolbar-actions {
+  .db-tables-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .db-table-card {
+    padding: 0.72rem 0.65rem;
+    min-width: 0;
+  }
+  .audit-filter-row {
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .audit-filter-label-sep {
     margin-left: 0;
   }
+  .audit-toolbar-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .audit-toolbar-actions .btn-outline {
+    flex: 1 1 110px;
+    min-height: 38px;
+    justify-content: center;
+  }
   .audit-row {
-    padding: 0.75rem 0.8rem;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0.8rem 0.85rem;
+  }
+  .audit-row-id {
+    order: -1;
+    align-self: flex-start;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.12);
+  }
+  .audit-pagination {
+    gap: 8px 10px;
+  }
+  .audit-pagination .btn-outline {
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 520px) {
+  .db-form-footer > button {
+    flex: 1 1 150px;
+    min-height: 42px;
   }
 }
 
@@ -430,10 +487,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   background: rgba(10, 16, 30, 0.78);
   border: 1px solid rgba(56, 189, 248, 0.18);
   border-radius: 9px;
   padding: 0.55rem 0.8rem;
+}
+
+.mcp-admin-ep-item .chip-btn {
+  flex-shrink: 0;
 }
 
 .mcp-admin-ep-tag {
@@ -583,8 +645,33 @@
   .mcp-admin-endpoints-bar {
     grid-template-columns: 1fr;
   }
+  .mcp-create-input-wrap {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 100%;
+  }
   .mcp-create-token-btn {
     width: 100%;
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 640px) {
+  .mcp-admin-ep-item {
+    flex-wrap: wrap;
+  }
+  .mcp-admin-ep-item .chip-btn {
+    min-height: 36px;
+  }
+  .mcp-reveal-secret-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .mcp-reveal-secret-row .btn-outline {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
   }
 }
 
@@ -737,4 +824,53 @@
 .admin-item-row.is-selected {
   border-color: rgba(56, 189, 248, 0.52);
   box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+}
+
+@media (max-width: 820px) {
+  .admin-batch-check-label input[type="checkbox"],
+  .admin-row-check,
+  .audit-clear-check input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-batch-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 0.7rem 0.8rem;
+  }
+  .admin-batch-btns {
+    width: 100%;
+    gap: 6px;
+  }
+  .admin-batch-btns .btn-outline.btn-sm {
+    flex: 1 1 calc(50% - 6px);
+    min-height: 38px;
+    justify-content: center;
+  }
+  .admin-fb-card {
+    padding: 0.85rem 0.85rem;
+  }
+  .admin-fb-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+  .admin-fb-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .admin-fb-actions .btn-outline.btn-sm {
+    flex: 1 1 calc(50% - 6px);
+    min-height: 38px;
+    justify-content: center;
+  }
+  .admin-fb-reply-dialog {
+    width: 100%;
+  }
 }

@@ -3801,7 +3801,89 @@
       'Reintentando establecer canal P2P directo...',
       'Nouvelle tentative de connexion P2P directe...',
       'P2P-Direktverbindung wird erneut aufgebaut...'
-    ]
+    ],
+    '同网自动发现': [
+      'Auto-Discover',
+      'LAN自動発見',
+      'LAN 자동 발견',
+      '同網自動發現',
+      'Auto-descubrir',
+      'Découverte LAN',
+      'LAN-Erkennung'
+    ],
+    '设备与配对': [
+      'Peers & Pair',
+      'デバイス・接続',
+      '기기 및 페어링',
+      '裝置與配對',
+      'Dispositivos',
+      'Appareils',
+      'Geräte'
+    ],
+    '返回聊天': [
+      'Back to Chat',
+      'チャットへ戻る',
+      '채팅으로',
+      '返回聊天',
+      'Volver al chat',
+      'Retour chat',
+      'Zum Chat'
+    ],
+    '切换设备': [
+      'Switch Peer',
+      '機器切替',
+      '기기 전환',
+      '切換裝置',
+      'Cambiar',
+      'Changer',
+      'Wechseln'
+    ],
+    '信令已连接': [
+      'Signaling connected',
+      'シグナリング接続済み',
+      '시그널링 연결됨',
+      '信令已連線',
+      'Señalización conectada',
+      'Signalisation connectée',
+      'Signalisierung verbunden'
+    ],
+    '信令未连接': [
+      'Signaling disconnected',
+      'シグナリング未接続',
+      '시그널링 연결 끊김',
+      '信令未連線',
+      'Señalización desconectada',
+      'Signalisation déconnectée',
+      'Signalisierung getrennt'
+    ],
+    '台已连设备': [
+      'connected devices',
+      '台の接続済みデバイス',
+      '대 연결된 기기',
+      '台已連線裝置',
+      'dispositivos conectados',
+      'appareils connectés',
+      'verbundene Geräte'
+    ],
+    '有未读消息': [
+      'Unread messages',
+      '未読メッセージあり',
+      '읽지 않은 메시지 있음',
+      '有未讀訊息',
+      'Mensajes sin leer',
+      'Messages non lus',
+      'Ungelesene Nachrichten'
+    ],
+    '按反馈处理状态筛选': [
+      'Filter by feedback status',
+      'フィードバック対応状況で絞り込み',
+      '피드백 처리 상태별 필터',
+      '按回饋處理狀態篩選',
+      'Filtrar por estado de comentarios',
+      'Filtrer par statut de retour',
+      'Nach Feedback-Status filtern'
+    ],
+    '。': ['.', '。', '.', '。', '.', '.', '.']
   };
 
   window.ViI18nDictUI = UI_PHRASES;

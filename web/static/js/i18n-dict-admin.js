@@ -1728,6 +1728,42 @@
       'La cuota total no puede ser menor que el límite por archivo individual',
       'Le quota global ne peut pas être inférieur à la limite par fichier',
       'Das Gesamtspeicherkontingent darf nicht kleiner als das Einzeldatei-Limit sein'
+    ],
+    '按公开状态筛选': [
+      'Filter by visibility',
+      '公開状態で絞り込み',
+      '공개 상태별 필터',
+      '按公開狀態篩選',
+      'Filtrar por visibilidad',
+      'Filtrer par visibilité',
+      'Nach Sichtbarkeit filtern'
+    ],
+    '按反馈类型筛选': [
+      'Filter by feedback category',
+      'フィードバック種別で絞り込み',
+      '피드백 유형별 필터',
+      '按回饋類型篩選',
+      'Filtrar por categoría de comentarios',
+      'Filtrer par catégorie de retour',
+      'Nach Feedback-Kategorie filtern'
+    ],
+    '勾选提取码': [
+      'Select pickup code',
+      '受取コードを選択',
+      '추출 코드 선택',
+      '勾選提取碼',
+      'Seleccionar código de retiro',
+      'Sélectionner le code de retrait',
+      'Abholcode auswählen'
+    ],
+    '勾选反馈': [
+      'Select feedback item',
+      'フィードバック項目を選択',
+      '피드백 항목 선택',
+      '勾選回饋',
+      'Seleccionar comentario',
+      'Sélectionner le retour',
+      'Feedback-Eintrag auswählen'
     ]
   };
 

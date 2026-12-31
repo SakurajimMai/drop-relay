@@ -245,7 +245,7 @@
                 内置标准 Model Context Protocol (Streamable HTTP + SSE + CLI Stdio)，让 AI 助手一句话完成文件/代码暂存、4 位提取码分发与跨设备提取。
               </p>
             </div>
-            <div id="mcpLiveStatusMount" class="mcp-live-status-wrap"></div>
+            <div id="mcpLiveStatusMount" class="mcp-live-status-wrap" role="status" aria-live="polite"></div>
           </div>
 
           <!-- 双传输协议端点一键复制卡片 -->
@@ -327,7 +327,7 @@
           <!-- 客户端切换页签 -->
           <div class="mcp-client-tabs" id="mcpClientTabs" role="tablist" aria-label="AI 客户端选择">
             ${CLIENT_TABS.map((t) => `
-              <button type="button" class="mcp-client-tab ${t.id === activeClient ? 'active' : ''}" data-client-tab="${esc(t.id)}">
+              <button type="button" class="mcp-client-tab ${t.id === activeClient ? 'active' : ''}" data-client-tab="${esc(t.id)}" role="tab" aria-selected="${t.id === activeClient ? 'true' : 'false'}">
                 <span>${esc(t.label)}</span>
                 <span class="mcp-tab-mini-badge">${esc(t.badge)}</span>
               </button>
@@ -341,7 +341,7 @@
           </div>
 
           <!-- 代码预览与一键复制 -->
-          <div class="mcp-code-box">
+          <div class="mcp-code-box" role="tabpanel">
             <div class="mcp-code-toolbar">
               <span class="mcp-code-lang" id="mcpCodeFilename">mcpServers JSON</span>
               <button type="button" class="chip-btn mcp-copy-cfg-btn" id="btnCopyGeneratedJson">
@@ -482,7 +482,9 @@
         const codeEl = wrapper.querySelector('#mcpGeneratedCode');
 
         wrapper.querySelectorAll('[data-client-tab]').forEach((btn) => {
-          btn.classList.toggle('active', btn.getAttribute('data-client-tab') === activeClient);
+          const selected = btn.getAttribute('data-client-tab') === activeClient;
+          btn.classList.toggle('active', selected);
+          btn.setAttribute('aria-selected', String(selected));
         });
 
         hintEl.textContent = tabMeta.hint;
