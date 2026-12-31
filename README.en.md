@@ -7,7 +7,7 @@
 <p><b>Zero-login temporary file, image &amp; text burn-after-read relay, LAN WebRTC P2P transfer hub, and tri-mode MCP server in a single static Go binary.</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.1.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.1.0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -63,7 +63,7 @@ DropRelay is a self-hosted **temporary file / image / text relay station and LAN
 ```mermaid
 flowchart LR
     subgraph Clients["Entrypoints & Clients"]
-        A["Web Relay Workspace<br/>/pan · /img · /txt · /p2p · /mcp-hub"]
+        A["Web Relay Workspace<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback"]
         B["AI Agents (Tri-Mode MCP)<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
         C["Stealth Admin Console /panel-&lt;random&gt;<br/>Quotas · Storage · Database · Tokens · Audit"]
     end
@@ -109,7 +109,7 @@ flowchart LR
 | **Structured Error Codes & Size Guards** | End-to-end client, REST, and MCP size validation across single-file, image, multi-file batch, text byte, and per-IP storage/traffic caps; every error response returns a standardized `error_code` (e.g. `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`, `TEXT_TOO_LARGE`, `IP_ACTIVE_STORAGE_EXCEEDED`, `IP_UPLOAD_TRAFFIC_EXCEEDED`), actionable `hint`, and threshold `details`, backed by `GET /api/error-codes`. |
 | **Redacted Audit Trail** | End-to-end logging across admin logins, failures, rate limits, password rotations, policy/storage/DB updates, forced destructions, maintenance sweeps, feedback replies/adoptions, and public/MCP creations, extractions, downloads, burns, and password failures; **automatically masks passwords, DSNs, and cloud SecretKeys**, with category/status/keyword filtering, CSV/JSON export, and automatic retention pruning by days and row limits. |
 | **Stealth Admin & 4-D Anti-Flood Quotas** | Permanently disables `/admin`, `/api/admin/*`, and unprefixed admin assets (all camouflaged as HTTP `404` with zero public links); auto-generates a high-entropy secret entrance path (`/panel-<random>`) and a 16-char strong random initial password on first boot (customizable via `ADMIN_PATH` / `ADMIN_PASSWORD` and **hot-rotatable online**); enforces **4-dimensional per-IP public anti-flood & size quotas** (sliding-window creation count + sliding-window upload traffic MB + concurrent active items + concurrent active storage MB across Web & passwordless MCP with debounced audit logging), **5-attempt progressive exponential IP lockout** (`5m → 24h`), and SHA-256 hashed `vtk_` MCP API keys. |
-| **8-Language Live i18n** | Native offline localization across all 5 public views and the stealth Admin Console in **English (`en`)**, **Simplified Chinese (`zh-CN`)**, **Japanese (`ja`)**, **Korean (`ko`)**, **Traditional Chinese (`zh-TW`)**, **Spanish (`es`)**, **French (`fr`)**, and **German (`de`)**; supports browser locale auto-detection, `?lang=` deep links, and `localStorage` persistence with **instant zero-reload switching** (preserving upload queues and active WebRTC P2P sessions) while strictly protecting user filenames, notes, and tokens from translation. |
+| **8-Language Live i18n** | Native offline localization across all 6 public views and the stealth Admin Console in **English (`en`)**, **Simplified Chinese (`zh-CN`)**, **Japanese (`ja`)**, **Korean (`ko`)**, **Traditional Chinese (`zh-TW`)**, **Spanish (`es`)**, **French (`fr`)**, and **German (`de`)**; supports browser locale auto-detection, `?lang=` deep links, and `localStorage` persistence with **instant zero-reload switching** (preserving upload queues and active WebRTC P2P sessions) while strictly protecting user filenames, notes, and tokens from translation. |
 
 ## Relay Lifecycle & Physical Destruction
 
@@ -145,14 +145,14 @@ flowchart LR
 Official OCI images natively support `linux/amd64` and `linux/arm64` (cloud VMs, WSL2, Apple Silicon, Raspberry Pi) with embedded pure-Go SQLite enabled out of the box:
 
 ```bash
-# Pull the latest stable release (or pin an exact version tag such as :v1.1.0)
+# Pull the latest stable release (or pin an exact version tag such as :v1.2.0)
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # Start a single container (persists state in ./data, runs as non-root user droprelay:10001)
 docker run -d --name drop-relay \
   -p 8090:8090 \
   -e TZ=UTC \
-  -e MAX_FILE_MB=100 \
+  -e MAX_FILE_MB=2048 \
   -e ADMIN_PASSWORD=yourStrongPassword \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
@@ -171,7 +171,7 @@ Once running, open:
 **Linux (`amd64` / `arm64`)**
 
 ```bash
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="amd64"   # Use arm64 on ARM64 servers or Raspberry Pi
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS (Apple Silicon `arm64` / Intel `amd64`)**
 
 ```bash
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="arm64"   # Use amd64 on Intel Macs
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows (PowerShell `amd64` / `arm64`)**
 
 ```powershell
-$Version = "v1.1.0"
+$Version = "v1.2.0"
 $Arch = "amd64"   # Use arm64 on Windows on ARM
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -241,7 +241,7 @@ docker compose ps
 ```bash
 # Requires Go 1.26+ (compiles as a pure-Go static binary with CGO_ENABLED=0)
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
-./drop-relay -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
+./drop-relay -addr :8090 -data ./data -max-file-mb 2048 -max-batch-mb 6144 -admin-password yourStrongPassword
 ```
 
 ### 5. Verify with curl & Built-In Health Probe
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.1.0"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.0"}}}'
 ```
 
 ## Client Integration

@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.1.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.1.0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.0-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -63,7 +63,7 @@ DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / �
 ```mermaid
 flowchart LR
     subgraph Clients["入口与客户端"]
-        A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub"]
+        A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback"]
         B["AI 智能体（三模式 MCP）<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
         C["隐身管理控制台 /panel-&lt;随机码&gt;<br/>配额 · 存储 · 数据库 · 令牌 · 审计"]
     end
@@ -109,7 +109,7 @@ flowchart LR
 | **结构化错误码与体积校验** | 前后端与 MCP 全链路对齐单文件、单图、多文件批次、纯文本字节及单 IP 配额实时拦截；所有失败响应统一返回机器可读 `error_code`（如 `FILE_TOO_LARGE`、`BATCH_TOO_LARGE`、`TEXT_TOO_LARGE`、`IP_ACTIVE_STORAGE_EXCEEDED`、`IP_UPLOAD_TRAFFIC_EXCEEDED`）、操作修复提示 `hint` 与阈值 `details`，并提供公开规范字典端点 `GET /api/error-codes`。 |
 | **脱敏操作审计** | 全链路记录管理员登录 / 失败 / 限流、密码修改、策略 / 存储 / 数据库变更、强制销毁、清理任务、反馈回复与采纳，以及前台和 MCP 的创建、提取、下载、阅后即焚、密码校验失败等事件；所有密码、DSN 与云存储 SecretKey **自动掩码脱敏**，支持分类 / 状态 / 关键词检索、CSV / JSON 导出及按保留天数与最大条数自动裁剪。 |
 | **热策略与防扫描防爆破** | 彻底禁用固定 `/admin` 与 `/api/admin/*`（统一伪装返回 `404` 并移除前台入口链接），支持 `ADMIN_PATH` 自定义或首次启动自动生成随机安全入口并在后台随时热更换；内置**公益场景单 IP 四维防刷与容量配额**（滑动窗口上传频次 + 窗口累计上传流量 MB + 同时在存项数 + 同时在存总空间 MB，Web 与免密 MCP 共享计数并防审计放大）；首次启动未设 `ADMIN_PASSWORD` 时自动生成 16 位随机强密码，内置 **5 次失败指数退避 IP 封禁**、密码修改全会话吊销与 `vtk_` 令牌 SHA-256 单向存储。 |
-| **八语种无刷新国际化** | 前台五页工作台与隐身管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
+| **八语种无刷新国际化** | 前台六页工作台与隐身管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
 
 ## 中转生命周期与安全销毁
 
@@ -145,14 +145,14 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.1.0）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.0）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
 docker run -d --name drop-relay \
   -p 8090:8090 \
   -e TZ=Asia/Shanghai \
-  -e MAX_FILE_MB=100 \
+  -e MAX_FILE_MB=2048 \
   -e ADMIN_PASSWORD=yourStrongPassword \
   -v "$(pwd)/data:/data" \
   --restart unless-stopped \
@@ -171,7 +171,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +186,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +202,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.1.0"
+$Version = "v1.2.0"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -241,7 +241,7 @@ docker compose ps
 ```bash
 # 需要 Go 1.26+（全程 CGO_ENABLED=0 纯静态编译）
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o drop-relay .
-./drop-relay -addr :8090 -data ./data -max-file-mb 100 -max-batch-mb 300 -admin-password yourStrongPassword
+./drop-relay -addr :8090 -data ./data -max-file-mb 2048 -max-batch-mb 6144 -admin-password yourStrongPassword
 ```
 
 ### 5. 用 curl 与内置探针验证
@@ -262,7 +262,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.1.0"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.0"}}}'
 ```
 
 ## 客户端接入

@@ -40,7 +40,8 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 ENV TZ=Asia/Shanghai \
     ADDR=:8090 \
     DATA_DIR=/data \
-    MAX_FILE_MB=100
+    MAX_FILE_MB=2048 \
+    MAX_BATCH_MB=6144
 
 VOLUME ["/data"]
 EXPOSE 8090

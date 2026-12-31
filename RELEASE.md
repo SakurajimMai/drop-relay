@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/SakurajimMai/drop-relay/actions/workflows/release.yml"><img src="https://img.shields.io/badge/workflow-release.yml-ff7b29?style=flat-square&labelColor=27272a" alt="release.yml"></a>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0-52525b?style=flat-square&labelColor=27272a" alt="v1.1.0"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-52525b?style=flat-square&labelColor=27272a" alt="v1.2.0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-amd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
   <a href="./README.md"><img src="https://img.shields.io/badge/docs-README.md-52525b?style=flat-square&labelColor=27272a" alt="README"></a>
 </p>
@@ -85,7 +85,7 @@ flowchart LR
 
 | 标签格式 | 版本类型 | Release 与镜像标签行为 |
 | --- | --- | --- |
-| `vMAJOR.MINOR.PATCH`（如 `v1.0.0`、`v1.1.0`） | 正式稳定版本 | 创建正式 GitHub Release，并推送 `:vX.Y.Z`、`:X.Y.Z`、`:X.Y` 与 `:latest` 多架构容器镜像 |
+| `vMAJOR.MINOR.PATCH`（如 `v1.1.0`、`v1.2.0`） | 正式稳定版本 | 创建正式 GitHub Release，并推送 `:vX.Y.Z`、`:X.Y.Z`、`:X.Y` 与 `:latest` 多架构容器镜像 |
 | `vMAJOR.MINOR.PATCH-rc.N` / `-beta.N` | 预发布测试版本 | GitHub Release 自动标记为 `Pre-release`，推送精确版本镜像但**不覆盖** `:latest` 标签 |
 
 ### 1. 发版前本地质量门禁自检
@@ -116,10 +116,10 @@ git status
 git push origin main
 
 # 2. 创建附注标签（Annotated Tag，推荐携带清晰的版本摘要）
-git tag -a v1.1.0 -m "release: DropRelay v1.1.0 正式发布"
+git tag -a v1.2.0 -m "release: DropRelay v1.2.0 正式发布"
 
 # 3. 推送标签至 GitHub，自动触发 .github/workflows/release.yml
-git push origin v1.1.0
+git push origin v1.2.0
 ```
 
 > 标签修正原则：若标签仅在本地创建、尚未对外正式分发，可用 `git tag -fa v1.0.0 -m "..."` 更新指向后再推送；对于**已经对外正式发布**且有用户拉取的版本，切勿强推覆盖旧标签，应递增补丁号发布 `v1.0.1`。
@@ -146,7 +146,7 @@ git push origin v1.1.0
 
 ```bash
 OWNER="SakurajimMai"
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="amd64"   # ARM64 设备请改为 arm64
 
 curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -171,7 +171,7 @@ kill "${APP_PID}" && rm -rf ./tmp-verify-data
 
 ```bash
 OWNER="SakurajimMai"
-VERSION="v1.1.0"
+VERSION="v1.2.0"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/${OWNER}/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -189,7 +189,7 @@ chmod +x ./drop-relay
 
 ```powershell
 $Owner = "SakurajimMai"
-$Version = "v1.1.0"
+$Version = "v1.2.0"
 $Arch = "amd64"   # ARM64 设备请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -215,19 +215,19 @@ Expand-Archive -Path $ZipFile -DestinationPath . -Force
 
 无需配置任何外部密钥，`.github/workflows/release.yml` 直接利用内置 `secrets.GITHUB_TOKEN` 自动认证并推送至 GHCR（注意 OCI 镜像仓库路径中用户名固定为全小写 `sakurajimmai`）：
 
-- **精确版本镜像**：`ghcr.io/sakurajimmai/drop-relay:v1.1.0`（推荐生产环境锁定版本）
+- **精确版本镜像**：`ghcr.io/sakurajimmai/drop-relay:v1.2.0`（推荐生产环境锁定版本）
 - **滚动稳定版镜像**：`ghcr.io/sakurajimmai/drop-relay:latest`
 
 ```bash
 # 核验远端多架构 Manifest 是否同时包含 linux/amd64 与 linux/arm64
-docker buildx imagetools inspect ghcr.io/sakurajimmai/drop-relay:v1.1.0
+docker buildx imagetools inspect ghcr.io/sakurajimmai/drop-relay:v1.2.0
 
 # 拉取并验证容器内置 HEALTHCHECK 状态变为 (healthy)
 docker run -d --name drop-relay-verify \
   -p 8090:8090 \
   -e ADMIN_PASSWORD=verifyStrongPassword \
   -v "$(pwd)/data:/data" \
-  ghcr.io/sakurajimmai/drop-relay:v1.1.0
+  ghcr.io/sakurajimmai/drop-relay:v1.2.0
 
 docker ps --filter "name=drop-relay-verify"
 ```
