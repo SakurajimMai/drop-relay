@@ -15,8 +15,8 @@
       ipUploadLimitCount: 20,
       ipUploadWindowSeconds: 60,
       ipMaxActiveItems: 30,
-      ipMaxActiveMB: 512,
-      ipUploadMaxMB: 1024,
+      ipMaxActiveMB: 6144,
+      ipUploadMaxMB: 10240,
       feedbackEnabled: true,
       feedbackAutoPublic: true,
       feedbackMaxChars: 1000
@@ -275,7 +275,7 @@
     updatePageTitle() {
       const brand = ViApp.siteConfig.siteTitle || 'DropRelay';
       const titles = {
-        pan: `小文件临时中转站 - 多文件打包与4位提取码 - ${brand}`,
+        pan: `文件临时中转站 - 不限文件类型 · 单文件默认2GB与批量打包 - ${brand}`,
         img: `临时图片中转站 - 剪贴板贴图与阅后自毁 - ${brand}`,
         txt: `文本临时中转站 - 纯文本与密码安全暂存 - ${brand}`,
         p2p: `局域网飞传 - P2P极速互传与同网设备发现 - ${brand}`,

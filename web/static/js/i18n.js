@@ -1728,12 +1728,45 @@
       fn: (m, l) => pick(l, { en: `Max ${m[1]} files/batch`, ja: `最大 ${m[1]} 件/回`, ko: `최대 ${m[1]}개/회`, 'zh-TW': `單批最多 ${m[1]} ${m[2]}`, es: `Máx. ${m[1]}/lote`, fr: `Max ${m[1]}/lot`, de: `Max. ${m[1]}/Stapel` })
     },
     {
-      re: /^单 IP 在存空间 ≤ (\d+) MB$/,
-      fn: (m, l) => pick(l, { en: `IP Active Quota ≤ ${m[1]} MB`, ja: `IP同時保管 ≤ ${m[1]} MB`, ko: `IP 동시 보관 ≤ ${m[1]} MB`, 'zh-TW': `單 IP 在存空間 ≤ ${m[1]} MB`, es: `Espacio activo IP ≤ ${m[1]} MB`, fr: `Quota actif IP ≤ ${m[1]} Mo`, de: `IP-Speicher ≤ ${m[1]} MB` })
+      re: /^单 IP 在存(?:空间)? ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `IP Active Quota ≤ ${m[1]}`, ja: `IP同時保管 ≤ ${m[1]}`, ko: `IP 동시 보관 ≤ ${m[1]}`, 'zh-TW': `單 IP 在存 ≤ ${m[1]}`, es: `Espacio activo IP ≤ ${m[1]}`, fr: `Quota actif IP ≤ ${m[1]}`, de: `IP-Speicher ≤ ${m[1]}` })
     },
     {
-      re: /^单 IP 窗口流量 ≤ (\d+) MB$/,
-      fn: (m, l) => pick(l, { en: `IP Window Traffic ≤ ${m[1]} MB`, ja: `IP時間枠通信量 ≤ ${m[1]} MB`, ko: `IP 시간 창 트래픽 ≤ ${m[1]} MB`, 'zh-TW': `單 IP 視窗流量 ≤ ${m[1]} MB`, es: `Tráfico ventana IP ≤ ${m[1]} MB`, fr: `Trafic fenêtre IP ≤ ${m[1]} Mo`, de: `IP-Fenster-Traffic ≤ ${m[1]} MB` })
+      re: /^单 IP 窗口流量 ≤ (.+)$/,
+      fn: (m, l) => pick(l, { en: `IP Window Traffic ≤ ${m[1]}`, ja: `IP時間枠通信量 ≤ ${m[1]}`, ko: `IP 시간 창 트래픽 ≤ ${m[1]}`, 'zh-TW': `單 IP 視窗流量 ≤ ${m[1]}`, es: `Tráfico ventana IP ≤ ${m[1]}`, fr: `Trafic fenêtre IP ≤ ${m[1]}`, de: `IP-Fenster-Traffic ≤ ${m[1]}` })
+    },
+    {
+      re: /^文件中转负荷 \(单文件上限 (.+)\)：$/,
+      fn: (m, l) => pick(l, { en: `File Relay Load (Max ${m[1]}/file):`, ja: `ファイル中継負荷 (単一上限 ${m[1]})：`, ko: `파일 릴레이 부하 (단일 상한 ${m[1]}):`, 'zh-TW': `檔案中轉負荷 (單檔案上限 ${m[1]})：`, es: `Carga de archivos (Máx. ${m[1]}/archivo):`, fr: `Charge fichiers (Max ${m[1]}/fichier) :`, de: `Datei-Relay-Last (Max. ${m[1]}/Datei):` })
+    },
+    {
+      re: /^已全选 (\d+) 个文件(?:\s*\((.+)\))?$/,
+      fn: (m, l) => {
+        const sz = m[2] ? ` (${m[2]})` : '';
+        return pick(l, { en: `All ${m[1]} files selected${sz}`, ja: `全 ${m[1]} 件を選択中${sz}`, ko: `전체 ${m[1]}개 파일 선택됨${sz}`, 'zh-TW': `已全選 ${m[1]} 個檔案${sz}`, es: `Todos los ${m[1]} archivos seleccionados${sz}`, fr: `Les ${m[1]} fichiers sélectionnés${sz}`, de: `Alle ${m[1]} Dateien ausgewählt${sz}` });
+      }
+    },
+    {
+      re: /^已勾选 (\d+) \/ (\d+) 个文件 \((.+)\)$/,
+      fn: (m, l) => pick(l, { en: `Selected ${m[1]} / ${m[2]} files (${m[3]})`, ja: `${m[1]} / ${m[2]} 件を選択中 (${m[3]})`, ko: `${m[1]} / ${m[2]}개 파일 선택됨 (${m[3]})`, 'zh-TW': `已勾選 ${m[1]} / ${m[2]} 個檔案 (${m[3]})`, es: `${m[1]} / ${m[2]} archivos seleccionados (${m[3]})`, fr: `${m[1]} / ${m[2]} fichiers sélectionnés (${m[3]})`, de: `${m[1]} / ${m[2]} Dateien ausgewählt (${m[3]})` })
+    },
+    {
+      re: /^约合 (.+) · 不限文件类型$/,
+      fn: (m, l) => pick(l, { en: `Approx. ${m[1]} · Any file type`, ja: `約 ${m[1]} · 形式無制限`, ko: `약 ${m[1]} · 파일 형식 무제한`, 'zh-TW': `約合 ${m[1]} · 不限檔案類型`, es: `Aprox. ${m[1]} · Cualquier formato`, fr: `Env. ${m[1]} · Tout format`, de: `Ca. ${m[1]} · Alle Dateitypen` })
+    },
+    {
+      re: /^全选当前列表（已选 (\d+)(?: \/ (\d+))? 项）$/,
+      fn: (m, l) => {
+        const ratio = m[2] ? `${m[1]} / ${m[2]}` : m[1];
+        return pick(l, { en: `Select All (${ratio} selected)`, ja: `すべて選択（${ratio} 件選択中）`, ko: `전체 선택 (${ratio}개 선택됨)`, 'zh-TW': `全選目前列表（已選 ${ratio} 項）`, es: `Seleccionar todo (${ratio})`, fr: `Tout sélectionner (${ratio})`, de: `Alle auswählen (${ratio})` });
+      }
+    },
+    {
+      re: /^全选本页（已选 (\d+)(?: \/ (\d+))? 条）$/,
+      fn: (m, l) => {
+        const ratio = m[2] ? `${m[1]} / ${m[2]}` : m[1];
+        return pick(l, { en: `Select Page (${ratio} selected)`, ja: `このページを全選択（${ratio} 件選択中）`, ko: `이 페이지 전체 선택 (${ratio}건 선택됨)`, 'zh-TW': `全選本頁（已選 ${ratio} 條）`, es: `Seleccionar página (${ratio})`, fr: `Sélectionner la page (${ratio})`, de: `Seite auswählen (${ratio})` });
+      }
     },
     {
       re: /^(\d+) 字符 · (.+) \/ (.+)$/,

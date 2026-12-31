@@ -3004,7 +3004,52 @@
       'Guarda textos largos como archivo y súbelos por Relé de Archivos (/pan)',
       'Enregistrez les longs textes en fichier et envoyez-les via /pan',
       'Lange Texte als Datei speichern und über Datei-Relay (/pan) hochladen'
-    ]
+    ],
+    '文件中转站': ['File Relay', 'ファイル中継', '파일 릴레이', '檔案中轉站', 'Relé de Archivos', 'Relais de Fichiers', 'Datei-Relay'],
+    '文件临时中转站': ['Temporary File Relay', '一時ファイル中継ステーション', '임시 파일 릴레이 스테이션', '檔案臨時中轉站', 'Estación de Relé de Archivos', 'Station Relais de Fichiers', 'Temporäre Datei-Relay-Station'],
+    '不限格式 · 单文件2GB · 批量打包': [
+      'Any Format · 2GB/File · Batch ZIP',
+      '形式無制限 · 1ファイル2GB · 一括ZIP',
+      '형식 무제한 · 단일 2GB · 일괄 ZIP',
+      '不限格式 · 單檔2GB · 批次打包',
+      'Cualquier formato · 2GB · Lote ZIP',
+      'Tout format · 2 Go · Lot ZIP',
+      'Alle Formate · 2 GB · Stapel-ZIP'
+    ],
+    '不限制文件格式类型 · 默认单文件上限 2 GB · 支持多文件与文件夹批量中转及勾选 ZIP 打包': [
+      'Unrestricted file types · 2 GB default single-file limit · Multi-file & whole-folder batch upload with selective ZIP download',
+      'ファイル形式制限なし · 既定で単一ファイル最大 2 GB · 複数ファイル＆フォルダ一括転送・選択ZIPダウンロード対応',
+      '파일 형식 무제한 · 기본 단일 파일 최대 2 GB · 다중 파일 및 폴더 일괄 업로드와 선택 ZIP 다운로드 지원',
+      '不限制檔案格式類型 · 預設單檔案上限 2 GB · 支援多檔案與資料夾批次中轉及勾選 ZIP 打包',
+      'Sin restricción de formato · Hasta 2 GB por archivo por defecto · Subida por lotes/carpetas y descarga ZIP selectiva',
+      'Aucune restriction de format · 2 Go par fichier par défaut · Envoi groupé de fichiers/dossiers et ZIP sélectif',
+      'Keine Dateityp-Beschränkung · Standard 2 GB pro Datei · Datei-/Ordner-Batch-Upload & selektiver ZIP-Download'
+    ],
+    '不限文件格式类型': ['Any File Type', 'ファイル形式無制限', '파일 형식 무제한', '不限檔案格式類型', 'Cualquier tipo de archivo', 'Tout type de fichier', 'Alle Dateitypen'],
+    '点击选择或将文件 / 文件夹全屏拖拽至此处': [
+      'Click to select or drag & drop files / folders anywhere on screen',
+      'クリックして選択、またはファイル / フォルダを画面へドラッグ＆ドロップ',
+      '클릭하여 선택하거나 파일 / 폴더를 화면에 드래그 앤 드롭하세요',
+      '點擊選擇或將檔案 / 資料夾全螢幕拖曳至此處',
+      'Haz clic para elegir o arrastra archivos / carpetas a la pantalla',
+      'Cliquez pour choisir ou glissez des fichiers / dossiers sur l’écran',
+      'Klicken zum Auswählen oder Dateien / Ordner hierher ziehen'
+    ],
+    '不限制任何文件格式类型（安装包、镜像、压缩包、音视频、工程文件均可）· 支持多文件与整个文件夹批量上传打包': [
+      'All file types accepted (installers, ISOs, archives, media, engineering bundles) · Supports multi-file & whole-folder batch upload',
+      'あらゆるファイル形式に対応（インストーラ・ISO・圧縮・動画・設計データ等）· 複数ファイルやフォルダごとの一括アップロード対応',
+      '모든 파일 형식 지원(설치 파일, ISO, 압축파일, 미디어, 프로젝트 등) · 다중 파일 및 전체 폴더 일괄 업로드 지원',
+      '不限制任何檔案格式類型（安裝包、映像檔、壓縮包、音視訊、工程檔案均可）· 支援多檔案與整個資料夾批次上傳打包',
+      'Acepta cualquier formato (instaladores, ISO, archivos comprimidos, vídeo, proyectos) · Subida por lotes y carpetas',
+      'Tous formats acceptés (installateurs, ISO, archives, médias, projets) · Envoi groupé de fichiers et dossiers',
+      'Alle Dateiformate erlaubt (Installer, ISOs, Archive, Medien, Projekte) · Unterstützt Datei- & Ordner-Stapelupload'
+    ],
+    '批量选择文件': ['Select Files', 'ファイルを複数選択', '파일 일괄 선택', '批次選擇檔案', 'Elegir archivos', 'Choisir des fichiers', 'Dateien auswählen'],
+    '选择整个文件夹批量添加': ['Add Entire Folder', 'フォルダごと一括追加', '폴더 전체 일괄 추가', '選擇整個資料夾批次加入', 'Añadir carpeta completa', 'Ajouter un dossier entier', 'Ganzen Ordner hinzufügen'],
+    '继续添加文件': ['Add Files', 'ファイル追加', '파일 추가', '繼續加入檔案', 'Añadir archivos', 'Ajouter fichiers', 'Dateien hinzufügen'],
+    '添加文件夹': ['Add Folder', 'フォルダ追加', '폴더 추가', '加入資料夾', 'Añadir carpeta', 'Ajouter dossier', 'Ordner hinzufügen'],
+    '批量打包下载所选 (ZIP)': ['Download Selected (ZIP)', '選択分を一括ZIP保存', '선택 파일 일괄 다운로드 (ZIP)', '批次打包下載所選 (ZIP)', 'Descargar seleccionados (ZIP)', 'Télécharger la sélection (ZIP)', 'Auswahl als ZIP herunterladen'],
+    '勾选文件': ['Select file', 'ファイルを選択', '파일 선택', '勾選檔案', 'Seleccionar archivo', 'Sélectionner le fichier', 'Datei auswählen']
   };
 
   window.ViI18nDictUI = UI_PHRASES;

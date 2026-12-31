@@ -697,6 +697,39 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 	}
 	token := extractToken(r)
 	password := r.URL.Query().Get("password")
+	selectedParam := strings.TrimSpace(r.URL.Query().Get("files"))
+
+	var wantSet map[string]bool
+	if selectedParam != "" {
+		wantSet = make(map[string]bool)
+		for _, part := range strings.Split(selectedParam, ",") {
+			id := strings.TrimSpace(part)
+			if id != "" {
+				wantSet[id] = true
+			}
+		}
+		if len(wantSet) == 0 {
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "请至少勾选 1 个需要打包下载的文件", "", nil)
+			return
+		}
+		// Pre-verify file IDs without consuming burn/download quota on invalid IDs.
+		inspected, _, err := s.store.InspectFiles(code, password, token)
+		if err != nil {
+			s.logRelayError(r, audit.ActionRelayDownload, code, err)
+			writeStoreErr(w, err)
+			return
+		}
+		matched := 0
+		for _, f := range inspected.Files {
+			if wantSet[f.ID] {
+				matched++
+			}
+		}
+		if matched == 0 {
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "未找到所勾选的文件编号", "", nil)
+			return
+		}
+	}
 
 	kind, err := s.store.KindOf(code, token)
 	if err != nil {
@@ -713,6 +746,16 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+
+	if len(wantSet) > 0 {
+		filtered := make([]store.ResolvedFile, 0, len(wantSet))
+		for _, rf := range files {
+			if wantSet[rf.Entry.ID] {
+				filtered = append(filtered, rf)
+			}
+		}
+		files = filtered
+	}
 
 	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayDownload, audit.ActorPublic, code, audit.StatusSuccess,
 		fmt.Sprintf("kind=%s, files=%d, zip=true, counted=%t", string(kind), len(files), countDL))

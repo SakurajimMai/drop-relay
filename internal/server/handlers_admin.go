@@ -280,6 +280,65 @@ func (s *Server) handleAdminDestroyItem(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// POST <adminPath>/api/items/batch-destroy
+func (s *Server) handleAdminBatchDestroyItems(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Codes []string `json:"codes"`
+	}
+	if err := decodeAdminJSON(r, &req); err != nil {
+		s.logAuditError(r, audit.CategoryAdmin, audit.ActionItemForceDestroy, audit.ActorAdmin, "batch", "reason=bad_request", err)
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
+		return
+	}
+	if len(req.Codes) == 0 {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "请至少勾选 1 个需要批量销毁的中转项", "", nil)
+		return
+	}
+	if len(req.Codes) > 500 {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "单次批量销毁最多支持 500 个提取码", "", nil)
+		return
+	}
+
+	seen := make(map[string]bool, len(req.Codes))
+	var validCodes []string
+	for _, raw := range req.Codes {
+		c := strings.TrimSpace(raw)
+		if c == "" || seen[c] {
+			continue
+		}
+		if !validateCode(c) {
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, fmt.Sprintf("包含无效的 4 位提取码: %s", c), "", nil)
+			return
+		}
+		seen[c] = true
+		validCodes = append(validCodes, c)
+	}
+	if len(validCodes) == 0 {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "未提供有效的 4 位提取码", "", nil)
+		return
+	}
+
+	destroyed := 0
+	skipped := 0
+	for _, code := range validCodes {
+		if err := s.store.ForceDestroy(code); err == nil {
+			destroyed++
+		} else {
+			skipped++
+		}
+	}
+
+	s.logAudit(r, audit.CategoryAdmin, audit.ActionItemForceDestroy, audit.ActorAdmin, "batch_items", audit.StatusSuccess,
+		fmt.Sprintf("batch=true, requested=%d, destroyed=%d, skipped=%d", len(validCodes), destroyed, skipped))
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"destroyed": destroyed,
+		"skipped":   skipped,
+		"message":   fmt.Sprintf("已完成批量物理销毁：成功销毁 %d 项", destroyed),
+	})
+}
+
 // POST /api/admin/maintenance/cleanup
 func (s *Server) handleAdminCleanup(w http.ResponseWriter, r *http.Request) {
 	cleaned := s.store.CleanupExpired()

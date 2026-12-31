@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -290,5 +291,116 @@ func TestGuestFeedbackBoard_PublicPrivacyPreModerationAdminReplyAdoptAndDBHotSwi
 	_, bodyAfterSwitch := doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/feedback", "", nil)
 	if int(bodyAfterSwitch["total"].(float64)) != 2 {
 		t.Fatalf("expected 2 public feedback items preserved across DB hot-switch, got %+v", bodyAfterSwitch)
+	}
+
+	// 7. Admin batch feedback action (POST <adminPath>/api/feedback/batch)
+	stBatchFb, rawBatchFb := doAdminJSON(t, ts, adminTok, http.MethodPost, adminAPI+"/feedback/batch", map[string]any{
+		"ids":    []string{fbID1, fbID2},
+		"action": "adopt",
+	})
+	if stBatchFb != http.StatusOK {
+		t.Fatalf("POST /api/feedback/batch adopt failed: %d %s", stBatchFb, string(rawBatchFb))
+	}
+	_, bodyAllAdopted := doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/feedback?status=adopted", "", nil)
+	if int(bodyAllAdopted["total"].(float64)) != 2 {
+		t.Fatalf("expected 2 adopted items after batch adopt, got %+v", bodyAllAdopted)
+	}
+}
+
+func TestDefault2GBUnrestrictedFileTypesSelectiveBatchZIPAndAdminBatchDestroy(t *testing.T) {
+	ts, st := newTestHTTPServer(t)
+	initPwd := st.Admin().GeneratedInitialPassword()
+	adminTok := loginAdminToken(t, ts, st, initPwd)
+	adminAPI := st.Admin().AdminPath() + "/api"
+
+	// 1. Default policy out of the box is 2 GB (2048 MB) single-file limit & 6 GB (6144 MB) batch limit
+	defPol := st.Policy()
+	if defPol.MaxFileMB != 2048 || defPol.MaxBatchMB != 6144 {
+		t.Fatalf("expected default MaxFileMB=2048 (2GB) & MaxBatchMB=6144 (6GB), got %+v", defPol)
+	}
+
+	// 2. Upload a batch of unrestricted file types (.exe, .iso, extensionless binary) in one batch
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	_ = mw.WriteField("kind", "pan")
+	orderedFiles := []struct {
+		name string
+		data []byte
+	}{
+		{"installer.exe", []byte("MZ\x90\x00binary-exe-payload")},
+		{"system-image.iso", []byte("CD001-iso-image-payload")},
+		{"RAW_FIRMWARE_BLOB", []byte("\x00\x01\x02\x03raw-extensionless-blob")},
+	}
+	for _, f := range orderedFiles {
+		fw, _ := mw.CreateFormFile("files", f.name)
+		_, _ = fw.Write(f.data)
+	}
+	_ = mw.Close()
+
+	resUp, err := http.Post(ts.URL+"/api/relay/upload", mw.FormDataContentType(), &mpBuf)
+	if err != nil {
+		t.Fatalf("POST /api/relay/upload: %v", err)
+	}
+	rawUp, _ := io.ReadAll(resUp.Body)
+	_ = resUp.Body.Close()
+	if resUp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 Created for unrestricted file types batch, got %d %s", resUp.StatusCode, string(rawUp))
+	}
+	var upOut struct {
+		OK   bool `json:"ok"`
+		Item struct {
+			Code      string `json:"code"`
+			FileCount int    `json:"file_count"`
+		} `json:"item"`
+	}
+	_ = json.Unmarshal(rawUp, &upOut)
+	if upOut.Item.FileCount != 3 {
+		t.Fatalf("expected 3 files in batch, got %+v", upOut)
+	}
+
+	// 3. Selective batch ZIP download: ?files=0,2 returns strictly installer.exe & RAW_FIRMWARE_BLOB!
+	zipRes, err := http.Get(ts.URL + "/api/relay/" + upOut.Item.Code + "/zip?files=0,2")
+	if err != nil {
+		t.Fatalf("GET selective zip: %v", err)
+	}
+	zipBytes, _ := io.ReadAll(zipRes.Body)
+	_ = zipRes.Body.Close()
+	if zipRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK on selective zip, got %d %s", zipRes.StatusCode, string(zipBytes))
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatalf("zip.NewReader: %v", err)
+	}
+	if len(zr.File) != 2 || zr.File[0].Name != "installer.exe" || zr.File[1].Name != "RAW_FIRMWARE_BLOB" {
+		t.Fatalf("unexpected selective zip entries: %+v", zr.File)
+	}
+
+	// 4. Admin customizes MaxFileMB online (e.g. 5120 MB = 5 GB) -> immediately reflected in /api/stats
+	defPol.MaxFileMB = 5120
+	defPol.MaxBatchMB = 15360
+	if status, raw := doAdminJSON(t, ts, adminTok, http.MethodPut, adminAPI+"/settings/policy", defPol); status != http.StatusOK {
+		t.Fatalf("PUT custom 5GB policy failed: %d %s", status, string(raw))
+	}
+	_, statsBody := doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/stats", "", nil)
+	statsObj := statsBody["stats"].(map[string]any)
+	if int64(statsObj["max_file_size"].(float64)) != 5120*1024*1024 {
+		t.Fatalf("expected /api/stats max_file_size == 5GB after admin update, got %+v", statsObj)
+	}
+
+	// 5. Admin batch force-destroy active items (POST <adminPath>/api/items/batch-destroy)
+	_, txtBody := doJSONReq(t, http.DefaultClient, http.MethodPost, ts.URL+"/api/relay/text", "", map[string]any{"content": "batch-del-2"})
+	code2 := txtBody["item"].(map[string]any)["code"].(string)
+
+	stBatchDel, rawBatchDel := doAdminJSON(t, ts, adminTok, http.MethodPost, adminAPI+"/items/batch-destroy", map[string]any{
+		"codes": []string{upOut.Item.Code, code2},
+	})
+	if stBatchDel != http.StatusOK {
+		t.Fatalf("POST /api/items/batch-destroy failed: %d %s", stBatchDel, string(rawBatchDel))
+	}
+	rGone1, _ := doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/relay/"+upOut.Item.Code, "", nil)
+	rGone2, _ := doJSONReq(t, http.DefaultClient, http.MethodGet, ts.URL+"/api/relay/"+code2, "", nil)
+	if rGone1.StatusCode != http.StatusNotFound || rGone2.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected both batch-destroyed items to return 404, got %d and %d", rGone1.StatusCode, rGone2.StatusCode)
 	}
 }

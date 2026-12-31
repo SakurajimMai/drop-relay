@@ -3,8 +3,8 @@
   const META = {
     pan: {
       icon: 'folder',
-      title: '小文件临时中转站',
-      subtitle: '多文件批量中转 · 在线 ZIP 打包 · 4 位提取码与扫码直达',
+      title: '文件临时中转站',
+      subtitle: '不限制文件格式类型 · 默认单文件上限 2 GB · 支持多文件与文件夹批量中转及勾选 ZIP 打包',
       tabCreateIcon: 'cloudUpload',
       tabCreateText: '上传分享',
       tabExtractIcon: 'download',
@@ -130,8 +130,7 @@
       if (kind === 'pan') {
         used = st.pan_used;
         max = st.pan_max;
-        const maxFileMB = Math.round(st.max_file_size / (1024 * 1024));
-        document.getElementById('statusLabelTxt').textContent = `文件中转负荷 (单文件上限 ${maxFileMB}MB)：`;
+        document.getElementById('statusLabelTxt').textContent = `文件中转负荷 (单文件上限 ${ViApp.formatBytes(st.max_file_size)})：`;
         figEl.innerHTML = `已用 <span class="status-num">${used}</span> / ${max} 批 <span style="opacity:0.25;margin:0 5px;">|</span> 可传 <span class="status-num ok">${Math.max(0, max - used)}</span> 批`;
       } else if (kind === 'img') {
         used = st.img_files_used;
@@ -180,9 +179,10 @@
       const ipTrafficMB = Number(ViApp.siteConfig.ipUploadMaxMB || 0);
       const pills = [];
       if (kind === 'pan') {
+        pills.push('不限文件格式类型');
         pills.push(`单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`);
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
-        pills.push(`单批最多 ${st.max_files_per_batch || 20} 个`);
+        pills.push(`单批最多 ${st.max_files_per_batch || 50} 个`);
       } else if (kind === 'img') {
         pills.push(`单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`);
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
@@ -191,10 +191,10 @@
         pills.push(`单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`);
       }
       if (ipActiveMB > 0) {
-        pills.push(`单 IP 在存空间 ≤ ${ipActiveMB} MB`);
+        pills.push(`单 IP 在存 ≤ ${ViApp.formatBytes(ipActiveMB * 1024 * 1024)}`);
       }
       if (ipTrafficMB > 0) {
-        pills.push(`单 IP 窗口流量 ≤ ${ipTrafficMB} MB`);
+        pills.push(`单 IP 窗口流量 ≤ ${ViApp.formatBytes(ipTrafficMB * 1024 * 1024)}`);
       }
       specEl.innerHTML = pills.map((t) => `<span class="quota-spec-chip">${ViApp.escapeHtml(t)}</span>`).join('');
     }
@@ -259,22 +259,65 @@
       });
     }
 
-    // Bind File / Image selection, drag & drop, and Ctrl+V paste
+    // Bind File / Image selection, folder batch picker, drag & drop, and Ctrl+V paste
     if (kind === 'pan' || kind === 'img') {
       const fileInput = document.getElementById('relayFileInput');
+      const folderInput = document.getElementById('relayFolderInput');
       const dropZone = document.getElementById('relayDropZone');
+
+      // Recursively reads files when user drags & drops folders alongside files
+      async function extractDroppedFiles(dataTransfer) {
+        const items = Array.from(dataTransfer?.items || []);
+        const entries = items
+          .filter((it) => it.kind === 'file' && typeof it.webkitGetAsEntry === 'function')
+          .map((it) => it.webkitGetAsEntry())
+          .filter(Boolean);
+
+        if (!entries.length || !entries.some((en) => en.isDirectory)) {
+          return Array.from(dataTransfer?.files || []);
+        }
+
+        const collected = [];
+        async function walkEntry(entry, prefix = '') {
+          if (entry.isFile) {
+            const file = await new Promise((res) => entry.file(res, () => res(null)));
+            if (file) {
+              if (prefix) {
+                try {
+                  Object.defineProperty(file, 'customDisplayName', { value: `${prefix}${file.name}` });
+                } catch (_) {}
+              }
+              collected.push(file);
+            }
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            let batch = [];
+            do {
+              batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+              for (const child of batch) {
+                await walkEntry(child, `${prefix}${entry.name}_`);
+              }
+            } while (batch.length > 0);
+          }
+        }
+
+        for (const en of entries) {
+          await walkEntry(en, '');
+        }
+        return collected.length ? collected : Array.from(dataTransfer?.files || []);
+      }
 
       const addIncomingFiles = (fileList) => {
         const arr = Array.from(fileList || []);
         if (!arr.length) return;
         const maxSingle = kind === 'img'
           ? (ViApp.stats?.max_image_size || 25 * 1024 * 1024)
-          : (ViApp.stats?.max_file_size || 100 * 1024 * 1024);
-        const maxBatch = ViApp.stats?.max_batch_size || 300 * 1024 * 1024;
+          : (ViApp.stats?.max_file_size || 2 * 1024 * 1024 * 1024);
+        const maxBatch = ViApp.stats?.max_batch_size || 6 * 1024 * 1024 * 1024;
         const ipMaxActiveBytes = Number(ViApp.siteConfig.ipMaxActiveMB || 0) * 1024 * 1024;
         const maxCount = kind === 'img'
           ? (ViApp.stats?.max_images_per_batch || 20)
-          : (ViApp.stats?.max_files_per_batch || 20);
+          : (ViApp.stats?.max_files_per_batch || 50);
 
         let runningBytes = selectedFiles.reduce((sum, x) => sum + x.size, 0);
         let added = 0;
@@ -399,7 +442,11 @@
             <div class="queue-panel">
               <div class="queue-header">
                 <span>待上传队列：<strong>${selectedFiles.length}</strong> 个文件 · 总计 ${ViApp.formatBytes(totalBytes)}</span>
-                <button type="button" class="link-danger" id="clearQueueBtn">清空队列</button>
+                <div class="queue-header-actions">
+                  <button type="button" class="chip-btn" id="addMoreFilesBtn">${viIcon('plus', 12)}<span>继续添加文件</span></button>
+                  <button type="button" class="chip-btn" id="addMoreFolderBtn">${viIcon('folder', 12)}<span>添加文件夹</span></button>
+                  <button type="button" class="link-danger" id="clearQueueBtn">清空队列</button>
+                </div>
               </div>
               <div class="file-queue-list">${rows}</div>
             </div>
@@ -409,8 +456,17 @@
         document.getElementById('clearQueueBtn').onclick = () => {
           selectedFiles = [];
           fileInput.value = '';
+          if (folderInput) folderInput.value = '';
           renderSelectedFiles();
         };
+        const addMoreBtn = document.getElementById('addMoreFilesBtn');
+        if (addMoreBtn) {
+          addMoreBtn.onclick = () => fileInput.click();
+        }
+        const addFolderBtn = document.getElementById('addMoreFolderBtn');
+        if (addFolderBtn && folderInput) {
+          addFolderBtn.onclick = () => folderInput.click();
+        }
         mountEl.querySelectorAll('[data-rm]').forEach((btn) => {
           btn.onclick = () => {
             const idx = Number(btn.getAttribute('data-rm'));
@@ -420,11 +476,27 @@
         });
       }
 
-      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('#btnPickFolder')) return;
+        fileInput.click();
+      });
+      const pickFolderBtn = document.getElementById('btnPickFolder');
+      if (pickFolderBtn && folderInput) {
+        pickFolderBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          folderInput.click();
+        });
+      }
       fileInput.addEventListener('change', () => {
         addIncomingFiles(fileInput.files);
         fileInput.value = '';
       });
+      if (folderInput) {
+        folderInput.addEventListener('change', () => {
+          addIncomingFiles(folderInput.files);
+          folderInput.value = '';
+        });
+      }
 
       dropZone.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -457,12 +529,13 @@
           if (dragDepth === 0) document.body.classList.remove('global-dragging');
         }
       };
-      var onWinDrop = (e) => {
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      var onWinDrop = async (e) => {
+        if (e.dataTransfer && (e.dataTransfer.files?.length || e.dataTransfer.items?.length)) {
           e.preventDefault();
           dragDepth = 0;
           document.body.classList.remove('global-dragging');
-          addIncomingFiles(e.dataTransfer.files);
+          const droppedFiles = await extractDroppedFiles(e.dataTransfer);
+          addIncomingFiles(droppedFiles);
         }
       };
       var onWinPaste = (e) => {
@@ -523,7 +596,10 @@
         const titleEl = document.getElementById('batchTitleInput');
         if (titleEl && titleEl.value.trim()) fd.append('title', titleEl.value.trim());
 
-        selectedFiles.forEach((f) => fd.append('files', f, f.name));
+        selectedFiles.forEach((f) => {
+          const uploadName = f.customDisplayName || (f.webkitRelativePath ? f.webkitRelativePath.replace(/\//g, '_') : f.name);
+          fd.append('files', f, uploadName);
+        });
 
         const totalBytes = selectedFiles.reduce((a, b) => a + b.size, 0);
         const startedAt = Date.now();
@@ -975,13 +1051,15 @@
         return;
       }
 
-      // Pan (File Relay)
+      // Pan (File Relay) — supports single-file download, selective batch checkbox ZIP, and 1-click full ZIP
       const files = item.files || [];
+      const multiMode = files.length > 1;
       const rowsHtml = files.map((f) => {
         const dlUrl = qJoin(`/api/relay/${item.code}/file/${f.id}`);
         const shortHash = f.sha256 ? f.sha256.slice(0, 12) : '';
         return `
           <div class="dl-file-row">
+            ${multiMode ? `<input type="checkbox" class="pan-file-check" data-file-id="${ViApp.escapeHtml(f.id)}" data-file-size="${Number(f.size || 0)}" checked aria-label="勾选文件">` : ''}
             <div class="dl-file-meta">
               <div class="dl-file-name">${ViApp.escapeHtml(f.name)}</div>
               <div class="dl-file-sub">${ViApp.formatBytes(f.size)}${shortHash ? ` · SHA256: ${shortHash}...` : ''}</div>
@@ -1006,6 +1084,17 @@
             ${dlBadge}
           </div>
           ${item.title ? `<div style="font-size:0.86rem;color:#cbd5e1;margin-bottom:10px;padding:7px 10px;background:rgba(56,189,248,0.07);border-radius:7px;">备注：${ViApp.escapeHtml(item.title)}</div>` : ''}
+          ${multiMode ? `
+            <div class="batch-select-bar">
+              <label class="batch-select-label">
+                <input type="checkbox" id="panSelectAllCheck" checked>
+                <span id="panSelectedSummary">已全选 ${files.length} 个文件</span>
+              </label>
+              <a href="${zipUrl}" id="btnDownloadSelectedZip" class="chip-btn pan-dl-trigger" style="text-decoration:none;color:#38bdf8;border-color:rgba(56,189,248,0.45);">
+                ${viIcon('zip', 13)}<span>批量打包下载所选 (ZIP)</span>
+              </a>
+            </div>
+          ` : ''}
           <div>${rowsHtml}</div>
           <div class="action-row">
             <a href="${singlePrimaryUrl}" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} pan-dl-trigger" style="margin-top:0;flex:1;min-width:210px;">
@@ -1022,6 +1111,42 @@
           </div>
         </div>
       `;
+
+      if (multiMode) {
+        const allCheck = document.getElementById('panSelectAllCheck');
+        const summaryEl = document.getElementById('panSelectedSummary');
+        const selZipBtn = document.getElementById('btnDownloadSelectedZip');
+        const itemChecks = Array.from(resMount.querySelectorAll('.pan-file-check'));
+
+        const syncBatchZipState = () => {
+          const picked = itemChecks.filter((c) => c.checked);
+          const pickedIds = picked.map((c) => c.getAttribute('data-file-id'));
+          const pickedBytes = picked.reduce((acc, c) => acc + Number(c.getAttribute('data-file-size') || 0), 0);
+          allCheck.checked = picked.length === itemChecks.length;
+          summaryEl.textContent = picked.length === itemChecks.length
+            ? `已全选 ${files.length} 个文件 (${ViApp.formatBytes(pickedBytes)})`
+            : `已勾选 ${picked.length} / ${files.length} 个文件 (${ViApp.formatBytes(pickedBytes)})`;
+
+          if (picked.length === 0) {
+            selZipBtn.style.pointerEvents = 'none';
+            selZipBtn.style.opacity = '0.45';
+            selZipBtn.removeAttribute('href');
+          } else {
+            selZipBtn.style.pointerEvents = '';
+            selZipBtn.style.opacity = '1';
+            selZipBtn.href = picked.length === itemChecks.length
+              ? zipUrl
+              : qJoin(`/api/relay/${item.code}/zip?files=${encodeURIComponent(pickedIds.join(','))}`);
+          }
+        };
+
+        allCheck.addEventListener('change', () => {
+          itemChecks.forEach((c) => { c.checked = allCheck.checked; });
+          syncBatchZipState();
+        });
+        itemChecks.forEach((c) => c.addEventListener('change', syncBatchZipState));
+        syncBatchZipState();
+      }
 
       resMount.querySelectorAll('.pan-dl-trigger').forEach((a) => {
         a.addEventListener('click', () => {
@@ -1264,13 +1389,20 @@
           multiple
           ${isImg ? 'accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,image/svg+xml,image/avif"' : ''}
         >
+        ${!isImg ? '<input type="file" id="relayFolderInput" style="display: none;" webkitdirectory directory multiple>' : ''}
         <div class="drop-icon-circle">${viIcon(isImg ? 'images' : 'cloudUpload', 28)}</div>
-        <div class="drop-main-text">${isImg ? '点击选择或将图片拖拽至此处' : '点击选择或将文件全屏拖拽至此处'}</div>
+        <div class="drop-main-text">${isImg ? '点击选择或将图片拖拽至此处' : '点击选择或将文件 / 文件夹全屏拖拽至此处'}</div>
         <div class="drop-sub-text">
           ${isImg
             ? '支持多图批量上传 · 支持直接按 Ctrl + V 粘贴剪贴板截图 · 原画无损存储'
-            : '支持多文件批量上传（自动支持一键 ZIP 打包下载）· 支持办公文档、压缩包、APK、工程文件等'}
+            : '不限制任何文件格式类型（安装包、镜像、压缩包、音视频、工程文件均可）· 支持多文件与整个文件夹批量上传打包'}
         </div>
+        ${!isImg ? `
+          <div class="drop-batch-actions">
+            <span class="chip-btn">${viIcon('file', 13)}<span>批量选择文件</span></span>
+            <button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 13)}<span>选择整个文件夹批量添加</span></button>
+          </div>
+        ` : ''}
       </div>
 
       <div id="selectedQueueMount"></div>

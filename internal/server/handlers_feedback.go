@@ -502,6 +502,83 @@ func (s *Server) handleAdminDeleteFeedback(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// POST <adminPath>/api/feedback/batch
+func (s *Server) handleAdminBatchFeedback(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs        []string `json:"ids"`
+		Action     string   `json:"action"`
+		AdminReply *string  `json:"admin_reply"`
+	}
+	if err := decodeAdminJSON(r, &req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), "", nil)
+		return
+	}
+	if len(req.IDs) == 0 {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "请至少勾选 1 条需要批量处理的反馈记录", "", nil)
+		return
+	}
+	if len(req.IDs) > 200 {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "单次批量处理最多支持 200 条记录", "", nil)
+		return
+	}
+
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	switch action {
+	case "adopt", "publish", "hide", "close", "delete":
+	default:
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter,
+			"无效的批量动作（仅支持 adopt / publish / hide / close / delete）", "", nil)
+		return
+	}
+
+	if req.AdminReply != nil && utf8.RuneCountInString(strings.TrimSpace(*req.AdminReply)) > maxFeedbackReplyRunes {
+		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeFeedbackTooLong,
+			fmt.Sprintf("管理员回复长度不能超过 %d 个字符", maxFeedbackReplyRunes), "", nil)
+		return
+	}
+
+	dbHandle := s.store.Database().Current()
+	if dbHandle == nil {
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "数据库未就绪", "", nil)
+		return
+	}
+
+	affected, err := dbHandle.BatchMutateFeedback(r.Context(), req.IDs, action, req.AdminReply)
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, ErrCodeDBError, "批量处理反馈失败: "+err.Error(), "", nil)
+		return
+	}
+
+	auditAct := audit.ActionFeedbackUpdate
+	msg := fmt.Sprintf("已批量处理 %d 条反馈记录", affected)
+	switch action {
+	case "adopt":
+		auditAct = audit.ActionFeedbackAdopt
+		msg = fmt.Sprintf("已批量采纳并公开 %d 条游客建议", affected)
+	case "publish":
+		msg = fmt.Sprintf("已批量设为公开上墙 %d 条反馈", affected)
+	case "hide":
+		msg = fmt.Sprintf("已批量隐藏 %d 条反馈", affected)
+	case "close":
+		msg = fmt.Sprintf("已批量归档 %d 条反馈", affected)
+	case "delete":
+		auditAct = audit.ActionFeedbackDelete
+		msg = fmt.Sprintf("已批量永久删除 %d 条反馈记录", affected)
+	}
+
+	s.logAudit(r, audit.CategoryAdmin, auditAct, audit.ActorAdmin, "batch_feedback", audit.StatusSuccess,
+		fmt.Sprintf("batch=true, action=%s, requested=%d, affected=%d", action, len(req.IDs), affected))
+
+	stats, _ := dbHandle.GetFeedbackStats(r.Context(), false)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"action":   action,
+		"affected": affected,
+		"stats":    stats,
+		"message":  msg,
+	})
+}
+
 // PUT <adminPath>/api/feedback-settings
 func (s *Server) handleAdminUpdateFeedbackSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {

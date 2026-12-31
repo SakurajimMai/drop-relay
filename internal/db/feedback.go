@@ -448,6 +448,72 @@ func (d *DB) DeleteFeedback(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// BatchMutateFeedback performs an atomic batch operation ("adopt", "publish", "hide", "close", or "delete")
+// across multiple feedback IDs inside one SQL transaction, optionally attaching a shared admin_reply.
+func (d *DB) BatchMutateFeedback(ctx context.Context, ids []string, action string, adminReply *string) (int64, error) {
+	cleanIDs := make([]any, 0, len(ids))
+	placeholders := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || len(id) > 32 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		cleanIDs = append(cleanIDs, id)
+		placeholders = append(placeholders, "?")
+	}
+	if len(cleanIDs) == 0 {
+		return 0, nil
+	}
+
+	inClause := strings.Join(placeholders, ",")
+	nowMs := time.Now().UnixMilli()
+
+	tx, err := d.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var res sql.Result
+	switch action {
+	case "delete":
+		res, err = tx.ExecContext(ctx, "DELETE FROM feedback_items WHERE id IN ("+inClause+")", cleanIDs...)
+	case "adopt":
+		if adminReply != nil && strings.TrimSpace(*adminReply) != "" {
+			args := append([]any{FeedbackStatusAdopted, strings.TrimSpace(*adminReply), nowMs, nowMs, nowMs}, cleanIDs...)
+			res, err = tx.ExecContext(ctx,
+				"UPDATE feedback_items SET status = ?, is_public = 1, admin_reply = ?, replied_at = ?, adopted_at = ?, updated_at = ? WHERE id IN ("+inClause+")",
+				args...)
+		} else {
+			args := append([]any{FeedbackStatusAdopted, nowMs, nowMs}, cleanIDs...)
+			res, err = tx.ExecContext(ctx,
+				"UPDATE feedback_items SET status = ?, is_public = 1, adopted_at = CASE WHEN adopted_at > 0 THEN adopted_at ELSE ? END, updated_at = ? WHERE id IN ("+inClause+")",
+				args...)
+		}
+	case "publish":
+		args := append([]any{nowMs}, cleanIDs...)
+		res, err = tx.ExecContext(ctx, "UPDATE feedback_items SET is_public = 1, updated_at = ? WHERE id IN ("+inClause+")", args...)
+	case "hide":
+		args := append([]any{nowMs}, cleanIDs...)
+		res, err = tx.ExecContext(ctx, "UPDATE feedback_items SET is_public = 0, updated_at = ? WHERE id IN ("+inClause+")", args...)
+	case "close":
+		args := append([]any{FeedbackStatusClosed, nowMs}, cleanIDs...)
+		res, err = tx.ExecContext(ctx, "UPDATE feedback_items SET status = ?, updated_at = ? WHERE id IN ("+inClause+")", args...)
+	default:
+		return 0, fmt.Errorf("不支持的批量操作类型: %s", action)
+	}
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected, nil
+}
+
 // CopyFeedbackTo copies all feedback records from d into dst during runtime database hot-switching.
 func (d *DB) CopyFeedbackTo(ctx context.Context, dst *DB) (int, error) {
 	if dst == nil {

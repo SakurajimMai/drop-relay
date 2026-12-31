@@ -206,6 +206,7 @@ func (s *Server) registerAdminRoutes() {
 	s.adminMux.HandleFunc("PUT /api/entry-path", s.requireAdmin(s.handleAdminChangeEntryPath))
 	s.adminMux.HandleFunc("GET /api/overview", s.requireAdmin(s.handleAdminOverview))
 	s.adminMux.HandleFunc("GET /api/items", s.requireAdmin(s.handleAdminListItems))
+	s.adminMux.HandleFunc("POST /api/items/batch-destroy", s.requireAdmin(s.handleAdminBatchDestroyItems))
 	s.adminMux.HandleFunc("DELETE /api/items/{code}", s.requireAdmin(s.handleAdminDestroyItem))
 	s.adminMux.HandleFunc("POST /api/maintenance/cleanup", s.requireAdmin(s.handleAdminCleanup))
 	s.adminMux.HandleFunc("POST /api/maintenance/purge-all", s.requireAdmin(s.handleAdminPurgeAll))
@@ -232,6 +233,7 @@ func (s *Server) registerAdminRoutes() {
 
 	// Admin Guest Feedback Reply, Adoption & Moderation API
 	s.adminMux.HandleFunc("GET /api/feedback", s.requireAdmin(s.handleAdminListFeedback))
+	s.adminMux.HandleFunc("POST /api/feedback/batch", s.requireAdmin(s.handleAdminBatchFeedback))
 	s.adminMux.HandleFunc("PUT /api/feedback/{id}", s.requireAdmin(s.handleAdminUpdateFeedback))
 	s.adminMux.HandleFunc("DELETE /api/feedback/{id}", s.requireAdmin(s.handleAdminDeleteFeedback))
 	s.adminMux.HandleFunc("PUT /api/feedback-settings", s.requireAdmin(s.handleAdminUpdateFeedbackSettings))

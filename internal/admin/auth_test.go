@@ -102,7 +102,7 @@ func TestPolicyValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default policy should validate: %v", err)
 	}
-	if !norm.AllowUpload || norm.MaxFileMB != 100 || norm.MaxBatchMB != 300 {
+	if !norm.AllowUpload || norm.MaxFileMB != 2048 || norm.MaxBatchMB != 6144 {
 		t.Fatalf("unexpected default policy: %+v", norm)
 	}
 

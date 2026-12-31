@@ -663,6 +663,20 @@
               </form>
             </div>
 
+            <!-- 批量选择操作栏 -->
+            <div class="admin-batch-bar" id="itemsBatchToolbar" style="display: none;">
+              <label class="admin-batch-check-label" for="itemsSelectAllCheck">
+                <input type="checkbox" id="itemsSelectAllCheck">
+                <span id="itemsBatchCountText">全选当前列表（已选 0 项）</span>
+              </label>
+              <div class="admin-batch-btns">
+                <button type="button" class="btn-outline danger btn-sm" id="btnBatchDestroyItems" disabled>
+                  <span data-admin-icon="trash" data-size="14"></span>
+                  <span>批量强制销毁所选</span>
+                </button>
+              </div>
+            </div>
+
             <!-- 列表容器 -->
             <div id="itemsTableMount" class="items-list-mount"></div>
           </div>
@@ -783,6 +797,36 @@
                 </div>
                 <button type="submit" class="btn-outline btn-sm">查询</button>
               </form>
+            </div>
+
+            <!-- 游客反馈批量操作栏 -->
+            <div class="admin-batch-bar" id="fbBatchToolbar" style="display: none;">
+              <label class="admin-batch-check-label" for="fbSelectAllCheck">
+                <input type="checkbox" id="fbSelectAllCheck">
+                <span id="fbBatchCountText">全选本页（已选 0 条）</span>
+              </label>
+              <div class="admin-batch-btns">
+                <button type="button" class="btn-outline btn-sm admin-adopt-btn" id="btnFbBatchAdopt" disabled>
+                  <span data-admin-icon="sparkles" data-size="13"></span>
+                  <span>批量采纳</span>
+                </button>
+                <button type="button" class="btn-outline btn-sm" id="btnFbBatchPublish" disabled>
+                  <span data-admin-icon="eye" data-size="13"></span>
+                  <span>批量公开</span>
+                </button>
+                <button type="button" class="btn-outline btn-sm" id="btnFbBatchHide" disabled>
+                  <span data-admin-icon="eyeOff" data-size="13"></span>
+                  <span>批量隐藏</span>
+                </button>
+                <button type="button" class="btn-outline btn-sm" id="btnFbBatchClose" disabled>
+                  <span data-admin-icon="folder" data-size="13"></span>
+                  <span>批量归档</span>
+                </button>
+                <button type="button" class="btn-outline danger btn-sm" id="btnFbBatchDelete" disabled>
+                  <span data-admin-icon="trash" data-size="13"></span>
+                  <span>批量删除</span>
+                </button>
+              </div>
             </div>
 
             <div id="fbAdminListMount" class="items-list-mount"></div>
@@ -924,15 +968,34 @@
               </div>
 
               <!-- 单次上传体积与批次数量上限 -->
-              <div class="policy-section-label">单次上传体积与单批数量限制</div>
+              <div class="policy-section-label">单次上传体积与单批数量限制（文件中转不限格式类型 · 默认单文件 2 GB）</div>
               <div class="settings-grid admin-grid-3">
                 <div class="field-block">
                   <label class="field-label" for="polMaxFileMB">单文件体积上限 (MB)</label>
-                  <input type="number" id="polMaxFileMB" class="vi-input" min="1" max="10240" required>
+                  <input type="number" id="polMaxFileMB" class="vi-input" min="1" max="102400" required>
+                  <div class="ttl-preset-row">
+                    <span class="field-hint" id="polMaxFileMBHint">默认 2048 MB (2 GB) · 不限文件类型</span>
+                    <div class="ttl-chips">
+                      <button type="button" class="mini-preset-btn" data-target="polMaxFileMB" data-val="512">512M</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxFileMB" data-val="1024">1GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxFileMB" data-val="2048">2GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxFileMB" data-val="5120">5GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxFileMB" data-val="10240">10GB</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="field-block">
                   <label class="field-label" for="polMaxBatchMB">多文件批次总上限 (MB)</label>
-                  <input type="number" id="polMaxBatchMB" class="vi-input" min="1" max="20480" required>
+                  <input type="number" id="polMaxBatchMB" class="vi-input" min="1" max="204800" required>
+                  <div class="ttl-preset-row">
+                    <span class="field-hint" id="polMaxBatchMBHint">默认 6144 MB (6 GB)</span>
+                    <div class="ttl-chips">
+                      <button type="button" class="mini-preset-btn" data-target="polMaxBatchMB" data-val="2048">2GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxBatchMB" data-val="6144">6GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxBatchMB" data-val="10240">10GB</button>
+                      <button type="button" class="mini-preset-btn" data-target="polMaxBatchMB" data-val="20480">20GB</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="field-block">
                   <label class="field-label" for="polMaxImageMB">单张图片体积上限 (MB)</label>
@@ -1027,12 +1090,12 @@
                 <div class="field-block">
                   <label class="field-label" for="polIpMaxActiveMB">单 IP 同时在存总空间上限 (MB)</label>
                   <input type="number" id="polIpMaxActiveMB" class="vi-input" min="0" max="1048576" required>
-                  <span class="field-hint" id="polIpMaxActiveMBHint">旧文件销毁或到期后立即释放空间；填 0 表示不限制（默认 512 MB）</span>
+                  <span class="field-hint" id="polIpMaxActiveMBHint">旧文件销毁或到期后立即释放空间；填 0 表示不限制（默认 6144 MB = 6 GB）</span>
                 </div>
                 <div class="field-block">
                   <label class="field-label" for="polIpUploadMaxMB">单 IP 窗口累计上传流量上限 (MB)</label>
                   <input type="number" id="polIpUploadMaxMB" class="vi-input" min="0" max="1048576" required>
-                  <span class="field-hint" id="polIpUploadMaxMBHint">约束统计窗口内累计上传总体积防恶意刷流；填 0 表示不限制（默认 1024 MB）</span>
+                  <span class="field-hint" id="polIpUploadMaxMBHint">约束统计窗口内累计上传总体积防恶意刷流；填 0 表示不限制（默认 10240 MB = 10 GB）</span>
                 </div>
               </div>
 

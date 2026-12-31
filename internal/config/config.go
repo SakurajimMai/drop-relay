@@ -57,24 +57,24 @@ func Default() Config {
 	return Config{
 		Addr:                 ":8090",
 		DataDir:              "./data",
-		MaxFileSize:          100 * 1024 * 1024, // 100 MB per single file
-		MaxBatchSize:         300 * 1024 * 1024, // 300 MB per multi-file batch
-		MaxImageSize:         25 * 1024 * 1024,  // 25 MB per image
+		MaxFileSize:          2 * 1024 * 1024 * 1024,  // 2 GB (2048 MB) per single file by default (any file type)
+		MaxBatchSize:         6 * 1024 * 1024 * 1024,  // 6 GB (6144 MB) per multi-file batch by default
+		MaxImageSize:         25 * 1024 * 1024,        // 25 MB per image
 		MaxImagesPerBatch:    20,
-		MaxFilesPerBatch:     20,
-		MaxTextBytes:         512 * 1024, // 512 KB text/credentials
+		MaxFilesPerBatch:     50,
+		MaxTextBytes:         512 * 1024,              // 512 KB text/credentials
 		MaxPanItems:          200,
 		MaxImgItems:          1000,
 		MaxTxtItems:          2000,
-		MaxTotalStorageBytes: 5 * 1024 * 1024 * 1024, // 5 GB total cap
-		MinTTLSeconds:        60,                     // 1 min min
-		MaxTTLSeconds:        7 * 24 * 3600,          // 7 days max
-		DefaultTTLSeconds:    1800,                   // 30 min default
-		IPUploadLimitCount:   20,                     // 20 creations per 60s window per IP by default
-		IPUploadWindowSec:    60,                     // 60s sliding window
-		IPMaxActiveItems:     30,                     // max 30 concurrent active items per IP
-		IPMaxActiveMB:        512,                    // max 512 MB concurrent active storage per IP
-		IPUploadMaxMB:        1024,                   // max 1024 MB cumulative upload traffic per window per IP
+		MaxTotalStorageBytes: 20 * 1024 * 1024 * 1024, // 20 GB total cap
+		MinTTLSeconds:        60,                      // 1 min min
+		MaxTTLSeconds:        7 * 24 * 3600,           // 7 days max
+		DefaultTTLSeconds:    1800,                    // 30 min default
+		IPUploadLimitCount:   20,                      // 20 creations per 60s window per IP by default
+		IPUploadWindowSec:    60,                      // 60s sliding window
+		IPMaxActiveItems:     30,                      // max 30 concurrent active items per IP
+		IPMaxActiveMB:        6144,                    // max 6 GB (6144 MB) concurrent active storage per IP
+		IPUploadMaxMB:        10240,                   // max 10 GB (10240 MB) cumulative upload traffic per window per IP
 		CleanupInterval:      15 * time.Second,
 		MCPURL:               "http://127.0.0.1:8090",
 		DBDriver:             "sqlite",

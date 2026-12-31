@@ -97,7 +97,7 @@ flowchart LR
 
 | Module | Capabilities |
 | --- | --- |
-| **File Relay (`/pan`)** | Click-to-pick or **full-window drag-and-drop multi-file streaming uploads** with constant low memory usage; issues a **4-digit numeric PIN + 1-click share link + vector SVG QR code**; supports single-file streaming downloads and **on-the-fly streaming ZIP archives** with per-file SHA-256 digests; configurable TTL (1 min ~ 7 days), download count caps, burn-after-read, optional access passwords, and manual early destruction. |
+| **File Relay (`/pan`)** | **Unrestricted file types** (installers, ISOs, archives, media, engineering bundles) with a **2 GB (`2048 MB`) default single-file limit** and **6 GB (`6144 MB`) default batch limit** (hot-customizable up to 100 GB in the Admin Console); supports multi-file and **whole-folder recursive drag-and-drop streaming uploads** with constant low memory usage; issues a **4-digit numeric PIN + 1-click share link + vector SVG QR code**; supports single-file download, **selective checkbox batch ZIP download**, and full streaming ZIP archives with SHA-256 digests, TTL, burn-after-read, and passwords. |
 | **Image Gallery (`/img`)** | Multi-image drag-and-drop plus **`Ctrl + V` direct clipboard screenshot pasting** with instant grid thumbnails; built-in HD gallery, full-screen zoomable lightbox, and 1-click original ZIP download; **burn-after-viewing protection** issues a **one-time viewing lease token** so the active recipient loads all thumbnails and lightbox originals while immediately blocking any second extraction. |
 | **Burn-After-Read Text (`/txt`)** | Purpose-built scratchpad for temporary code snippets, long credentials, API tokens, and config files; stores and returns **raw byte streams verbatim** so Unicode characters, indentation, escape sequences, and line endings round-trip with 100% fidelity; supports burn-after-read and optional password protection. |
 | **LAN P2P Drop (`/p2p`)** | Built-in lightweight WebSocket signaling with **automatic same-subnet peer discovery** (zero reliance on external PeerJS cloud servers — works offline on air-gapped LANs); supports **6-digit device IDs**, direct pairing URLs, mobile QR scan pairing, and 1-click LAN peer connection; prioritizes **WebRTC `RTCDataChannel` peer-to-peer streaming** with automatic fallback to paired in-memory relay streams, receive-confirmation toggles, broadcast / 1-on-1 chat, large file drag-and-drop, and clipboard image pasting — **zero bytes written to server disk**. |
@@ -340,8 +340,8 @@ server {
     listen 80;
     server_name relay.example.com;
 
-    # Allow large single/multi-file streaming uploads without gateway disk buffering
-    client_max_body_size 320m;
+    # Allow default 2 GB single-file & 6 GB multi-file streaming uploads without gateway disk buffering
+    client_max_body_size 6200m;
     proxy_request_buffering off;
     proxy_buffering off;
 
@@ -391,13 +391,13 @@ Environment variables use **clean unprefixed names**. Precedence order: **explic
 | --- | --- | --- | --- |
 | `-addr` | `ADDR` / `PORT` | `:8090` | HTTP listen address (`PORT=8090` automatically expands to `:8090`) |
 | `-data` | `DATA_DIR` | `./data` | Root directory for local item storage, default SQLite DB, and bootstrap config |
-| `-max-file-mb` | `MAX_FILE_MB` | `100` | Initial max single-file size in MB (hot-adjustable in Admin Console) |
-| `-max-batch-mb` | `MAX_BATCH_MB` | `300` | Initial max multi-file batch size in MB (hot-adjustable in Admin Console) |
+| `-max-file-mb` | `MAX_FILE_MB` | `2048` | Initial max single-file size in MB (**2 GB** default, unrestricted file types; hot-adjustable up to 100 GB in Admin Console) |
+| `-max-batch-mb` | `MAX_BATCH_MB` | `6144` | Initial max multi-file batch size in MB (**6 GB** default; hot-adjustable in Admin Console) |
 | `-ip-upload-limit` | `IP_UPLOAD_LIMIT` | `20` | Max creations/uploads per IP per window across Web & passwordless MCP (`0` = unlimited; hot-adjustable) |
 | `-ip-upload-window` | `IP_UPLOAD_WINDOW_SEC` | `60` | Sliding window seconds for per-IP creation frequency & upload traffic limits (`10 ~ 86400`; hot-adjustable) |
 | `-ip-max-active` | `IP_MAX_ACTIVE_ITEMS` | `30` | Max concurrent active relay items per IP; freed immediately on expiry/burn/destroy (`0` = unlimited; hot-adjustable) |
-| `-ip-max-active-mb` | `IP_MAX_ACTIVE_MB` | `512` | Max concurrent active storage MB per IP; freed immediately on expiry/burn/destroy (`0` = unlimited; hot-adjustable) |
-| `-ip-upload-max-mb` | `IP_UPLOAD_MAX_MB` | `1024` | Max cumulative upload traffic MB per IP within sliding window (`0` = unlimited; hot-adjustable) |
+| `-ip-max-active-mb` | `IP_MAX_ACTIVE_MB` | `6144` | Max concurrent active storage MB per IP (**6 GB** default; freed immediately on expiry/burn/destroy; `0` = unlimited) |
+| `-ip-upload-max-mb` | `IP_UPLOAD_MAX_MB` | `10240` | Max cumulative upload traffic MB per IP within sliding window (**10 GB** default; `0` = unlimited; hot-adjustable) |
 | `-admin-path` | `ADMIN_PATH` | Auto-generated `/panel-<random>` | Secret Admin Console URL path (8–64 chars, `/admin` forbidden; persisted on first boot and hot-rotatable online) |
 | `-admin-password` | `ADMIN_PASSWORD` | Auto-generated 16-char strong password | Initial Admin Console password (generated & printed once on first boot if unset; superseded once persisted/rotated) |
 | — | `SECRET` | Auto-generated | HMAC signing secret for viewing leases and admin sessions (set explicitly for fixed sessions) |

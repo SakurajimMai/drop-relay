@@ -92,6 +92,7 @@
     itemsFilterKind: '',
     itemsSearchQuery: '',
     expandedItems: new Set(),
+    selectedItemCodes: new Set(),
     pollTimer: null,
     // Audit logs view state
     auditItems: [],
@@ -124,7 +125,8 @@
     feedbackCategory: '',
     feedbackQuery: '',
     feedbackStats: { total: 0, public: 0, pending: 0, replied: 0, adopted: 0, closed: 0, hidden: 0 },
-    editingFeedbackItem: null
+    editingFeedbackItem: null,
+    selectedFeedbackIds: new Set()
   };
 
   // ================= Utility Helpers =================
@@ -2097,7 +2099,13 @@
   function renderItemsList() {
     const mount = document.getElementById('itemsTableMount');
     const summaryBadge = document.getElementById('itemsSummaryBadge');
+    const batchBar = document.getElementById('itemsBatchToolbar');
     const items = state.items || [];
+
+    const visibleCodeSet = new Set(items.map((x) => String(x.code || '')));
+    Array.from(state.selectedItemCodes).forEach((c) => {
+      if (!visibleCodeSet.has(c)) state.selectedItemCodes.delete(c);
+    });
 
     const totalBytes = items.reduce((acc, it) => acc + Number(it.total_size || 0), 0);
     if (summaryBadge) {
@@ -2105,6 +2113,7 @@
     }
 
     if (!items.length) {
+      if (batchBar) batchBar.style.display = 'none';
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('folder', 24)}</div>
@@ -2116,6 +2125,8 @@
       `;
       return;
     }
+
+    if (batchBar) batchBar.style.display = 'flex';
 
     const kindLabelMap = {
       pan: { label: '文件 pan', icon: 'folder' },
@@ -2150,11 +2161,13 @@
         : `已提取 ${Number(it.download_count || 0)} 次 (不限次)`;
 
       const extractHref = publicExtractUrl(kind, code);
+      const isChecked = state.selectedItemCodes.has(code);
 
       return `
-        <div class="admin-item-row" data-item-code="${escapeHtml(code)}">
+        <div class="admin-item-row ${isChecked ? 'is-selected' : ''}" data-item-code="${escapeHtml(code)}">
           <div class="air-main">
             <div class="air-left">
+              <input type="checkbox" class="admin-row-check" data-select-item="${escapeHtml(code)}" ${isChecked ? 'checked' : ''} aria-label="勾选提取码">
               <button type="button" class="air-code-btn" data-copy-code="${escapeHtml(code)}" title="点击复制 4 位提取码">
                 ${escapeHtml(code)}
               </button>
@@ -2237,6 +2250,60 @@
     mount.querySelectorAll('[data-destroy-code]').forEach((btn) => {
       btn.onclick = () => forceDestroyItem(btn.getAttribute('data-destroy-code'));
     });
+
+    mount.querySelectorAll('[data-select-item]').forEach((chk) => {
+      chk.onchange = () => {
+        const c = chk.getAttribute('data-select-item');
+        if (chk.checked) state.selectedItemCodes.add(c);
+        else state.selectedItemCodes.delete(c);
+        chk.closest('.admin-item-row')?.classList.toggle('is-selected', chk.checked);
+        syncItemsBatchBarUI();
+      };
+    });
+    syncItemsBatchBarUI();
+  }
+
+  function syncItemsBatchBarUI() {
+    const items = state.items || [];
+    const selCount = state.selectedItemCodes.size;
+    const allChk = document.getElementById('itemsSelectAllCheck');
+    const txt = document.getElementById('itemsBatchCountText');
+    const btn = document.getElementById('btnBatchDestroyItems');
+    if (allChk) allChk.checked = items.length > 0 && selCount === items.length;
+    if (txt) txt.textContent = `全选当前列表（已选 ${selCount} / ${items.length} 项）`;
+    if (btn) btn.disabled = selCount === 0;
+  }
+
+  async function batchForceDestroyItems() {
+    const codes = Array.from(state.selectedItemCodes);
+    if (!codes.length) return;
+    const ok = await confirmDialog({
+      title: `批量强制销毁 ${codes.length} 个中转项`,
+      message: `确定立即从各自关联的存储后端永久物理销毁已勾选的 ${codes.length} 个中转项吗？此操作不可撤销！`,
+      confirmText: '确认批量销毁',
+      danger: true
+    });
+    if (!ok) return;
+
+    const btn = document.getElementById('btnBatchDestroyItems');
+    if (btn) btn.disabled = true;
+    try {
+      const { res, data } = await apiFetch('/api/admin/items/batch-destroy', {
+        method: 'POST',
+        body: { codes }
+      });
+      if (res.ok && data && data.ok) {
+        state.selectedItemCodes.clear();
+        toast(data.message || `已批量销毁 ${Number(data.destroyed || 0)} 项`, 'success');
+        await Promise.all([loadItems({ silent: true }), loadOverview({ silent: true })]);
+      } else {
+        toast(data?.error || '批量销毁失败', 'error');
+        syncItemsBatchBarUI();
+      }
+    } catch (_) {
+      toast('网络请求异常，批量销毁失败', 'error');
+      syncItemsBatchBarUI();
+    }
   }
 
   async function forceDestroyItem(code) {
@@ -2561,7 +2628,14 @@
     if (!mount) return;
 
     const list = state.feedbackItems || [];
+    const batchBar = document.getElementById('fbBatchToolbar');
+    const visibleIdSet = new Set(list.map((x) => String(x.id || '')));
+    Array.from(state.selectedFeedbackIds).forEach((id) => {
+      if (!visibleIdSet.has(id)) state.selectedFeedbackIds.delete(id);
+    });
+
     if (!list.length) {
+      if (batchBar) batchBar.style.display = 'none';
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('messageSquare', 24)}</div>
@@ -2573,15 +2647,19 @@
       return;
     }
 
+    if (batchBar) batchBar.style.display = 'flex';
+
     mount.innerHTML = list.map((it) => {
       const cat = FB_CATEGORY_META[it.category] || FB_CATEGORY_META.other;
       const stMeta = FB_STATUS_META[it.status] || FB_STATUS_META.pending;
       const isAdopted = it.status === 'adopted';
+      const isChecked = state.selectedFeedbackIds.has(it.id);
 
       return `
-        <div class="admin-item-row admin-fb-card ${isAdopted ? 'is-adopted' : ''}">
+        <div class="admin-item-row admin-fb-card ${isAdopted ? 'is-adopted' : ''} ${isChecked ? 'is-selected' : ''}">
           <div class="admin-fb-head">
             <div class="admin-fb-badges">
+              <input type="checkbox" class="admin-row-check" data-select-fb="${escapeHtml(it.id)}" ${isChecked ? 'checked' : ''} aria-label="勾选反馈">
               <span class="fb-status-badge ${stMeta.cls}">${escapeHtml(stMeta.label)}</span>
               <span class="fb-cat-tag ${cat.cls}">${escapeHtml(cat.label)}</span>
               <span class="admin-fb-vis-pill ${it.is_public ? 'pub' : 'hid'}">${it.is_public ? '公开上墙' : '待审 / 隐藏'}</span>
@@ -2659,6 +2737,16 @@
     mount.querySelectorAll('[data-fb-del]').forEach((btn) => {
       btn.onclick = () => deleteAdminFeedback(btn.getAttribute('data-fb-del'));
     });
+    mount.querySelectorAll('[data-select-fb]').forEach((chk) => {
+      chk.onchange = () => {
+        const id = chk.getAttribute('data-select-fb');
+        if (chk.checked) state.selectedFeedbackIds.add(id);
+        else state.selectedFeedbackIds.delete(id);
+        chk.closest('.admin-fb-card')?.classList.toggle('is-selected', chk.checked);
+        syncFeedbackBatchBarUI();
+      };
+    });
+    syncFeedbackBatchBarUI();
 
     if (pagEl) {
       const totalPages = Math.max(1, Math.ceil(state.feedbackTotal / state.feedbackPageSize));
@@ -2754,6 +2842,49 @@
     }
   }
 
+  function syncFeedbackBatchBarUI() {
+    const list = state.feedbackItems || [];
+    const selCount = state.selectedFeedbackIds.size;
+    const allChk = document.getElementById('fbSelectAllCheck');
+    const txt = document.getElementById('fbBatchCountText');
+    if (allChk) allChk.checked = list.length > 0 && selCount === list.length;
+    if (txt) txt.textContent = `全选本页（已选 ${selCount} / ${list.length} 条）`;
+    ['btnFbBatchAdopt', 'btnFbBatchPublish', 'btnFbBatchHide', 'btnFbBatchClose', 'btnFbBatchDelete'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = selCount === 0;
+    });
+  }
+
+  async function batchMutateAdminFeedback(action) {
+    const ids = Array.from(state.selectedFeedbackIds);
+    if (!ids.length) return;
+    if (action === 'delete') {
+      const ok = await confirmDialog({
+        title: `批量永久删除 ${ids.length} 条反馈记录`,
+        message: `确认永久删除已勾选的 ${ids.length} 条反馈记录吗？此操作不可撤销。`,
+        confirmText: '确认批量删除',
+        danger: true
+      });
+      if (!ok) return;
+    }
+
+    try {
+      const { res, data } = await apiFetch('/api/admin/feedback/batch', {
+        method: 'POST',
+        body: { ids, action }
+      });
+      if (res.ok && data && data.ok) {
+        state.selectedFeedbackIds.clear();
+        toast(data.message || '批量操作已完成', 'success');
+        await loadAdminFeedback({ silent: true });
+      } else {
+        toast(data?.error || '批量操作失败', 'error');
+      }
+    } catch (_) {
+      toast('网络请求异常，批量操作失败', 'error');
+    }
+  }
+
   async function deleteAdminFeedback(id) {
     const ok = await confirmDialog({
       title: '永久删除反馈记录',
@@ -2793,6 +2924,8 @@
   }
 
   function updatePolicyHelperHints() {
+    const fileMB = Number(document.getElementById('polMaxFileMB')?.value || 0);
+    const batchMB = Number(document.getElementById('polMaxBatchMB')?.value || 0);
     const totalMB = Number(document.getElementById('polMaxTotalStorageMB')?.value || 0);
     const defTTL = Number(document.getElementById('polDefaultTTL')?.value || 0);
     const maxTTL = Number(document.getElementById('polMaxTTL')?.value || 0);
@@ -2800,12 +2933,25 @@
     const ipActiveMB = Number(document.getElementById('polIpMaxActiveMB')?.value || 0);
     const ipUploadMB = Number(document.getElementById('polIpUploadMaxMB')?.value || 0);
 
+    const fileHint = document.getElementById('polMaxFileMBHint');
+    const batchHint = document.getElementById('polMaxBatchMBHint');
     const totalHint = document.getElementById('polTotalStorageHint');
     const defHint = document.getElementById('polDefaultTTLHint');
     const maxHint = document.getElementById('polMaxTTLHint');
     const ipWinHint = document.getElementById('polIpWindowHint');
     const ipActiveMBHint = document.getElementById('polIpMaxActiveMBHint');
     const ipUploadMBHint = document.getElementById('polIpUploadMaxMBHint');
+
+    if (fileHint) {
+      fileHint.textContent = fileMB > 0
+        ? `约合 ${formatBytes(fileMB * 1024 * 1024)} · 不限文件类型`
+        : '';
+    }
+    if (batchHint) {
+      batchHint.textContent = batchMB > 0
+        ? `约合 ${formatBytes(batchMB * 1024 * 1024)}`
+        : '';
+    }
 
     if (totalHint) {
       totalHint.textContent = totalMB > 0 ? `约合 ${formatBytes(totalMB * 1024 * 1024)}` : '';
@@ -2840,23 +2986,23 @@
     };
     setVal('polSiteTitle', pol.site_title ?? '');
     setVal('polAnnouncement', pol.announcement ?? '');
-    setVal('polMaxFileMB', pol.max_file_mb ?? 100);
-    setVal('polMaxBatchMB', pol.max_batch_mb ?? 200);
+    setVal('polMaxFileMB', pol.max_file_mb ?? 2048);
+    setVal('polMaxBatchMB', pol.max_batch_mb ?? 6144);
     setVal('polMaxImageMB', pol.max_image_mb ?? 25);
-    setVal('polMaxTextKB', pol.max_text_kb ?? 256);
-    setVal('polMaxFilesPerBatch', pol.max_files_per_batch ?? 20);
+    setVal('polMaxTextKB', pol.max_text_kb ?? 512);
+    setVal('polMaxFilesPerBatch', pol.max_files_per_batch ?? 50);
     setVal('polMaxImagesPerBatch', pol.max_images_per_batch ?? 20);
-    setVal('polMaxPanItems', pol.max_pan_items ?? 100);
-    setVal('polMaxImgItems', pol.max_img_items ?? 300);
-    setVal('polMaxTxtItems', pol.max_txt_items ?? 200);
-    setVal('polMaxTotalStorageMB', pol.max_total_storage_mb ?? 2048);
+    setVal('polMaxPanItems', pol.max_pan_items ?? 200);
+    setVal('polMaxImgItems', pol.max_img_items ?? 1000);
+    setVal('polMaxTxtItems', pol.max_txt_items ?? 2000);
+    setVal('polMaxTotalStorageMB', pol.max_total_storage_mb ?? 20480);
     setVal('polDefaultTTL', pol.default_ttl_seconds ?? 1800);
-    setVal('polMaxTTL', pol.max_ttl_seconds ?? 86400);
+    setVal('polMaxTTL', pol.max_ttl_seconds ?? 604800);
     setVal('polIpUploadLimitCount', pol.ip_upload_limit_count ?? 20);
     setVal('polIpUploadWindowSeconds', pol.ip_upload_window_seconds ?? 60);
     setVal('polIpMaxActiveItems', pol.ip_max_active_items ?? 30);
-    setVal('polIpMaxActiveMB', pol.ip_max_active_mb ?? 512);
-    setVal('polIpUploadMaxMB', pol.ip_upload_max_mb ?? 1024);
+    setVal('polIpMaxActiveMB', pol.ip_max_active_mb ?? 6144);
+    setVal('polIpUploadMaxMB', pol.ip_upload_max_mb ?? 10240);
     setVal('polFeedbackMaxChars', pol.feedback_max_chars ?? 1000);
     setVal('polFeedbackIpLimitCount', pol.feedback_ip_limit_count ?? 5);
     setVal('polFeedbackIpWindowSeconds', pol.feedback_ip_window_seconds ?? 600);
@@ -2904,6 +3050,16 @@
       mcp_require_token: Boolean(state.policy ? state.policy.mcp_require_token : state.mcpRequireToken)
     };
 
+    if (payload.max_batch_mb < payload.max_file_mb) {
+      payload.max_batch_mb = payload.max_file_mb;
+      const batchEl = document.getElementById('polMaxBatchMB');
+      if (batchEl) batchEl.value = payload.max_batch_mb;
+    }
+    if (payload.max_total_storage_mb < payload.max_file_mb) {
+      toast('总存储空间配额不能小于单文件体积上限，请同步调高总存储空间配额', 'error');
+      document.getElementById('polMaxTotalStorageMB')?.focus();
+      return;
+    }
     if (payload.default_ttl_seconds > payload.max_ttl_seconds) {
       toast('默认过期时间不能大于最大允许过期时间', 'error');
       document.getElementById('polDefaultTTL')?.focus();
@@ -3239,6 +3395,19 @@
       loadItems({ silent: false });
     });
 
+    const itemsAllChk = document.getElementById('itemsSelectAllCheck');
+    if (itemsAllChk) {
+      itemsAllChk.addEventListener('change', () => {
+        if (itemsAllChk.checked) {
+          (state.items || []).forEach((it) => state.selectedItemCodes.add(String(it.code)));
+        } else {
+          state.selectedItemCodes.clear();
+        }
+        renderItemsList();
+      });
+    }
+    document.getElementById('btnBatchDestroyItems')?.addEventListener('click', batchForceDestroyItems);
+
     // Audit logs view bindings
     document.getElementById('auditRefreshBtn').addEventListener('click', () => {
       loadAuditLogs({ silent: false });
@@ -3312,16 +3481,28 @@
       (v) => updateAllowUploadSwitchUI(v)
     );
 
-    ['polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL', 'polIpUploadWindowSeconds', 'polIpMaxActiveMB', 'polIpUploadMaxMB'].forEach((id) => {
+    ['polMaxFileMB', 'polMaxBatchMB', 'polMaxTotalStorageMB', 'polDefaultTTL', 'polMaxTTL', 'polIpUploadWindowSeconds', 'polIpMaxActiveMB', 'polIpUploadMaxMB'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('input', updatePolicyHelperHints);
     });
 
     document.querySelectorAll('.mini-preset-btn[data-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const targetEl = document.getElementById(btn.getAttribute('data-target'));
+        const targetId = btn.getAttribute('data-target');
+        const targetEl = document.getElementById(targetId);
         if (targetEl) {
-          targetEl.value = btn.getAttribute('data-val');
+          const nextVal = Number(btn.getAttribute('data-val'));
+          targetEl.value = nextVal;
+          if (targetId === 'polMaxFileMB') {
+            const batchEl = document.getElementById('polMaxBatchMB');
+            if (batchEl && Number(batchEl.value || 0) < nextVal) {
+              batchEl.value = nextVal * 3;
+            }
+            const totalEl = document.getElementById('polMaxTotalStorageMB');
+            if (totalEl && Number(totalEl.value || 0) < nextVal) {
+              totalEl.value = nextVal * 4;
+            }
+          }
           updatePolicyHelperHints();
         }
       });
@@ -3467,6 +3648,23 @@
     });
     document.getElementById('fbModalSaveBtn').addEventListener('click', () => submitFeedbackModal({ forceAdopt: false }));
     document.getElementById('fbModalAdoptBtn').addEventListener('click', () => submitFeedbackModal({ forceAdopt: true }));
+
+    const fbAllChk = document.getElementById('fbSelectAllCheck');
+    if (fbAllChk) {
+      fbAllChk.addEventListener('change', () => {
+        if (fbAllChk.checked) {
+          (state.feedbackItems || []).forEach((it) => state.selectedFeedbackIds.add(String(it.id)));
+        } else {
+          state.selectedFeedbackIds.clear();
+        }
+        renderAdminFeedbackList();
+      });
+    }
+    document.getElementById('btnFbBatchAdopt')?.addEventListener('click', () => batchMutateAdminFeedback('adopt'));
+    document.getElementById('btnFbBatchPublish')?.addEventListener('click', () => batchMutateAdminFeedback('publish'));
+    document.getElementById('btnFbBatchHide')?.addEventListener('click', () => batchMutateAdminFeedback('hide'));
+    document.getElementById('btnFbBatchClose')?.addEventListener('click', () => batchMutateAdminFeedback('close'));
+    document.getElementById('btnFbBatchDelete')?.addEventListener('click', () => batchMutateAdminFeedback('delete'));
 
     // Boot session check
     checkSessionOnBoot();

@@ -3242,3 +3242,52 @@ body.global-dragging .global-drag-overlay { display: flex; }
     width: 100%;
   }
 }
+
+
+/* ================= Batch Folder Upload & Selective Batch ZIP Download ================= */
+.drop-batch-actions {
+  margin-top: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.queue-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.batch-select-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0.52rem 0.75rem;
+  margin-bottom: 0.65rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+}
+
+.batch-select-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.81rem;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.pan-file-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-right: 4px;
+}

@@ -81,7 +81,7 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 
 	maxFiles := cfg.MaxFilesPerBatch
 	if maxFiles < 1 {
-		maxFiles = 20
+		maxFiles = 50
 	}
 	maxImages := cfg.MaxImagesPerBatch
 	if maxImages < 1 {
@@ -100,8 +100,8 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 		maxTxt = 2000
 	}
 
-	maxFileMB := bytesToMB(cfg.MaxFileSize, 100)
-	maxBatchMB := bytesToMB(cfg.MaxBatchSize, 300)
+	maxFileMB := bytesToMB(cfg.MaxFileSize, 2048)
+	maxBatchMB := bytesToMB(cfg.MaxBatchSize, 6144)
 	if maxBatchMB < maxFileMB {
 		maxBatchMB = maxFileMB
 	}
@@ -120,11 +120,11 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 	}
 	ipMaxActiveMB := cfg.IPMaxActiveMB
 	if ipMaxActiveMB < 0 {
-		ipMaxActiveMB = 512
+		ipMaxActiveMB = 6144
 	}
 	ipUploadMaxMB := cfg.IPUploadMaxMB
 	if ipUploadMaxMB < 0 {
-		ipUploadMaxMB = 1024
+		ipUploadMaxMB = 10240
 	}
 
 	return PolicyConfig{
@@ -140,7 +140,7 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 		MaxPanItems:             maxPan,
 		MaxImgItems:             maxImg,
 		MaxTxtItems:             maxTxt,
-		MaxTotalStorageMB:       bytesToMB(cfg.MaxTotalStorageBytes, 5120),
+		MaxTotalStorageMB:       bytesToMB(cfg.MaxTotalStorageBytes, 20480),
 		DefaultTTLSeconds:       defTTL,
 		MaxTTLSeconds:           maxTTL,
 		AuditRetentionDays:      30,

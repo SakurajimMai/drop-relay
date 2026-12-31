@@ -1676,6 +1676,58 @@
       'Ajustes del muro de sugerencias aplicados en caliente',
       'Paramètres des retours appliqués immédiatement',
       'Feedback-Einstellungen sofort übernommen'
+    ],
+    '单次上传体积与单批数量限制（文件中转不限格式类型 · 默认单文件 2 GB）': [
+      'Upload Size & Batch Count Limits (Unrestricted File Types · 2 GB Default Single-File Cap)',
+      'アップロード容量＆一括件数制限（ファイル形式無制限・既定1ファイル 2 GB）',
+      '업로드 용량 및 일괄 개수 제한 (파일 형식 무제한 · 기본 단일 파일 2 GB)',
+      '單次上傳體積與單批數量限制（檔案中轉不限格式類型 · 預設單檔案 2 GB）',
+      'Límites de Tamaño y Cantidad por Lote (Sin restricción de tipo · 2 GB por defecto)',
+      'Limites de Taille et de Nombre par Lot (Tous formats · 2 Go par défaut)',
+      'Upload-Größen- & Stapellimits (Keine Dateityp-Beschränkung · Standard 2 GB pro Datei)'
+    ],
+    '默认 2048 MB (2 GB) · 不限文件类型': [
+      'Default 2048 MB (2 GB) · Any file type',
+      '既定 2048 MB (2 GB) · 形式無制限',
+      '기본 2048 MB (2 GB) · 형식 무제한',
+      '預設 2048 MB (2 GB) · 不限檔案類型',
+      'Por defecto 2048 MB (2 GB) · Cualquier formato',
+      'Défaut 2048 Mo (2 Go) · Tout format',
+      'Standard 2048 MB (2 GB) · Alle Dateitypen'
+    ],
+    '默认 6144 MB (6 GB)': [
+      'Default 6144 MB (6 GB)',
+      '既定 6144 MB (6 GB)',
+      '기본 6144 MB (6 GB)',
+      '預設 6144 MB (6 GB)',
+      'Por defecto 6144 MB (6 GB)',
+      'Défaut 6144 Mo (6 Go)',
+      'Standard 6144 MB (6 GB)'
+    ],
+    '批量强制销毁所选': [
+      'Batch Force-Destroy Selected',
+      '選択アイテムを一括強制消去',
+      '선택 항목 일괄 강제 파기',
+      '批次強制銷毀所選',
+      'Destruir seleccionados en lote',
+      'Détruire la sélection en lot',
+      'Auswahl gesammelt vernichten'
+    ],
+    '确认批量销毁': ['Destroy Selected', '一括消去を実行', '일괄 파기 확인', '確認批次銷毀', 'Confirmar destrucción', 'Confirmer destruction', 'Auswahl vernichten'],
+    '批量采纳': ['Batch Adopt', '一括採用', '일괄 채택', '批次採納', 'Adoptar lote', 'Adopter lot', 'Stapel annehmen'],
+    '批量公开': ['Batch Publish', '一括公開', '일괄 공개', '批次公開', 'Publicar lote', 'Publier lot', 'Stapel veröffentlichen'],
+    '批量隐藏': ['Batch Hide', '一括非表示', '일괄 숨김', '批次隱藏', 'Ocultar lote', 'Masquer lot', 'Stapel ausblenden'],
+    '批量归档': ['Batch Archive', '一括アーカイブ', '일괄 보관', '批次歸檔', 'Archivar lote', 'Archiver lot', 'Stapel archivieren'],
+    '批量删除': ['Batch Delete', '一括削除', '일괄 삭제', '批次刪除', 'Eliminar lote', 'Supprimer lot', 'Stapel löschen'],
+    '确认批量删除': ['Delete Selected', '一括削除を実行', '일괄 삭제 확인', '確認批次刪除', 'Confirmar eliminación', 'Confirmer suppression', 'Auswahl löschen'],
+    '总存储空间配额不能小于单文件体积上限，请同步调高总存储空间配额': [
+      'Total storage quota cannot be smaller than the single-file size limit; increase Total Storage Quota accordingly',
+      '総ストレージ枠は単一ファイル上限以上に設定してください',
+      '총 스토리지 할당량은 단일 파일 크기 상한보다 작을 수 없습니다',
+      '總儲存空間配額不能小於單檔案體積上限，請同步調高總儲存空間配額',
+      'La cuota total no puede ser menor que el límite por archivo individual',
+      'Le quota global ne peut pas être inférieur à la limite par fichier',
+      'Das Gesamtspeicherkontingent darf nicht kleiner als das Einzeldatei-Limit sein'
     ]
   };
 
