@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7,7 +7,17 @@
   <meta name="description" content="DropRelay 临时中转站管理后台：多云存储后端热切换（Local/S3/R2/OSS/COS/SFTP）、SQLite/MySQL 数据库引擎、操作审计日志与全局配额安全策略管理。">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/app.css?v=1.2.8">
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('droprelay_theme');
+        document.documentElement.setAttribute('data-theme', savedTheme === 'dark' ? 'dark' : 'light');
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/app.css?v=1.2.9">
   <link rel="stylesheet" href="/css/admin.css">
   <link rel="stylesheet" href="/css/admin-extra.css">
 </head>
@@ -29,7 +39,10 @@
           <span class="domain-primary">DropRelay<span class="domain-tld">.admin</span></span>
           <span class="domain-desc">多云存储引擎与安全策略控制台</span>
         </div>
-        <div id="loginLangMount" class="login-lang-mount"></div>
+        <div class="login-lang-mount admin-util-actions">
+          <div id="loginLangMount"></div>
+          <button type="button" class="vi-theme-btn compact" id="adminLoginThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
+        </div>
       </div>
 
       <div class="admin-inline-banner ok" id="loginInfoBanner" style="display: none;" role="status" aria-live="polite"></div>
@@ -81,6 +94,7 @@
       </a>
       <div class="mobile-topbar-right">
         <span class="storage-mini-pill" id="mobileStoragePill">LOCAL</span>
+        <button type="button" class="vi-theme-btn compact" id="adminMobileThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
         <div id="adminMobileLangMount"></div>
         <button type="button" class="hamburger-btn" id="adminHamburgerBtn" aria-label="打开管理菜单" aria-expanded="false" aria-controls="adminSidebar">
           <span></span><span></span><span></span>
@@ -103,10 +117,13 @@
         <button type="button" class="sidebar-close-btn" id="adminSidebarCloseBtn" aria-label="关闭导航">✕</button>
       </div>
 
-      <!-- 多语言无刷新切换栏 -->
+      <!-- 多语言与深浅色主题无刷新切换栏 -->
       <div class="sidebar-lang-bar admin-sidebar-lang-bar">
         <span class="sidebar-lang-label">界面语言</span>
-        <div id="adminDesktopLangMount"></div>
+        <div class="sidebar-util-right admin-util-actions">
+          <div id="adminDesktopLangMount"></div>
+          <button type="button" class="vi-theme-btn" id="adminDesktopThemeBtn" aria-label="切换深色或浅色主题" title="切换深色模式"></button>
+        </div>
       </div>
 
       <!-- 当前生效存储引擎状态胶囊 -->
@@ -585,8 +602,8 @@
                   id="mcpTokenNameInput"
                   class="vi-input mcp-token-name-input"
                   maxlength="64"
-                  placeholder="输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）..."
-                  aria-label="输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）..."
+                  placeholder="输入令牌用途备注名称（例如：Cursor 开发机、Claude 桌面端、CI 自动归档）..."
+                  aria-label="输入令牌用途备注名称（例如：Cursor 开发机、Claude 桌面端、CI 自动归档）..."
                   required
                 >
               </div>
@@ -1347,7 +1364,7 @@
           </select>
         </div>
         <div class="field-block" style="justify-content: flex-end;">
-          <label class="audit-clear-check" for="fbReplyPublicCheck" style="margin: 0; padding: 0.62rem 0.8rem; background: rgba(15,23,42,0.72); border: 1px solid var(--border-glass); border-radius: 9px;">
+          <label class="audit-clear-check admin-public-check" for="fbReplyPublicCheck">
             <input type="checkbox" id="fbReplyPublicCheck" checked>
             <span>公开展示在前台反馈墙</span>
           </label>
@@ -1365,7 +1382,7 @@
           <span data-admin-icon="save" data-size="15"></span>
           <span>保存回复与状态</span>
         </button>
-        <button type="button" class="btn-outline" id="fbModalAdoptBtn" style="background: linear-gradient(135deg, #047857, #065f46); color: #fff; border: none;">
+        <button type="button" class="btn-primary-wide emerald modal-primary-btn" id="fbModalAdoptBtn">
           <span data-admin-icon="sparkles" data-size="15"></span>
           <span>保存并标记「已采纳」</span>
         </button>

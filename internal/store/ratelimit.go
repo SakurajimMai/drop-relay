@@ -140,6 +140,77 @@ func (s *Store) CheckIPCreateAllowed(clientIP string) error {
 	return s.CheckIPCreateWithBytes(clientIP, 0)
 }
 
+// IPQuota returns live per-IP quota consumption across active storage, active items,
+// sliding-window upload traffic, and sliding-window upload frequency for clientIP.
+func (s *Store) IPQuota(clientIP string) IPQuotaStatus {
+	ip := normalizeClientIP(clientIP)
+	pol := s.Policy()
+	winSec := pol.IPUploadWindowSeconds
+	if winSec < 10 {
+		winSec = 60
+	}
+	out := IPQuotaStatus{
+		ActiveItemsMax: pol.IPMaxActiveItems,
+		ActiveBytesMax: pol.IPMaxActiveMB * 1024 * 1024,
+		WindowCountMax: pol.IPUploadLimitCount,
+		WindowBytesMax: pol.IPUploadMaxMB * 1024 * 1024,
+		WindowSeconds:  winSec,
+	}
+	if ip == "" {
+		return out
+	}
+
+	windowDur := time.Duration(winSec) * time.Second
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.nowFn()
+	inFlightCount := 0
+	var inFlightBytes int64
+	for _, r := range s.reserved {
+		if r.clientIP == ip {
+			inFlightCount++
+			inFlightBytes += r.size
+		}
+	}
+	for _, sess := range s.uploadSessions {
+		if sess.aborted || sess.committed || sess.committing || !now.Before(sess.expiresAt) {
+			continue
+		}
+		if sess.clientIP == ip {
+			inFlightCount++
+			inFlightBytes += sess.totalSize
+		}
+	}
+
+	recent := s.pruneIPHistoryLocked(ip, now, windowDur)
+	var recentBytes int64
+	for _, ev := range recent {
+		recentBytes += ev.size
+	}
+	out.WindowCountUsed = len(recent) + inFlightCount
+	out.WindowBytesUsed = recentBytes + inFlightBytes
+
+	activeItems := inFlightCount
+	activeBytes := inFlightBytes
+	for _, it := range s.items {
+		if it.creatorIP != ip {
+			continue
+		}
+		expired := !now.Before(it.ExpiresAt)
+		leaseDone := it.Burned && (it.LeaseExpiresAt.IsZero() || !now.Before(it.LeaseExpiresAt))
+		if expired || leaseDone {
+			continue
+		}
+		activeItems++
+		activeBytes += it.TotalSize
+	}
+	out.ActiveItemsUsed = activeItems
+	out.ActiveBytesUsed = activeBytes
+	return out
+}
+
 // CheckIPCreateWithBytes verifies all 4 per-IP dimensions (window count, window traffic bytes,
 // concurrent active items, and concurrent active storage bytes) for incomingBytes.
 func (s *Store) CheckIPCreateWithBytes(clientIP string, incomingBytes int64) error {

@@ -169,6 +169,13 @@
     ],
     '提取码或链接': ['Code or link', '受取コードかリンク', '코드 또는 링크', '提取碼或連結', 'Código o enlace', 'Code ou lien', 'Code oder Link'],
     '站点状态': ['Site status', '稼働状況', '사이트 상태', '站點狀態', 'Estado del sitio', 'État du site', 'Systemstatus'],
+    '当前 IP 配额': ['My IP quota', '現在の IP 上限', '현재 IP 할당량', '目前 IP 配額', 'Cuota de mi IP', 'Quota de mon IP', 'Mein IP-Kontingent'],
+    '在存空间': ['Active storage', '同時保管容量', '동시 보관 용량', '在存空間', 'Espacio activo', 'Espace actif', 'Aktiver Speicher'],
+    '在存条目': ['Active items', '同時保管件数', '동시 보관 항목', '在存條目', 'Elementos activos', 'Éléments actifs', 'Aktive Einträge'],
+    '窗口流量': ['Window traffic', '時間枠通信量', '시간 창 트래픽', '視窗流量', 'Tráfico ventana', 'Trafic fenêtre', 'Fenster-Traffic'],
+    '窗口频次': ['Window rate', '時間枠回数', '시간 창 횟수', '視窗頻次', 'Frecuencia', 'Fréquence', 'Fensterrate'],
+    '当前 IP 在存空间': ['My IP active storage', '現在 IP の同時保管容量', '현재 IP 동시 보관 용량', '目前 IP 在存空間', 'Espacio activo de mi IP', 'Espace actif de mon IP', 'Aktiver Speicher meiner IP'],
+    '当前 IP 在存条目': ['My IP active items', '現在 IP の同時保管件数', '현재 IP 동시 보관 항목', '目前 IP 在存條目', 'Elementos activos de mi IP', 'Éléments actifs de mon IP', 'Aktive Einträge meiner IP'],
     '维护中，暂停上传，仍可提取。': [
       'Maintenance in progress. Downloads remain available.',
       'メンテナンス中です。受け取りは可能です。',
@@ -608,14 +615,14 @@
       'Centre d’Intégration MCP',
       'MCP-Integrationszentrum'
     ],
-    'Kettu · Claude · Cursor · 一键配置': [
-      'Kettu · Claude · Cursor · 1-Click JSON',
-      'Kettu · Claude · Cursor · ワンクリック設定',
-      'Kettu · Claude · Cursor · 원클릭 설정',
-      'Kettu · Claude · Cursor · 一鍵設定',
-      'Kettu · Claude · Cursor · Config en 1 clic',
-      'Kettu · Claude · Cursor · Config en 1 clic',
-      'Kettu · Claude · Cursor · 1-Klick-Konfig'
+    'Claude · Cursor · 一键配置': [
+      'Claude · Cursor · 1-Click JSON',
+      'Claude · Cursor · ワンクリック設定',
+      'Claude · Cursor · 원클릭 설정',
+      'Claude · Cursor · 一鍵設定',
+      'Claude · Cursor · Config en 1 clic',
+      'Claude · Cursor · Config en 1 clic',
+      'Claude · Cursor · 1-Klick-Konfig'
     ],
     '文件中转池': [
       'File Relay Pool',
@@ -2500,14 +2507,14 @@
       'Einzel-Endpunkt '
     ],
     '与': [' and ', ' と ', ' 및 ', '與', ' y ', ' et ', ' und '],
-    '会话管理，适配 Kettu、Cursor、Windsurf、Cline 等现代客户端。': [
-      ' session management for modern clients like Kettu, Cursor, Windsurf, and Cline.',
-      ' セッション管理に対応。Kettu、Cursor、Windsurf、Cline などの最新クライアント向け。',
-      ' 세션 관리를 지원하며 Kettu, Cursor, Windsurf, Cline 등 최신 클라이언트에 최적화되어 있습니다.',
-      '工作階段管理，適配 Kettu、Cursor、Windsurf、Cline 等現代用戶端。',
-      ' con gestión de sesión para Kettu, Cursor, Windsurf, Cline y más.',
-      ' avec gestion de session pour Kettu, Cursor, Windsurf, Cline, etc.',
-      ' Session-Management für Kettu, Cursor, Windsurf, Cline u. a.'
+    '会话管理，适配 Cursor、Windsurf、Cline 等现代客户端。': [
+      ' session management for modern clients like Cursor, Windsurf, and Cline.',
+      ' セッション管理に対応。Cursor、Windsurf、Cline などの最新クライアント向け。',
+      ' 세션 관리를 지원하며 Cursor, Windsurf, Cline 등 최신 클라이언트에 최적화되어 있습니다.',
+      '工作階段管理，適配 Cursor、Windsurf、Cline 等現代用戶端。',
+      ' con gestión de sesión para Cursor, Windsurf, Cline y más.',
+      ' avec gestion de session pour Cursor, Windsurf, Cline, etc.',
+      ' Session-Management für Cursor, Windsurf, Cline u. a.'
     ],
     '传统双通道 SSE 兼容模式，连接后自动下发': [
       'Legacy dual-channel SSE transport that automatically dispatches the ',
@@ -2629,15 +2636,6 @@
       'Lokales CLI-Stdio (lokaler Datei-Upload)'
     ],
     '传统 SSE 兼容 (/mcp/sse)': ['Legacy SSE (/mcp/sse)', '従来型 SSE (/mcp/sse)', '레거시 SSE (/mcp/sse)', '傳統 SSE 相容 (/mcp/sse)', 'SSE clásico (/mcp/sse)', 'SSE classique (/mcp/sse)', 'Legacy-SSE (/mcp/sse)'],
-    '在 Kettu 的 MCP Servers 配置中添加 drop-relay（推荐原生 Streamable HTTP 传输协议，零本地依赖开箱即用）：': [
-      'Add drop-relay to Kettu MCP Servers (native Streamable HTTP transport recommended — zero local binary needed):',
-      'Kettu の MCP Servers 設定に drop-relay を追加します（ローカル依存ゼロの Streamable HTTP 推奨）：',
-      'Kettu의 MCP Servers 설정에 drop-relay를 추가하세요 (로컬 의존성 없는 네이티브 Streamable HTTP 권장):',
-      '在 Kettu 的 MCP Servers 設定中新增 drop-relay（推薦原生 Streamable HTTP 傳輸協定，零本機依賴開箱即用）：',
-      'Añade drop-relay en MCP Servers de Kettu (se recomienda Streamable HTTP nativo sin dependencias locales):',
-      'Ajoutez drop-relay dans les serveurs MCP de Kettu (Streamable HTTP natif recommandé, zéro dépendance) :',
-      'drop-relay in Kettu unter MCP Servers hinzufügen (natives Streamable HTTP empfohlen):'
-    ],
     '写入 ~/.cursor/mcp.json（或项目 .cursor/mcp.json）及 Windsurf ~/.codeium/windsurf/mcp_config.json：': [
       'Paste into ~/.cursor/mcp.json (or project .cursor/mcp.json) or Windsurf ~/.codeium/windsurf/mcp_config.json:',
       '~/.cursor/mcp.json（またはプロジェクトの .cursor/mcp.json）や Windsurf の mcp_config.json に追記：',
@@ -2987,15 +2985,6 @@
       'Cherry Studio / Cline (Modo SSE compatible)',
       'Cherry Studio / Cline (Mode SSE compatible)',
       'Cherry Studio / Cline (Legacy-SSE-Modus)'
-    ],
-    'Kettu MCP 配置 (JSON)': [
-      'Kettu MCP Config (JSON)',
-      'Kettu MCP 設定 (JSON)',
-      'Kettu MCP 설정 (JSON)',
-      'Kettu MCP 設定 (JSON)',
-      'Configuración MCP de Kettu (JSON)',
-      'Configuration MCP Kettu (JSON)',
-      'Kettu-MCP-Konfiguration (JSON)'
     ],
     'vtk_在此替换为你的访问令牌': [
       'vtk_replace_with_your_token',

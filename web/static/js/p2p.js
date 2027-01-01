@@ -66,19 +66,20 @@
     try { localStorage.setItem(key, val); } catch (_) {}
   }
 
+  const LEGACY_ZH_NICK_RE = /^(极速|量子|闪电|星空|隐秘|光年|赛博|极客)(飞鸟|海豚|工匠|旅人|节点|引擎|猎鹰|方舟)\d{2}$/;
+
   function generateNickname() {
-    const adj = ['极速', '量子', '闪电', '星空', '隐秘', '光年', '赛博', '极客'];
-    const noun = ['飞鸟', '海豚', '工匠', '旅人', '节点', '引擎', '猎鹰', '方舟'];
+    const adj = ['Swift', 'Nova', 'Orbit', 'Lunar', 'Sonic', 'Solar', 'Cyber', 'Apex'];
+    const noun = ['Falcon', 'Dolphin', 'Craft', 'Rover', 'Node', 'Spark', 'Lynx', 'Ark'];
     const num = Math.floor(10 + Math.random() * 89);
     const pickAdj = adj[Math.floor(Math.random() * adj.length)];
     const pickNoun = noun[Math.floor(Math.random() * noun.length)];
-    const tr = window.ViI18n ? window.ViI18n.t : (x) => x;
-    return `${tr(pickAdj)}${tr(pickNoun)}${num}`;
+    return `${pickAdj}${pickNoun}${num}`;
   }
 
   function loadOrInitIdentity() {
     let nick = safeLocalGet(NICK_KEY) || '';
-    if (!nick) {
+    if (!nick || LEGACY_ZH_NICK_RE.test(nick)) {
       nick = generateNickname();
       safeLocalSet(NICK_KEY, nick);
     }
@@ -554,20 +555,20 @@
               </form>
 
               <div
-                class="toggle-pill p2p-confirm-pill p2p-check-pill ${autoDiscover ? 'active' : ''}"
+                class="toggle-pill p2p-confirm-pill ${autoDiscover ? 'active' : ''}"
                 id="p2pAutoDiscoverToggle"
                 role="checkbox"
                 aria-checked="${autoDiscover}"
                 tabindex="0"
                 title="勾选后同网同样勾选该项的设备将自动互相发现并建立 P2P 直连，免扫码免输 ID；未勾选设备互相不可见"
               >
-                <span class="p2p-checkbox-box" aria-hidden="true">${viIcon('check', 12)}</span>
                 <div class="p2p-confirm-pill-info">
                   <span class="p2p-confirm-pill-title">
                     ${viIcon('wifi', 14)}
                     <span>同网自动发现</span>
                   </span>
                 </div>
+                <span class="toggle-switch"></span>
               </div>
 
               <div
@@ -640,7 +641,7 @@
 
             <div class="p2p-messages" id="p2pMessages">
               <div class="p2p-empty" id="p2pEmptyGuide">
-                ${viIcon('wifi', 32)}
+                <div class="p2p-empty-radar" aria-hidden="true">${viIcon('wifi', 26)}</div>
                 <p id="p2pEmptyText">扫码或输入对方 ID 配对</p>
                 ${ViApp.docsLink('p2p', true)}
               </div>
@@ -2203,7 +2204,7 @@
         if (show) visible++;
       });
       const guide = document.getElementById('p2pEmptyGuide');
-      if (guide) guide.style.display = visible === 0 ? 'block' : 'none';
+      if (guide) guide.style.display = visible === 0 ? '' : 'none';
       msgBox.scrollTop = msgBox.scrollHeight;
     }
 

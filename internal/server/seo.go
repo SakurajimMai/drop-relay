@@ -718,11 +718,11 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 	case "/mcp-hub":
 		return localizeRouteCopy(lang, map[string]seoRouteCopy{
 			"zh-CN": {
-				Title:       fmt.Sprintf("MCP 智能体接入中心 - Claude/Cursor/Kettu 免密接入文件中转服务 | %s", brandSuffix),
-				Description: "原生内置 Streamable HTTP (/mcp)、HTTP+SSE (/mcp/sse) 与本地 CLI Stdio 三模式 Model Context Protocol (MCP) 服务器。一键生成 Claude Desktop、Cursor、Kettu、Cherry Studio 与 Cline 配置 JSON，让 AI 智能体与人类共享 4 位提取码收发文件与阅后即焚文本。",
-				Keywords:    "MCP服务器,Model Context Protocol,Streamable HTTP MCP,Claude Desktop MCP配置,Cursor MCP文件传输,Kettu MCP,AI智能体传文件,DropRelay MCP",
+				Title:       fmt.Sprintf("MCP 智能体接入中心 - Claude/Cursor 免密接入文件中转服务 | %s", brandSuffix),
+				Description: "原生内置 Streamable HTTP (/mcp)、HTTP+SSE (/mcp/sse) 与本地 CLI Stdio 三模式 Model Context Protocol (MCP) 服务器。一键生成 Claude Desktop、Cursor、Cherry Studio 与 Cline 配置 JSON，让 AI 智能体与人类共享 4 位提取码收发文件与阅后即焚文本。",
+				Keywords:    "MCP服务器,Model Context Protocol,Streamable HTTP MCP,Claude Desktop MCP配置,Cursor MCP文件传输,AI智能体传文件,DropRelay MCP",
 				H1:          "AI 智能体三模式原生 MCP 接入中心 (Streamable HTTP · SSE · Stdio)",
-				Summary:     "让 Claude、Cursor、Kettu、Cline 与 Cherry Studio 等 AI 客户端直接创建和提取 4 位提取码文件、图片与即焚便签，打通 AI 智能体与跨屏设备的数据交付闭环。",
+				Summary:     "让 Claude、Cursor、Cline 与 Cherry Studio 等 AI 客户端直接创建和提取 4 位提取码文件、图片与即焚便签，打通 AI 智能体与跨屏设备的数据交付闭环。",
 				SectionH2:   "原生 MCP 协议能力",
 				Bullets: []string{
 					"三协议端点并存：原生支持 MCP 2025-03-26 / 2024-11-05 Streamable HTTP (/mcp)、传统 SSE (/mcp/sse) 及本地子进程 -mcp-stdio。",
@@ -733,21 +733,21 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 			},
 			"en": {
 				Title:       fmt.Sprintf("Model Context Protocol (MCP) Server Hub — Streamable HTTP, SSE & Stdio for AI Agents | %s", brandSuffix),
-				Description: "Connect Claude Desktop, Cursor, Kettu, Cline, and Cherry Studio directly to DropRelay via native Streamable HTTP (/mcp), SSE (/mcp/sse), or CLI Stdio MCP endpoints. Let AI agents upload, peek, extract, and burn 4-digit PIN files and notes.",
-				Keywords:    "Model Context Protocol server, Streamable HTTP MCP, file sharing MCP server, Claude Desktop MCP, Cursor MCP server, Kettu MCP, AI agent file relay, DropRelay",
+				Description: "Connect Claude Desktop, Cursor, Cline, and Cherry Studio directly to DropRelay via native Streamable HTTP (/mcp), SSE (/mcp/sse), or CLI Stdio MCP endpoints. Let AI agents upload, peek, extract, and burn 4-digit PIN files and notes.",
+				Keywords:    "Model Context Protocol server, Streamable HTTP MCP, file sharing MCP server, Claude Desktop MCP, Cursor MCP server, AI agent file relay, DropRelay",
 				H1:          "Native Tri-Mode MCP Server Hub for AI Agents",
 				Summary:     "Bridge AI coding assistants and human devices through the same 4-digit PIN workflow. Supports MCP 2025-03-26 Streamable HTTP, legacy SSE, and local CLI Stdio with 1-click client JSON config generation.",
 				SectionH2:   "MCP Integration Features",
 				Bullets: []string{
 					"Simultaneous Streamable HTTP (POST/GET/DELETE /mcp), HTTP+SSE (/mcp/sse), and local CLI Stdio (-mcp-stdio) transports.",
-					"1-click ready-to-paste JSON configurations for Kettu, Cursor, Claude Desktop, Cherry Studio, and Cline.",
+					"1-click ready-to-paste JSON configurations for Cursor, Claude Desktop, Cherry Studio, and Cline.",
 					"7 built-in MCP tools, 2 live node resources, and 2 workflow prompts with strict remote local_path sandboxing.",
 				},
 				Breadcrumb: "MCP Hub",
 			},
 			"ja": {
 				Title:       fmt.Sprintf("AIエージェント MCP 連携ハブ - Streamable HTTP / SSE / Stdio ネイティブ対応 | %s", brandSuffix),
-				Description: "Claude Desktop・Cursor・Kettu・Cline・Cherry Studio から直接4桁コードのファイルや閲覧後消去メモを送受信できるネイティブ Model Context Protocol (MCP) サーバー設定ハブ。",
+				Description: "Claude Desktop・Cursor・Cline・Cherry Studio から直接4桁コードのファイルや閲覧後消去メモを送受信できるネイティブ Model Context Protocol (MCP) サーバー設定ハブ。",
 				Keywords:    "MCPサーバー,Model Context Protocol,Claude Desktop MCP,Cursor MCP,Streamable HTTP,AI ファイル共有,DropRelay",
 				H1:          "AI エージェント向け 3 モード MCP 連携ハブ",
 				Summary:     "Streamable HTTP (/mcp)・SSE (/mcp/sse)・CLI Stdio の3方式に対応し、ワンクリックで主要AIクライアント用JSON設定を生成します。",
@@ -760,20 +760,20 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 			},
 			"ko": {
 				Title:       fmt.Sprintf("AI 에이전트 MCP 연동 허브 - Streamable HTTP · SSE · Stdio 지원 | %s", brandSuffix),
-				Description: "Claude Desktop, Cursor, Kettu, Cline, Cherry Studio용 표준 Model Context Protocol(MCP) 설정 JSON을 원클릭 생성하세요. AI 에이전트가 4자리 추출 코드로 파일과 보안 메모를 직접 주고받을 수 있습니다.",
+				Description: "Claude Desktop, Cursor, Cline, Cherry Studio용 표준 Model Context Protocol(MCP) 설정 JSON을 원클릭 생성하세요. AI 에이전트가 4자리 추출 코드로 파일과 보안 메모를 직접 주고받을 수 있습니다.",
 				Keywords:    "MCP 서버,Model Context Protocol,Claude MCP,Cursor MCP,AI 파일 전송,Streamable HTTP MCP,DropRelay",
 				H1:          "AI 에이전트용 3모드 네이티브 MCP 연동 허브",
 				Summary:     "Streamable HTTP(/mcp), SSE(/mcp/sse), 로컬 CLI Stdio를 모두 내장하여 AI 클라이언트와 브라우저 간 4자리 코드 워크플로를 연결합니다.",
 				SectionH2:   "MCP 핵심 기능",
 				Bullets: []string{
-					"Kettu, Cursor, Claude Desktop, Cherry Studio, Cline 설정 JSON 원클릭 생성.",
+					"Cursor, Claude Desktop, Cherry Studio, Cline 설정 JSON 원클릭 생성.",
 					"7개 내장 도구와 원격 local_path 차단 보안 샌드박스 제공.",
 				},
 				Breadcrumb: "MCP 허브",
 			},
 			"zh-TW": {
-				Title:       fmt.Sprintf("MCP 智慧體接入中心 - Claude/Cursor/Kettu 免密接入檔案中轉服務 | %s", brandSuffix),
-				Description: "原生內建 Streamable HTTP (/mcp)、HTTP+SSE 與 CLI Stdio 三模式 Model Context Protocol (MCP) 伺服器，一鍵產生 Claude、Cursor、Kettu、Cherry Studio 與 Cline 設定 JSON。",
+				Title:       fmt.Sprintf("MCP 智慧體接入中心 - Claude/Cursor 免密接入檔案中轉服務 | %s", brandSuffix),
+				Description: "原生內建 Streamable HTTP (/mcp)、HTTP+SSE 與 CLI Stdio 三模式 Model Context Protocol (MCP) 伺服器，一鍵產生 Claude、Cursor、Cherry Studio 與 Cline 設定 JSON。",
 				Keywords:    "MCP伺服器,Model Context Protocol,Streamable HTTP,Claude MCP,Cursor MCP,DropRelay",
 				H1:          "AI 智慧體三模式原生 MCP 接入中心",
 				Summary:     "讓 AI 客戶端直接透過 4 位提取碼收發檔案與閱後即焚便籤，一鍵複製主流 AI 工具標準 JSON 設定。",
@@ -786,7 +786,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 			},
 			"es": {
 				Title:       fmt.Sprintf("Centro MCP para Agentes IA — Servidor Model Context Protocol (HTTP, SSE y Stdio) | %s", brandSuffix),
-				Description: "Conecta Claude Desktop, Cursor, Kettu, Cline y Cherry Studio mediante endpoints nativos MCP Streamable HTTP (/mcp), SSE y CLI Stdio para enviar y extraer archivos con PIN de 4 dígitos.",
+				Description: "Conecta Claude Desktop, Cursor, Cline y Cherry Studio mediante endpoints nativos MCP Streamable HTTP (/mcp), SSE y CLI Stdio para enviar y extraer archivos con PIN de 4 dígitos.",
 				Keywords:    "servidor MCP,Model Context Protocol,Streamable HTTP MCP,Claude Desktop MCP,Cursor MCP,DropRelay",
 				H1:          "Centro Nativo MCP de Triple Modo para Agentes de IA",
 				Summary:     "Genera en un clic la configuración JSON para conectar asistentes de IA al flujo de transferencia por PIN de 4 dígitos.",
@@ -798,7 +798,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 			},
 			"fr": {
 				Title:       fmt.Sprintf("Hub Serveur MCP pour Agents IA — Streamable HTTP, SSE & Stdio Natifs | %s", brandSuffix),
-				Description: "Connectez Claude Desktop, Cursor, Kettu, Cline et Cherry Studio via Model Context Protocol (Streamable HTTP /mcp, SSE et CLI Stdio) pour partager fichiers et notes par code PIN à 4 chiffres.",
+				Description: "Connectez Claude Desktop, Cursor, Cline et Cherry Studio via Model Context Protocol (Streamable HTTP /mcp, SSE et CLI Stdio) pour partager fichiers et notes par code PIN à 4 chiffres.",
 				Keywords:    "serveur MCP,Model Context Protocol,Streamable HTTP MCP,Claude MCP,Cursor MCP,DropRelay",
 				H1:          "Hub d’Intégration MCP Tri-Mode pour Agents IA",
 				Summary:     "Générez en un clic la configuration JSON standard permettant à vos agents IA d’envoyer et d’extraire des éléments via PIN à 4 chiffres.",
@@ -810,7 +810,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 			},
 			"de": {
 				Title:       fmt.Sprintf("KI-Agenten MCP-Server-Hub — Natives Streamable HTTP, SSE & CLI Stdio | %s", brandSuffix),
-				Description: "Verbinden Sie Claude Desktop, Cursor, Kettu, Cline und Cherry Studio per Model Context Protocol (/mcp Streamable HTTP, SSE & Stdio) direkt mit dem 4-stelligen PIN-Datei- und Text-Relay.",
+				Description: "Verbinden Sie Claude Desktop, Cursor, Cline und Cherry Studio per Model Context Protocol (/mcp Streamable HTTP, SSE & Stdio) direkt mit dem 4-stelligen PIN-Datei- und Text-Relay.",
 				Keywords:    "MCP Server,Model Context Protocol,Streamable HTTP MCP,Claude Desktop MCP,Cursor MCP,DropRelay",
 				H1:          "Nativer Tri-Mode-MCP-Hub für KI-Agenten",
 				Summary:     "1-Klick-JSON-Konfigurationen für führende KI-Clients mit 7 integrierten MCP-Tools für Datei- und Einmal-Text-Transfers.",
@@ -857,8 +857,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "ゲストフィードバック＆機能提案ボード",
 				Summary:     "登録不要で機能リクエストや改善提案を送信でき、管理者の公式回答と採用状況を確認できます。",
 				SectionH2:   "フィードバック機能",
-				Bullets: []string{"連絡先とIPを完全非公開保護したまま機能提案・バグ報告・採用追跡が可能。"},
-				Breadcrumb: "フィードバック",
+				Bullets:     []string{"連絡先とIPを完全非公開保護したまま機能提案・バグ報告・採用追跡が可能。"},
+				Breadcrumb:  "フィードバック",
 			},
 			"ko": {
 				Title:       fmt.Sprintf("커뮤니티 피드백 및 기능 제안 보드 - 공식 답변 & 채택 현황 | %s", brandSuffix),
@@ -867,8 +867,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "방문자 피드백 및 기능 제안 커뮤니티 보드",
 				Summary:     "계정 없이 자유롭게 의견을 제안하고 공식 답변 및 채택 현황을 투명하게 확인하세요.",
 				SectionH2:   "피드백 안내",
-				Bullets: []string{"개인 연락처 및 IP 비공개 보호, 로컬 접수 내역 및 채택 상태 필터 지원."},
-				Breadcrumb: "피드백 보드",
+				Bullets:     []string{"개인 연락처 및 IP 비공개 보호, 로컬 접수 내역 및 채택 상태 필터 지원."},
+				Breadcrumb:  "피드백 보드",
 			},
 			"zh-TW": {
 				Title:       fmt.Sprintf("遊客回饋與功能建議牆 - 社群共建與官方採納回覆 | %s", brandSuffix),
@@ -877,8 +877,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "遊客回饋與功能建議牆 · 隱私脫敏社群共建",
 				Summary:     "無需註冊即可提交建議或錯誤回報，嚴格保護私密聯絡資訊並公開透明展示官方採納進度。",
 				SectionH2:   "回饋機制",
-				Bullets: []string{"免登入提交建議、公開列表嚴格脫敏、支援篩選已採納與官方回覆。"},
-				Breadcrumb: "遊客回饋建議",
+				Bullets:     []string{"免登入提交建議、公開列表嚴格脫敏、支援篩選已採納與官方回覆。"},
+				Breadcrumb:  "遊客回饋建議",
 			},
 			"es": {
 				Title:       fmt.Sprintf("Sugerencias y Comentarios de la Comunidad — Respuestas Oficiales | %s", brandSuffix),
@@ -887,8 +887,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "Muro Comunitario de Sugerencias y Comentarios",
 				Summary:     "Propón mejoras y consulta las funciones adoptadas sin necesidad de cuenta y con privacidad garantizada.",
 				SectionH2:   "Participación",
-				Bullets: []string{"Envío sin cuenta, ocultación estricta de contacto privado y filtro de ideas adoptadas."},
-				Breadcrumb: "Sugerencias",
+				Bullets:     []string{"Envío sin cuenta, ocultación estricta de contacto privado y filtro de ideas adoptadas."},
+				Breadcrumb:  "Sugerencias",
 			},
 			"fr": {
 				Title:       fmt.Sprintf("Retours & Suggestions de la Communauté — Fonctionnalités Adoptées | %s", brandSuffix),
@@ -897,8 +897,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "Mur Communautaire de Retours et Suggestions",
 				Summary:     "Partagez vos idées d’amélioration sans compte avec protection de la vie privée et suivi des propositions adoptées.",
 				SectionH2:   "Fonctionnement",
-				Bullets: []string{"Soumission sans inscription, coordonnées privées masquées et suivi des réponses officielles."},
-				Breadcrumb: "Suggestions",
+				Bullets:     []string{"Soumission sans inscription, coordonnées privées masquées et suivi des réponses officielles."},
+				Breadcrumb:  "Suggestions",
 			},
 			"de": {
 				Title:       fmt.Sprintf("Community-Feedback & Funktionsvorschläge — Offizielle Antworten | %s", brandSuffix),
@@ -907,8 +907,8 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				H1:          "Gäste-Feedback & Funktionsvorschläge",
 				Summary:     "Reichen Sie Ideen und Fehlermeldungen ohne Registrierung ein und verfolgen Sie angenommene Community-Vorschläge.",
 				SectionH2:   "Überblick",
-				Bullets: []string{"Anonyme Einreichung ohne Konto, geschützte Kontaktdaten und Filter für angenommene Ideen."},
-				Breadcrumb: "Feedback",
+				Bullets:     []string{"Anonyme Einreichung ohne Konto, geschützte Kontaktdaten und Filter für angenommene Ideen."},
+				Breadcrumb:  "Feedback",
 			},
 		})
 
@@ -925,7 +925,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 					"文件中转站 (/pan)：不限文件格式，默认单文件 2 GB / 批次 6 GB，内置 8 MB 分片断点续传、文件夹拖拽、选择性 ZIP 打包与最长 7 天自动物理销毁。",
 					"局域网飞传 (/p2p)：同网按需勾选免扫码自动发现直连，原生二进制 ArrayBuffer 满速 WebRTC 引擎 + 手机熄屏精确分片续传，全程零落盘服务器。",
 					"贴图画廊 (/img) 与即焚文本 (/txt)：支持 Ctrl+V 粘贴截图一次性浏览租约保护、密码凭据 100% 字节保真暂存与两阶段防爬虫误焚预检。",
-					"AI 智能体三模式 MCP (/mcp-hub)：原生提供 Streamable HTTP (/mcp)、SSE 与 CLI Stdio 接入，一键生成 Kettu、Cursor、Claude Desktop 配置。",
+					"AI 智能体三模式 MCP (/mcp-hub)：原生提供 Streamable HTTP (/mcp)、SSE 与 CLI Stdio 接入，一键生成 Cursor、Claude Desktop 配置。",
 				},
 				Breadcrumb: "首页",
 			},
@@ -940,7 +940,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 					"2GB File Relay (/pan): Any file format, whole-folder uploads, 8 MB weak-network resumable chunks, SHA-256 verification, selective ZIP download, and up to 7-day physical zero-overwrite expiry.",
 					"LAN WebRTC P2P Drop (/p2p): Opt-in zero-QR LAN auto-discovery & pairing, native binary ArrayBuffer wire-speed streaming, mobile screen-off chunk resume, and zero server disk footprint.",
 					"Screenshot Gallery (/img) & Secret Notes (/txt): Ctrl+V clipboard paste with one-time viewing leases, byte-exact credential scratchpad, and two-phase anti-crawler Peek → Extract protection.",
-					"Tri-Mode AI MCP Server (/mcp-hub): Native Streamable HTTP (/mcp), SSE, and CLI Stdio endpoints with 1-click JSON configs for Claude Desktop, Cursor, Kettu, Cline, and Cherry Studio.",
+					"Tri-Mode AI MCP Server (/mcp-hub): Native Streamable HTTP (/mcp), SSE, and CLI Stdio endpoints with 1-click JSON configs for Claude Desktop, Cursor, Cline, and Cherry Studio.",
 				},
 				Breadcrumb: "Home",
 			},
@@ -1010,7 +1010,7 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 				Bullets: []string{
 					"Relais Fichiers 2 Go (/pan) avec reprise sur coupure 8 Mo, dossiers ZIP et effacement physique jusqu’à 7 jours.",
 					"Transfert P2P LAN (/p2p) sans QR sur option, flux binaire ArrayBuffer et reprise après veille mobile.",
-					"Galerie Ctrl+V (/img), Notes à Lecture Unique (/txt) et Hub MCP (/mcp-hub) pour Claude, Cursor et Kettu.",
+					"Galerie Ctrl+V (/img), Notes à Lecture Unique (/txt) et Hub MCP (/mcp-hub) pour Claude et Cursor.",
 				},
 				Breadcrumb: "Accueil",
 			},
@@ -1073,28 +1073,28 @@ func buildSEOJSONLD(origin, canonicalPath, canonicalURL, lang, brand string, cop
 
 	graph := []map[string]any{
 		{
-			"@type":       "WebSite",
-			"@id":         origin + "/#website",
-			"url":         origin + "/",
-			"name":        brand,
+			"@type":         "WebSite",
+			"@id":           origin + "/#website",
+			"url":           origin + "/",
+			"name":          brand,
 			"alternateName": "DropRelay",
-			"description": homeCopy.Description,
-			"inLanguage":  seoSupportedLangs,
+			"description":   homeCopy.Description,
+			"inLanguage":    seoSupportedLangs,
 		},
 		{
-			"@type":               "WebApplication",
-			"@id":                 origin + canonicalPath + "#webapp",
-			"name":                copyData.H1,
-			"url":                 canonicalURL,
-			"description":         copyData.Description,
-			"inLanguage":          lang,
-			"applicationCategory": "UtilitiesApplication",
+			"@type":                  "WebApplication",
+			"@id":                    origin + canonicalPath + "#webapp",
+			"name":                   copyData.H1,
+			"url":                    canonicalURL,
+			"description":            copyData.Description,
+			"inLanguage":             lang,
+			"applicationCategory":    "UtilitiesApplication",
 			"applicationSubCategory": "File Transfer & Encrypted Ephemeral Relay",
-			"operatingSystem":     "Web, Windows, macOS, Linux, iOS, Android",
-			"isAccessibleForFree": true,
-			"image":               origin + "/og-image.png",
-			"screenshot":          origin + "/og-image.png",
-			"featureList":         copyData.Bullets,
+			"operatingSystem":        "Web, Windows, macOS, Linux, iOS, Android",
+			"isAccessibleForFree":    true,
+			"image":                  origin + "/og-image.png",
+			"screenshot":             origin + "/og-image.png",
+			"featureList":            copyData.Bullets,
 			"offers": map[string]any{
 				"@type":         "Offer",
 				"price":         "0",
@@ -1403,7 +1403,7 @@ func (s *Server) handleLLMsTxt(full bool) http.HandlerFunc {
 		fmt.Fprintf(&b, "- [LAN WebRTC P2P Direct Transfer](%s/p2p): Browser-based cross-platform AirDrop alternative using native binary ArrayBuffer WebRTC DataChannels, opt-in zero-QR LAN auto-discovery, mobile screen-off chunk resume, 6-digit ID / QR pairing, and zero server disk writes.\n", origin)
 		fmt.Fprintf(&b, "- [Screenshot & Burn-After-View Gallery](%s/img): Ctrl+V clipboard screenshot upload, HD lightbox gallery, original ZIP download, and one-time viewing lease protection.\n", origin)
 		fmt.Fprintf(&b, "- [Burn-After-Read Secret Notes](%s/txt): 100%% byte-exact temporary text scratchpad for credentials, API keys, and code snippets with anti-crawler Peek -> Extract burn protection.\n", origin)
-		fmt.Fprintf(&b, "- [AI Agent MCP Integration Hub](%s/mcp-hub): 1-click JSON configuration generator for Kettu, Cursor, Claude Desktop, Cherry Studio, and Cline.\n", origin)
+		fmt.Fprintf(&b, "- [AI Agent MCP Integration Hub](%s/mcp-hub): 1-click JSON configuration generator for Cursor, Claude Desktop, Cherry Studio, and Cline.\n", origin)
 		fmt.Fprintf(&b, "- [User guide](%s/docs): Sharing, access controls, device pairing and MCP tools.\n", origin)
 		fmt.Fprintf(&b, "- [Community Feedback & Roadmap](%s/feedback): Public privacy-redacted feature request and bug report board with official replies and adopted badges.\n\n", origin)
 

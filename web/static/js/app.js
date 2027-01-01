@@ -7,6 +7,7 @@
     currentRoute: 'pan',
     theme: 'light',
     stats: null,
+    ipQuota: null,
     siteConfig: {
       siteTitle: '',
       announcement: '',
@@ -618,6 +619,7 @@
         const data = await res.json();
         if (data && data.ok) {
           ViApp.stats = data.stats;
+          ViApp.ipQuota = data.ip_quota || null;
           if (typeof data.site_title === 'string') {
             ViApp.siteConfig.siteTitle = data.site_title.trim();
           }
@@ -680,10 +682,45 @@
           ViApp.updatePageTitle();
           ViApp.renderStageCallout();
 
-          document.getElementById('telPan').textContent = `${data.stats.pan_used} / ${data.stats.pan_max}`;
-          document.getElementById('telImgTxt').textContent = `${data.stats.img_files_used} 张 / ${data.stats.txt_used} 条`;
-          document.getElementById('telP2P').textContent = `${data.p2p_online || 0} 台`;
-          document.getElementById('telTotal').textContent = `${data.stats.total_processed_count || 0} 次`;
+          const q = ViApp.ipQuota || {
+            active_items_used: 0,
+            active_items_max: ViApp.siteConfig.ipMaxActiveItems,
+            active_bytes_used: 0,
+            active_bytes_max: Number(ViApp.siteConfig.ipMaxActiveMB || 0) * 1024 * 1024,
+            window_count_used: 0,
+            window_count_max: ViApp.siteConfig.ipUploadLimitCount,
+            window_bytes_used: 0,
+            window_bytes_max: Number(ViApp.siteConfig.ipUploadMaxMB || 0) * 1024 * 1024,
+            window_seconds: ViApp.siteConfig.ipUploadWindowSeconds || 60
+          };
+          const elActBytes = document.getElementById('telIpActiveBytes');
+          const elActItems = document.getElementById('telIpActiveItems');
+          const elWinBytes = document.getElementById('telIpWinBytes');
+          const elWinLabel = document.getElementById('telIpWinLabel');
+          const elWinCount = document.getElementById('telIpWinCount');
+          if (elActBytes) {
+            elActBytes.textContent = q.active_bytes_max > 0
+              ? `${ViApp.formatBytes(q.active_bytes_used)} / ${ViApp.formatBytes(q.active_bytes_max)}`
+              : `${ViApp.formatBytes(q.active_bytes_used)} / 不限`;
+          }
+          if (elActItems) {
+            elActItems.textContent = q.active_items_max > 0
+              ? `${Number(q.active_items_used || 0)} / ${q.active_items_max} 项`
+              : `${Number(q.active_items_used || 0)} 项 / 不限`;
+          }
+          if (elWinBytes) {
+            elWinBytes.textContent = q.window_bytes_max > 0
+              ? `${ViApp.formatBytes(q.window_bytes_used)} / ${ViApp.formatBytes(q.window_bytes_max)}`
+              : `${ViApp.formatBytes(q.window_bytes_used)} / 不限`;
+          }
+          if (elWinLabel) {
+            elWinLabel.textContent = `窗口频次 (${Number(q.window_seconds || 60)}s)`;
+          }
+          if (elWinCount) {
+            elWinCount.textContent = q.window_count_max > 0
+              ? `${Number(q.window_count_used || 0)} / ${q.window_count_max} 次`
+              : `${Number(q.window_count_used || 0)} 次 / 不限`;
+          }
           window.dispatchEvent(new CustomEvent('vi-stats-updated', { detail: data }));
         }
       } catch (_) {}

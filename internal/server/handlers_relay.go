@@ -40,15 +40,12 @@ func extractToken(r *http.Request) string {
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
-	p2pOnline := 0
-	if s.p2pHub != nil {
-		p2pOnline = s.p2pHub.OnlineCount()
-	}
 	pol := s.store.Policy()
+	clientIP := admin.ClientIP(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                         true,
-		"stats":                      s.store.Stats(),
-		"p2p_online":                 p2pOnline,
+		"stats":                      s.store.PublicLimits(),
+		"ip_quota":                   s.store.IPQuota(clientIP),
 		"site_title":                 pol.SiteTitle,
 		"announcement":               pol.Announcement,
 		"allow_upload":               pol.AllowUpload,

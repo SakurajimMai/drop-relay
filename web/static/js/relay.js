@@ -198,16 +198,32 @@
       const barEl = document.getElementById('statusCapBar');
       if (!figEl || !barEl) return;
 
-      const [used, max, limit] = kind === 'pan'
-        ? [st.pan_used, st.pan_max, `单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`]
+      const limit = kind === 'pan'
+        ? `单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`
         : kind === 'img'
-          ? [st.img_files_used, st.img_files_max, `单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`]
-          : [st.txt_used, st.txt_max, `单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`];
+          ? `单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`
+          : `单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`;
+      const q = ViApp.ipQuota || {};
+      const actBytesUsed = Number(q.active_bytes_used || 0);
+      const actBytesMax = Number(q.active_bytes_max ?? (Number(ViApp.siteConfig.ipMaxActiveMB || 0) * 1024 * 1024));
+      const actItemsUsed = Number(q.active_items_used || 0);
+      const actItemsMax = Number(q.active_items_max ?? Number(ViApp.siteConfig.ipMaxActiveItems || 0));
+      const labelEl = document.getElementById('statusBarLabelTxt');
       document.getElementById('relayStatusBar').hidden = false;
       document.getElementById('relayLimitSummary').textContent = limit;
-      figEl.textContent = `${used} / ${max}`;
-      const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
-      barEl.style.width = `${pct}%`;
+      if (actBytesMax > 0) {
+        if (labelEl) labelEl.textContent = '当前 IP 在存空间';
+        figEl.textContent = `${ViApp.formatBytes(actBytesUsed)} / ${ViApp.formatBytes(actBytesMax)}`;
+        barEl.style.width = `${Math.min(100, Math.round((actBytesUsed / Math.max(1, actBytesMax)) * 100))}%`;
+      } else if (actItemsMax > 0) {
+        if (labelEl) labelEl.textContent = '当前 IP 在存条目';
+        figEl.textContent = `${actItemsUsed} / ${actItemsMax} 项`;
+        barEl.style.width = `${Math.min(100, Math.round((actItemsUsed / Math.max(1, actItemsMax)) * 100))}%`;
+      } else {
+        if (labelEl) labelEl.textContent = '当前 IP 在存空间';
+        figEl.textContent = `${ViApp.formatBytes(actBytesUsed)} / 不限`;
+        barEl.style.width = '0%';
+      }
       updateQuotaSpecsBar();
       syncPinModePrompts();
       const maxTTL = Number(st.max_ttl_seconds || 604800);
@@ -259,6 +275,7 @@
       const specEl = document.getElementById('relayQuotaSpecsBar');
       const st = ViApp.stats;
       if (!specEl || !st) return;
+      const ipActiveItems = Number(ViApp.siteConfig.ipMaxActiveItems || 0);
       const ipActiveMB = Number(ViApp.siteConfig.ipMaxActiveMB || 0);
       const ipTrafficMB = Number(ViApp.siteConfig.ipUploadMaxMB || 0);
       const pills = [];
@@ -268,6 +285,9 @@
       } else if (kind === 'img') {
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
         pills.push(`单批最多 ${st.max_images_per_batch || 20} 张`);
+      }
+      if (ipActiveItems > 0) {
+        pills.push(`单 IP 在存 ≤ ${ipActiveItems} 项`);
       }
       if (ipActiveMB > 0) {
         pills.push(`单 IP 在存 ≤ ${ViApp.formatBytes(ipActiveMB * 1024 * 1024)}`);
@@ -2740,13 +2760,13 @@
         </summary>
         <div class="quota-specs-bar" id="relayQuotaSpecsBar"></div>
         <div class="status-bar-top">
-          <span class="status-label">存储用量</span>
+          <span class="status-label" id="statusBarLabelTxt">当前 IP 在存空间</span>
           <span id="statusFiguresTxt"></span>
         </div>
         <div class="cap-track"><div class="cap-fill" id="statusCapBar"></div></div>
       </details>
 
-      <div class="settings-grid relay-settings">
+      <div class="settings-grid relay-settings ${kind === 'pan' ? 'relay-settings--pan' : 'relay-settings--compact'}">
         <div class="field-block">
           <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>有效期</span></label>
           <select id="ttlSelect" class="vi-select">

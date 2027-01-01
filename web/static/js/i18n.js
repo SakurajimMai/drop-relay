@@ -297,7 +297,79 @@
         de: `Max. ${m[1]} Abrufe`
       })
     },
-    // Sidebar telemetry counters
+    // Sidebar per-IP quota & telemetry counters
+    {
+      re: /^窗口频次\s*\((\d+)s\)$/,
+      fn: (m, l) => pick(l, {
+        en: `Window rate (${m[1]}s)`,
+        ja: `時間枠回数 (${m[1]}s)`,
+        ko: `시간 창 횟수 (${m[1]}s)`,
+        'zh-TW': `視窗頻次 (${m[1]}s)`,
+        es: `Frecuencia (${m[1]}s)`,
+        fr: `Fréquence (${m[1]}s)`,
+        de: `Fensterrate (${m[1]}s)`
+      })
+    },
+    {
+      re: /^(\d+)\s*\/\s*(\d+)\s*项$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / ${m[2]} items`,
+        ja: `${m[1]} / ${m[2]} 件`,
+        ko: `${m[1]} / ${m[2]}건`,
+        'zh-TW': `${m[1]} / ${m[2]} 項`,
+        es: `${m[1]} / ${m[2]} elem.`,
+        fr: `${m[1]} / ${m[2]} élém.`,
+        de: `${m[1]} / ${m[2]}`
+      })
+    },
+    {
+      re: /^(\d+)\s*项\s*\/\s*不限$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / ∞`,
+        ja: `${m[1]} 件 / 無制限`,
+        ko: `${m[1]}건 / 무제한`,
+        'zh-TW': `${m[1]} 項 / 不限`,
+        es: `${m[1]} / sin lím.`,
+        fr: `${m[1]} / illimité`,
+        de: `${m[1]} / unbegrenzt`
+      })
+    },
+    {
+      re: /^(\d+)\s*\/\s*(\d+)\s*次$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / ${m[2]}`,
+        ja: `${m[1]} / ${m[2]} 回`,
+        ko: `${m[1]} / ${m[2]}회`,
+        'zh-TW': `${m[1]} / ${m[2]} 次`,
+        es: `${m[1]} / ${m[2]}`,
+        fr: `${m[1]} / ${m[2]}`,
+        de: `${m[1]} / ${m[2]}`
+      })
+    },
+    {
+      re: /^(\d+)\s*次\s*\/\s*不限$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / ∞`,
+        ja: `${m[1]} 回 / 無制限`,
+        ko: `${m[1]}회 / 무제한`,
+        'zh-TW': `${m[1]} 次 / 不限`,
+        es: `${m[1]} / sin lím.`,
+        fr: `${m[1]} / illimité`,
+        de: `${m[1]} / unbegrenzt`
+      })
+    },
+    {
+      re: /^([0-9.]+\s*[KMGT]?B)\s*\/\s*不限$/,
+      fn: (m, l) => pick(l, {
+        en: `${m[1]} / ∞`,
+        ja: `${m[1]} / 無制限`,
+        ko: `${m[1]} / 무제한`,
+        'zh-TW': `${m[1]} / 不限`,
+        es: `${m[1]} / sin lím.`,
+        fr: `${m[1]} / illimité`,
+        de: `${m[1]} / unbegrenzt`
+      })
+    },
     {
       re: /^(-|\d+)\s*张\s*\/\s*(-|\d+)\s*条$/,
       fn: (m, l) => pick(l, {
@@ -1787,6 +1859,10 @@
     {
       re: /^单批最多 (\d+) (个|张)$/,
       fn: (m, l) => pick(l, { en: `Max ${m[1]} files/batch`, ja: `最大 ${m[1]} 件/回`, ko: `최대 ${m[1]}개/회`, 'zh-TW': `單批最多 ${m[1]} ${m[2]}`, es: `Máx. ${m[1]}/lote`, fr: `Max ${m[1]}/lot`, de: `Max. ${m[1]}/Stapel` })
+    },
+    {
+      re: /^单 IP 在存 ≤ (\d+) 项$/,
+      fn: (m, l) => pick(l, { en: `IP Active Items ≤ ${m[1]}`, ja: `IP同時保管 ≤ ${m[1]} 件`, ko: `IP 동시 보관 ≤ ${m[1]}건`, 'zh-TW': `單 IP 在存 ≤ ${m[1]} 項`, es: `Elementos activos IP ≤ ${m[1]}`, fr: `Éléments actifs IP ≤ ${m[1]}`, de: `IP-Einträge ≤ ${m[1]}` })
     },
     {
       re: /^单 IP 在存(?:空间)? ≤ (.+)$/,

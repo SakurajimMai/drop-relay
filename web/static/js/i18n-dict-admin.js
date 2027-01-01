@@ -671,14 +671,14 @@
     '兼容 SSE': ['Legacy SSE', 'SSE互換', '호환 SSE', '相容 SSE', 'SSE compatible', 'SSE compatible', 'Legacy-SSE'],
     '保存并热应用 MCP 服务设置': ['Save & Hot-Apply MCP Settings', 'MCP設定を保存して即時適用', 'MCP 서비스 설정 저장 및 즉시 적용', '儲存並熱套用 MCP 服務設定', 'Guardar y aplicar ajustes MCP', 'Enregistrer et appliquer la config MCP', 'MCP-Einstellungen speichern & anwenden'],
     'MCP 访问令牌（API Keys）管理': ['MCP Access Tokens (API Keys)', 'MCP アクセストークン（APIキー）管理', 'MCP 액세스 토큰 (API Keys) 관리', 'MCP 存取權杖（API Keys）管理', 'Gestión de Tokens MCP (API Keys)', 'Gestion des Jetons d’Accès MCP', 'MCP-Zugriffstokens (API-Keys)'],
-    '输入令牌用途备注名称（例如：Kettu 主力工作台、Cursor 开发机、CI 自动归档）...': [
-      'Enter token label (e.g. Kettu Workstation, Cursor Dev Box, CI Archiver)...',
-      'トークンの用途メモを入力（例：Kettu メインPC、Cursor 開発機、CI 自動保存）...',
-      '토큰 용도/메모 이름 입력 (예: Kettu 워크스테이션, Cursor 개발 PC, CI 아카이브)...',
-      '輸入權杖用途備註名稱（例如：Kettu 主力工作台、Cursor 開發機、CI 自動歸檔）...',
-      'Nombre descriptivo del token (ej.: Kettu Desktop, Cursor Dev, CI)...',
-      'Nom du jeton (ex. : Poste Kettu, Cursor Dév, CI)...',
-      'Token-Bezeichnung eingeben (z. B. Kettu-Workstation, Cursor-Dev, CI)...'
+    '输入令牌用途备注名称（例如：Cursor 开发机、Claude 桌面端、CI 自动归档）...': [
+      'Enter token label (e.g. Cursor Dev Box, Claude Desktop, CI Archiver)...',
+      'トークンの用途メモを入力（例：Cursor 開発機、Claude デスクトップ、CI 自動保存）...',
+      '토큰 용도/메모 이름 입력 (예: Cursor 개발 PC, Claude 데스크톱, CI 아카이브)...',
+      '輸入權杖用途備註名稱（例如：Cursor 開發機、Claude 桌面端、CI 自動歸檔）...',
+      'Nombre descriptivo del token (ej.: Cursor Dev, Claude Desktop, CI)...',
+      'Nom du jeton (ex. : Cursor Dév, Claude Desktop, CI)...',
+      'Token-Bezeichnung eingeben (z. B. Cursor-Dev, Claude Desktop, CI)...'
     ],
     '创建新访问令牌': ['Issue New Token', '新規トークンを発行', '새 액세스 토큰 발급', '建立新存取權杖', 'Crear nuevo token', 'Créer un nouveau jeton', 'Neues Token erstellen'],
     '新令牌已签发': ['New Token Issued', '新しいトークンを発行しました', '새 토큰이 발급되었습니다', '新權杖已簽發', 'Nuevo token emitido', 'Nouveau jeton émis', 'Neues Token ausgestellt'],
@@ -1028,14 +1028,14 @@
     '网络请求异常，清理失败': ['Network error pruning logs', '通信エラーにより整理に失敗しました', '네트워크 오류로 정리 실패', '網路請求異常，清理失敗', 'Error de red al limpiar', 'Erreur réseau (nettoyage)', 'Netzwerkfehler beim Bereinigen'],
     '网络请求异常，销毁操作失败': ['Network error destroying item', '通信エラーにより消去できませんでした', '네트워크 오류로 파기 작업 실패', '網路請求異常，銷毀操作失敗', 'Error de red al destruir', 'Erreur réseau (destruction)', 'Netzwerkfehler beim Löschen'],
     '令牌': ['Tokens', 'トークン', '토큰', '權杖', 'Tokens', 'Jetons', 'Tokens'],
-    '在上方输入客户端用途名称（如“Kettu 桌面端”或“Cursor 开发机”）即可一键签发': [
-      'Enter a descriptive client name above (e.g. "Kettu Desktop" or "Cursor Dev Box") to issue a token in 1 click',
-      '上の欄に用途名（例：「Kettu デスクトップ」「Cursor 開発機」）を入力するとワンクリックで発行できます',
-      '위 입력란에 클라이언트 용도 이름(예: "Kettu 데스크톱" 또는 "Cursor 개발기")을 입력해 원클릭 발급하세요',
-      '在上方輸入用戶端用途名稱（如「Kettu 桌面端」或「Cursor 開發機」）即可一鍵簽發',
-      'Escribe arriba un nombre descriptivo (p. ej. "Kettu Desktop" o "Cursor Dev") para emitir un token en 1 clic',
-      'Saisissez un nom de client ci-dessus (ex. « Kettu Desktop » ou « Cursor Dev ») pour émettre un jeton en 1 clic',
-      'Oben einen Client-Namen eingeben (z. B. „Kettu Desktop“ oder „Cursor Dev“), um per Klick ein Token auszustellen'
+    '在上方输入客户端用途名称（如“Claude 桌面端”或“Cursor 开发机”）即可一键签发': [
+      'Enter a descriptive client name above (e.g. "Claude Desktop" or "Cursor Dev Box") to issue a token in 1 click',
+      '上の欄に用途名（例：「Claude デスクトップ」「Cursor 開発機」）を入力するとワンクリックで発行できます',
+      '위 입력란에 클라이언트 용도 이름(예: "Claude 데스크톱" 또는 "Cursor 개발기")을 입력해 원클릭 발급하세요',
+      '在上方輸入用戶端用途名稱（如「Claude 桌面端」或「Cursor 開發機」）即可一鍵簽發',
+      'Escribe arriba un nombre descriptivo (p. ej. "Claude Desktop" o "Cursor Dev") para emitir un token en 1 clic',
+      'Saisissez un nom de client ci-dessus (ex. « Claude Desktop » ou « Cursor Dev ») pour émettre un jeton en 1 clic',
+      'Oben einen Client-Namen eingeben (z. B. „Claude Desktop“ oder „Cursor Dev“), um per Klick ein Token auszustellen'
     ],
     '过期清理完成': ['Expired cleanup finished', '期限切れ清掃完了', '만료 항목 정리 완료', '過期清理完成', 'Limpieza completada', 'Nettoyage terminé', 'Bereinigung abgeschlossen'],
     '管理员密码已更新': ['Administrator password updated', '管理者パスワードを更新しました', '관리자 비밀번호가 변경되었습니다', '管理員密碼已更新', 'Contraseña de administrador actualizada', 'Mot de passe administrateur mis à jour', 'Administrator-Passwort aktualisiert'],

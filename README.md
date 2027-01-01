@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.8-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.8"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.9-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.9"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -104,7 +104,7 @@ flowchart LR
 | **六合一多云存储** | 内置 `local`（本地磁盘零字节覆写物理擦除）、`s3`（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）、`r2`（Cloudflare R2，填 Account ID 自动推导端点）、`oss`（阿里云 OSS 地域自动拼装）、`cos`（腾讯云 COS `BucketName-AppID` 推导）与 `sftp`（SSH 密码 / PEM 私钥双认证、连接复用与递归建目录）；后台支持**一键真实读写探针测试与在线热切换**。 |
 | **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在管理后台测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
 | **三模式原生 MCP** | 同时支持现代 **Streamable HTTP**（`POST/GET/DELETE /mcp`，自动协商 `2025-03-26` / `2024-11-05` 协议与 `Mcp-Session-Id`）、传统 **HTTP + SSE**（`/mcp/sse` + `/mcp/messages`）以及 **本地 CLI Stdio 代理**（`./drop-relay -mcp-stdio`，`stdout` 严格隔离为纯 JSON-RPC 行帧）；内置 7 大工具、2 项资源与 2 套提示词模板。 |
-| **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Kettu、Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
+| **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
 | **使用文档 (`/docs`)** | 按主题查看中转、提取、端到端加密、设备配对与 MCP 使用说明。操作页的帮助图标在新标签页中打开对应章节，保留正在编辑的内容。 |
 | **游客反馈建议墙 (`/feedback`)** | 面向公益站点共建的游客功能许愿、问题反馈与体验优化留言板；自动脱敏隔离游客 IP 与选填私密联系方式（**仅后台管理员可见，绝不公开泄露**），内置本机回执进度追踪与单 IP 防灌水频率限制；管理员可在后台进行**官方回复、一键标记「已采纳」**，并支持一键热切换「**直接公开上墙**」与「**先审后发**」模式。 |
 | **结构化错误码与体积校验** | 前后端与 MCP 全链路对齐单文件、单图、多文件批次、纯文本字节及单 IP 配额实时拦截；所有失败响应统一返回机器可读 `error_code`（如 `FILE_TOO_LARGE`、`BATCH_TOO_LARGE`、`TEXT_TOO_LARGE`、`IP_ACTIVE_STORAGE_EXCEEDED`、`IP_UPLOAD_TRAFFIC_EXCEEDED`）、操作修复提示 `hint` 与阈值 `details`，并提供公开规范字典端点 `GET /api/error-codes`。 |
@@ -146,7 +146,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.8）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.9）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -173,7 +173,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.2.8"
+VERSION="v1.2.9"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -188,7 +188,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.2.8"
+VERSION="v1.2.9"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -204,7 +204,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.2.8"
+$Version = "v1.2.9"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -264,7 +264,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.8"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.9"}}}'
 ```
 
 ## 客户端接入
@@ -283,7 +283,7 @@ DropRelay 同时暴露标准 HTTP 中转接口、WebSocket 局域网信令接口
 | **游客反馈与错误码字典** | `GET / POST /api/feedback`、`GET /api/error-codes` | 游客反馈提交与查询（联系方式严格仅后台可见）；`GET /api/error-codes` 返回全站标准错误码与修复建议字典 |
 | **状态与健康检查** | `GET /api/stats`、`drop-relay -healthcheck` | 无需鉴权，返回站点上传开关、P2P 在线数与配额池实时水位 |
 
-**1. Kettu / Cursor / Cline（Streamable HTTP 推荐）**
+**1. Cursor / Cline（Streamable HTTP 推荐）**
 
 ```json
 {
@@ -375,7 +375,7 @@ DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台�
 | 图片画廊 Img | `/img` | 拖拽选图与 `Ctrl + V` 剪贴板截图直贴、高清缩略图网格、全屏灯箱预览、一次性租约阅后自毁 |
 | 文本暂存 Txt | `/txt` | 代码 / 密钥 / 配置原始字节保真暂存、一键复制、阅后即焚与密码保护 |
 | 局域网飞传 P2P | `/p2p`、`/qq` | 同网在线设备自动发现、6 位设备码 / 扫码配对、接收前确认开关、实时传输速率、WebRTC 直连与内存流自动回退 |
-| MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Kettu / Cursor / Claude / Cherry Studio / Cline 接入配置 |
+| MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Cursor / Claude / Cherry Studio / Cline 接入配置 |
 | 使用文档 | `/docs` | 文件、图片、文本、提取与安全、设备互传、反馈和 [MCP 工具与示例](http://localhost:8090/docs#mcp-hub) |
 | 游客反馈建议 | `/feedback` | 提交功能许愿 / 问题反馈（选填私密联系方式仅管理员可见）、本机回执进度追踪、查看「已采纳」榜单与管理员官方回复 |
 | 后台 · 运行总览 | `<ADMIN_PATH>` | 实时监控文件 / 图片 / 文本三池水位、总存储占用、P2P 在线设备数、各存储驱动分布，一键巡检过期项或清空全部在存数据 |

@@ -68,11 +68,11 @@ type Store struct {
 	ipExtract       map[string]*ipExtractState
 	ipExtractAudit  map[string]ipAuditDebounceState
 	totalProcessed  int64
-	secret         []byte
-	itemsDir       string
-	tmpDir         string
-	chunksDir      string
-	metaPath       string
+	secret          []byte
+	itemsDir        string
+	tmpDir          string
+	chunksDir       string
+	metaPath        string
 
 	lastPersisted      map[string]string
 	lastTotalProcessed int64
@@ -759,6 +759,21 @@ func (s *Store) StorageBreakdown() map[string]int {
 // NewTempFile creates a staging file inside DataDir/tmp on the local filesystem.
 func (s *Store) NewTempFile() (*os.File, error) {
 	return os.CreateTemp(s.tmpDir, "upload-*.tmp")
+}
+
+// PublicLimits returns configured item/batch/TTL limits for public UI without node-wide counters.
+func (s *Store) PublicLimits() PublicLimits {
+	pol := s.Policy()
+	return PublicLimits{
+		MaxFileSize:       pol.MaxFileMB * 1024 * 1024,
+		MaxBatchSize:      pol.MaxBatchMB * 1024 * 1024,
+		MaxImageSize:      pol.MaxImageMB * 1024 * 1024,
+		MaxTextBytes:      pol.MaxTextKB * 1024,
+		MaxFilesPerBatch:  pol.MaxFilesPerBatch,
+		MaxImagesPerBatch: pol.MaxImagesPerBatch,
+		DefaultTTLSeconds: pol.DefaultTTLSeconds,
+		MaxTTLSeconds:     pol.MaxTTLSeconds,
+	}
 }
 
 // Stats returns live capacity and quota figures reflecting the active PolicyConfig.

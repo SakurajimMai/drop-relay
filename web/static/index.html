@@ -18,7 +18,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/app.css?v=1.2.8">
+  <link rel="stylesheet" href="/css/app.css?v=1.2.9">
 </head>
 <body>
   <!-- 全屏拖拽上传遮罩 -->
@@ -113,23 +113,23 @@
 
     <div class="sidebar-footer">
       <details class="sidebar-stats">
-        <summary><span data-icon="activity"></span><span>站点状态</span><span data-icon="chevronDown"></span></summary>
+        <summary><span data-icon="shield"></span><span>当前 IP 配额</span><span data-icon="chevronDown"></span></summary>
         <div class="telemetry-card" aria-live="polite">
           <div class="telemetry-row">
-            <span>文件中转池</span>
-            <span class="telemetry-val" id="telPan">- / -</span>
+            <span>在存空间</span>
+            <span class="telemetry-val" id="telIpActiveBytes">- / -</span>
           </div>
           <div class="telemetry-row">
-            <span>图片 / 文本暂存</span>
-            <span class="telemetry-val" id="telImgTxt">- 张 / - 条</span>
+            <span>在存条目</span>
+            <span class="telemetry-val" id="telIpActiveItems">- / -</span>
           </div>
           <div class="telemetry-row">
-            <span>飞传在线设备</span>
-            <span class="telemetry-val" id="telP2P">0 台</span>
+            <span>窗口流量</span>
+            <span class="telemetry-val" id="telIpWinBytes">- / -</span>
           </div>
           <div class="telemetry-row">
-            <span>累计完成中转</span>
-            <span class="telemetry-val" id="telTotal">0 次</span>
+            <span id="telIpWinLabel">窗口频次</span>
+            <span class="telemetry-val" id="telIpWinCount">- / -</span>
           </div>
         </div>
       </details>
@@ -176,7 +176,7 @@
       <input type="text" id="promptInput" class="vi-input" maxlength="20" autocomplete="off" aria-labelledby="promptTitle">
       <div class="modal-actions-row" style="margin-top: 16px;">
         <button type="button" class="btn-outline" id="promptCancelBtn">取消</button>
-        <button type="button" class="btn-outline" id="promptOkBtn" style="background: linear-gradient(135deg, #1d4ed8, #0369a1); color: #fff; border: none;">保存</button>
+        <button type="button" class="btn-primary-wide modal-primary-btn" id="promptOkBtn">保存</button>
       </div>
     </div>
   </div>
@@ -198,16 +198,16 @@
   <!-- 全局轻提示 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="/js/icons.js?v=1.2.8"></script>
-  <script src="/js/i18n-dict-ui.js?v=1.2.8"></script>
-  <script src="/js/i18n.js?v=1.2.8"></script>
-  <script src="/js/e2ee.js?v=1.2.8"></script>
-  <script src="/js/qrcode.js?v=1.2.8"></script>
-  <script src="/js/app.js?v=1.2.8"></script>
-  <script src="/js/relay.js?v=1.2.8"></script>
-  <script src="/js/p2p.js?v=1.2.8"></script>
-  <script src="/js/mcp.js?v=1.2.8"></script>
-  <script src="/js/feedback.js?v=1.2.8"></script>
-  <script src="/js/docs.js?v=1.2.8"></script>
+  <script src="/js/icons.js?v=1.2.9"></script>
+  <script src="/js/i18n-dict-ui.js?v=1.2.9"></script>
+  <script src="/js/i18n.js?v=1.2.9"></script>
+  <script src="/js/e2ee.js?v=1.2.9"></script>
+  <script src="/js/qrcode.js?v=1.2.9"></script>
+  <script src="/js/app.js?v=1.2.9"></script>
+  <script src="/js/relay.js?v=1.2.9"></script>
+  <script src="/js/p2p.js?v=1.2.9"></script>
+  <script src="/js/mcp.js?v=1.2.9"></script>
+  <script src="/js/feedback.js?v=1.2.9"></script>
+  <script src="/js/docs.js?v=1.2.9"></script>
 </body>
 </html>

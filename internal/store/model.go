@@ -252,7 +252,7 @@ type ResolvedFile struct {
 	Open        func(ctx context.Context) (io.ReadCloser, error)
 }
 
-// Stats summarizes active node load and configured limits for UI status bars.
+// Stats summarizes active node load and configured limits for Admin Console & MCP server status.
 type Stats struct {
 	PanUsed             int   `json:"pan_used"`
 	PanMax              int   `json:"pan_max"`
@@ -273,4 +273,30 @@ type Stats struct {
 	DefaultTTLSeconds   int   `json:"default_ttl_seconds"`
 	MaxTTLSeconds       int   `json:"max_ttl_seconds"`
 	TotalProcessedCount int64 `json:"total_processed_count"`
+}
+
+// PublicLimits exposes configured per-item, batch, and TTL caps to public frontend clients
+// without leaking node-wide item counts, P2P online device totals, or cumulative traffic figures.
+type PublicLimits struct {
+	MaxFileSize       int64 `json:"max_file_size"`
+	MaxBatchSize      int64 `json:"max_batch_size"`
+	MaxImageSize      int64 `json:"max_image_size"`
+	MaxTextBytes      int64 `json:"max_text_bytes"`
+	MaxFilesPerBatch  int   `json:"max_files_per_batch"`
+	MaxImagesPerBatch int   `json:"max_images_per_batch"`
+	DefaultTTLSeconds int   `json:"default_ttl_seconds"`
+	MaxTTLSeconds     int   `json:"max_ttl_seconds"`
+}
+
+// IPQuotaStatus summarizes the calling client IP's live quota consumption and configured caps.
+type IPQuotaStatus struct {
+	ActiveItemsUsed int   `json:"active_items_used"`
+	ActiveItemsMax  int   `json:"active_items_max"`
+	ActiveBytesUsed int64 `json:"active_bytes_used"`
+	ActiveBytesMax  int64 `json:"active_bytes_max"`
+	WindowCountUsed int   `json:"window_count_used"`
+	WindowCountMax  int   `json:"window_count_max"`
+	WindowBytesUsed int64 `json:"window_bytes_used"`
+	WindowBytesMax  int64 `json:"window_bytes_max"`
+	WindowSeconds   int   `json:"window_seconds"`
 }

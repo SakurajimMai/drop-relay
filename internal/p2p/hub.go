@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	writeWait          = 10 * time.Second
-	pongWait           = 55 * time.Second
-	pingPeriod         = 25 * time.Second
-	enqueueWait        = 2 * time.Second
-	defaultGracePeriod = 180 * time.Second // 3-minute mobile screen-off / Wi-Fi sleep grace window
+	writeWait              = 10 * time.Second
+	pongWait               = 55 * time.Second
+	pingPeriod             = 25 * time.Second
+	enqueueWait            = 2 * time.Second
+	defaultGracePeriod     = 180 * time.Second // 3-minute mobile screen-off / Wi-Fi sleep grace window
 	maxGraceQueueLen       = 96
 	sendBufferCap          = 512
 	maxMessageSize         = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
@@ -397,7 +397,7 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 		assignedID = h.allocateSixDigitLocked()
 	}
 	if nickname == "" {
-		nickname = "极速设备" + assignedID[len(assignedID)-2:]
+		nickname = "Peer-" + assignedID[len(assignedID)-2:]
 	}
 
 	c := &client{

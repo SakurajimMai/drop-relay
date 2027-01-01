@@ -7,7 +7,7 @@
 <p><b>Zero-login temporary file, image &amp; text burn-after-read relay, LAN WebRTC P2P transfer hub, and tri-mode MCP server in a single static Go binary.</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.8-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.8"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.9-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.9"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -104,7 +104,7 @@ flowchart LR
 | **6-in-1 Cloud Storage** | Built-in drivers for `local` (local disk with zero-byte physical overwrite erasure), `s3` (AWS S3 / MinIO / S3-compatible with Path-Style & Virtual-Hosted modes), `r2` (Cloudflare R2 auto-endpoint from Account ID), `oss` (Alibaba Cloud OSS region auto-endpoint), `cos` (Tencent Cloud COS `BucketName-AppID` auto-endpoint), and `sftp` (SSH password & RSA/Ed25519/ECDSA PEM private key auth with connection pooling and recursive mkdir); **1-click live write-read-delete probe testing and runtime hot-switching** in the Admin Console. |
 | **Dual SQL Hot-Switch** | Defaults to pure-Go embedded **SQLite WAL** (`<DataDir>/drop-relay.db`, `busy_timeout=5000ms`, foreign keys, zero external dependencies); optional **MySQL 8.0+** engine (auto-enforces `parseTime=true&charset=utf8mb4&loc=Local` with a `25/10/30m` connection pool); automatic schema migrations on boot, live connection testing, `db_config.json` bootstrap persistence, and **zero-downtime runtime hot-switching** in the Admin Console. |
 | **Tri-Mode Native MCP** | Simultaneously serves modern **Streamable HTTP** (`POST/GET/DELETE /mcp` with automatic `2025-03-26` / `2024-11-05` negotiation and `Mcp-Session-Id` management), legacy **HTTP + SSE** (`/mcp/sse` + `/mcp/messages`), and **local CLI Stdio proxy** (`./drop-relay -mcp-stdio`, isolating `stdout` strictly to newline-delimited JSON-RPC frames); ships 7 tools, 2 resources, and 2 workflow prompts. |
-| **MCP Onboarding (`/mcp-hub`)** | Visual frontend hub displaying live MCP service & token-enforcement status; paste an optional `vtk_` token to **generate and copy ready-to-use JSON configs** for Kettu, Cursor, Claude Desktop (both HTTP & Stdio), Cherry Studio, and Cline. |
+| **MCP Onboarding (`/mcp-hub`)** | Visual frontend hub displaying live MCP service & token-enforcement status; paste an optional `vtk_` token to **generate and copy ready-to-use JSON configs** for Cursor, Claude Desktop (both HTTP & Stdio), Cherry Studio, and Cline. |
 | **User guide (`/docs`)** | Find instructions for sharing, retrieval, end-to-end encryption, pairing, and MCP. The help icon opens the relevant topic in a new tab so work in progress stays intact. |
 | **Guest Feedback Board (`/feedback`)** | Community feature-request and bug-report board built for public deployments; strips client IPs and optional private contact handles from all public responses (**visible strictly to administrators**), supports browser receipt tracking and per-IP anti-spam rate limiting, and lets admins **post official replies, mark suggestions as "Adopted" in 1 click**, and hot-toggle between **Instant Public Wall** and **Pre-Moderation** modes. |
 | **Structured Error Codes & Size Guards** | End-to-end client, REST, and MCP size validation across single-file, image, multi-file batch, text byte, and per-IP storage/traffic caps; every error response returns a standardized `error_code` (e.g. `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`, `TEXT_TOO_LARGE`, `IP_ACTIVE_STORAGE_EXCEEDED`, `IP_UPLOAD_TRAFFIC_EXCEEDED`), actionable `hint`, and threshold `details`, backed by `GET /api/error-codes`. |
@@ -146,7 +146,7 @@ flowchart LR
 Official OCI images natively support `linux/amd64` and `linux/arm64` (cloud VMs, WSL2, Apple Silicon, Raspberry Pi) with embedded pure-Go SQLite enabled out of the box:
 
 ```bash
-# Pull the latest stable release (or pin an exact version tag such as :v1.2.8)
+# Pull the latest stable release (or pin an exact version tag such as :v1.2.9)
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # Start a single container (persists state in ./data, runs as non-root user droprelay:10001)
@@ -173,7 +173,7 @@ Once running, open:
 **Linux (`amd64` / `arm64`)**
 
 ```bash
-VERSION="v1.2.8"
+VERSION="v1.2.9"
 ARCH="amd64"   # Use arm64 on ARM64 servers or Raspberry Pi
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -188,7 +188,7 @@ chmod +x ./drop-relay
 **macOS (Apple Silicon `arm64` / Intel `amd64`)**
 
 ```bash
-VERSION="v1.2.8"
+VERSION="v1.2.9"
 ARCH="arm64"   # Use amd64 on Intel Macs
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -204,7 +204,7 @@ chmod +x ./drop-relay
 **Windows (PowerShell `amd64` / `arm64`)**
 
 ```powershell
-$Version = "v1.2.8"
+$Version = "v1.2.9"
 $Arch = "amd64"   # Use arm64 on Windows on ARM
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -264,7 +264,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.8"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.9"}}}'
 ```
 
 ## Client Integration
@@ -283,7 +283,7 @@ DropRelay exposes standard REST relay endpoints, WebSocket LAN P2P signaling, an
 | **Feedback & Error Code Spec** | `GET / POST /api/feedback`, `GET /api/error-codes` | Public feedback submission & wall (private contact stripped); `GET /api/error-codes` serves the machine-readable error catalog |
 | **Health & Pool Status** | `GET /api/stats`, `drop-relay -healthcheck` | Unauthenticated readiness check returning upload switch, online P2P count, and pool watermarks |
 
-**1. Kettu / Cursor / Cline (Streamable HTTP — Recommended)**
+**1. Cursor / Cline (Streamable HTTP — Recommended)**
 
 ```json
 {
@@ -375,7 +375,7 @@ All frontend assets are embedded under `web/static/`, split into the zero-login 
 | Image Gallery (`Img`) | `/img` | Drag-and-drop images & `Ctrl + V` clipboard screenshot paste, live thumbnail grid, full-screen lightbox, one-time lease burn-after-viewing |
 | Text Scratchpad (`Txt`) | `/txt` | Byte-exact temporary storage for code, secrets, and configs, 1-click copy, burn-after-read, password lock |
 | LAN P2P (`P2P`) | `/p2p`, `/qq` | Automatic subnet peer discovery, 6-digit device ID / QR pairing, receive-confirmation toggle, live transfer speed, WebRTC direct + RAM stream fallback |
-| MCP Hub | `/mcp-hub` | Live MCP status indicator, visual config generator for Kettu / Cursor / Claude / Cherry Studio / Cline with optional `vtk_` token injection |
+| MCP Hub | `/mcp-hub` | Live MCP status indicator, visual config generator for Cursor / Claude / Cherry Studio / Cline with optional `vtk_` token injection |
 | User guide | `/docs` | Files, images, text, access and security, device transfers, feedback, and [MCP tools and examples](http://localhost:8090/docs?lang=en#mcp-hub) |
 | Guest Feedback | `/feedback` | Submit feature wishes or bug reports (optional private contact visible only to admin), track local submissions via receipts, browse Adopted suggestions and official admin replies |
 | Admin · Overview | `<ADMIN_PATH>` | Real-time file / image / text pool watermarks, total byte usage, online P2P count, per-backend item distribution, 1-click expired sweep or full purge |

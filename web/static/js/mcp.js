@@ -1,7 +1,6 @@
 // MCP Smart Integration Hub (/mcp-hub): Real-time status, 1-click endpoints, client JSON config generator
 (function () {
   const CLIENT_TABS = [
-    { id: 'kettu', label: 'Kettu' },
     { id: 'cursor', label: 'Cursor / Windsurf' },
     { id: 'claude', label: 'Claude Desktop' },
     { id: 'cherry', label: 'Cherry Studio / Cline' }
@@ -15,19 +14,6 @@
       ? window.ViI18n.t('vtk_在此替换为你的访问令牌')
       : 'vtk_在此替换为你的访问令牌';
     const effectiveToken = tok || (requireToken ? placeholderTok : '');
-
-    if (clientId === 'kettu') {
-      const serverCfg = {
-        type: 'streamableHttp',
-        url: streamUrl
-      };
-      if (effectiveToken) {
-        serverCfg.headers = {
-          Authorization: `Bearer ${effectiveToken}`
-        };
-      }
-      return JSON.stringify({ mcpServers: { 'drop-relay': serverCfg } }, null, 2);
-    }
 
     if (clientId === 'cursor') {
       const serverCfg = {
@@ -102,7 +88,7 @@
       const streamUrl = `${origin}/mcp`;
       const sseUrl = `${origin}/mcp/sse`;
 
-      let activeClient = 'kettu';
+      let activeClient = 'cursor';
       let claudeMode = 'stdio';
       let cherryMode = 'http';
       let tokenValue = '';
@@ -210,7 +196,7 @@
           <!-- 代码预览与一键复制 -->
           <div class="mcp-code-box" role="tabpanel">
             <div class="mcp-code-toolbar">
-              <span class="mcp-code-lang" id="mcpCodeFilename">mcpServers JSON</span>
+              <span class="mcp-code-lang" id="mcpCodeFilename" data-no-i18n="1">mcpServers · JSON</span>
               <button type="button" class="chip-btn mcp-copy-cfg-btn" id="btnCopyGeneratedJson">
                 ${viIcon('copy', 14)}
                 <span>复制 JSON</span>
@@ -283,7 +269,7 @@
               renderGenerator();
             };
           });
-          fileEl.textContent = 'claude_desktop_config.json';
+          fileEl.textContent = claudeMode === 'stdio' ? 'mcpServers · Local Stdio JSON' : 'mcpServers · Streamable HTTP JSON';
         } else if (activeClient === 'cherry') {
           subMount.innerHTML = `
             <button type="button" class="mcp-sub-btn ${cherryMode === 'http' ? 'active' : ''}" data-cherry-mode="http">Streamable HTTP</button>
@@ -295,10 +281,10 @@
               renderGenerator();
             };
           });
-          fileEl.textContent = 'Cherry Studio / Cline';
+          fileEl.textContent = cherryMode === 'sse' ? 'mcpServers · HTTP + SSE JSON' : 'mcpServers · Streamable HTTP JSON';
         } else {
           subMount.innerHTML = '';
-          fileEl.textContent = activeClient === 'kettu' ? 'Kettu MCP' : '~/.cursor/mcp.json';
+          fileEl.textContent = 'mcpServers · Streamable HTTP JSON';
         }
 
         const subMode = activeClient === 'claude' ? claudeMode : cherryMode;

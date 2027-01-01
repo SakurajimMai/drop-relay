@@ -158,92 +158,107 @@
   function mcpReference() {
     const esc = ViApp.escapeHtml;
     return `
-        <details class="docs-disclosure">
-          <summary>客户端设置 ${viIcon('chevronDown', 16)}</summary>
-          <dl class="docs-clients">
-            <dt>Kettu</dt><dd>MCP Servers</dd>
-            <dt>Cursor</dt><dd><code>~/.cursor/mcp.json</code> · <code>.cursor/mcp.json</code></dd>
-            <dt>Windsurf</dt><dd><code>~/.codeium/windsurf/mcp_config.json</code></dd>
-            <dt>Claude Desktop</dt><dd><code>claude_desktop_config.json</code></dd>
-            <dt>Stdio</dt><dd><code>./drop-relay -mcp-stdio</code></dd>
-            <dt>Streamable HTTP</dt><dd><code>POST / GET / DELETE /mcp</code> · <code>Mcp-Session-Id</code></dd>
-            <dt>SSE</dt><dd><code>/mcp/sse</code> · <code>/mcp/messages?sessionId=…</code></dd>
-          </dl>
-        </details>
-        <details class="docs-disclosure">
-          <summary>对话示例 ${viIcon('chevronDown', 16)}</summary>
-          <div class="mcp-prompts-grid" id="mcpPromptsGrid">
-            ${PROMPT_EXAMPLES.map((ex, idx) => `
-              <button type="button" class="mcp-prompt-card" data-prompt-idx="${idx}" title="点击复制此对话示例">
-                <div class="mcp-prompt-top">
-                  <span class="mcp-prompt-badge">${viIcon('messageSquare', 12)}<span>${esc(ex.badge)}</span></span>
-                  <span class="mcp-prompt-copy">${viIcon('copy', 13)}<span>复制话术</span></span>
-                </div>
-                <div class="mcp-prompt-text">${esc(ex.prompt)}</div>
-              </button>
-            `).join('')}
-          </div>
-        </details>
-        <details class="docs-disclosure">
-          <summary>工具与资源 ${viIcon('chevronDown', 16)}</summary>
-          <div class="mcp-tools-grid">
-            ${BUILTIN_TOOLS.map((tool) => `
-              <div class="mcp-tool-card">
-                <div class="mcp-tool-head">
-                  <div class="mcp-tool-name-wrap">
-                    <span class="mcp-tool-icon">${viIcon(tool.icon, 16)}</span>
-                    <code class="mcp-tool-name">${esc(tool.name)}</code>
+        <div class="docs-disclosures-stack">
+          <details class="docs-disclosure">
+            <summary>
+              <span class="docs-disc-title">${viIcon('sparkles', 15)}<span>对话示例</span></span>
+              <span class="docs-disc-chev">${viIcon('chevronDown', 16)}</span>
+            </summary>
+            <div class="docs-disclosure-body">
+              <div class="mcp-prompts-grid" id="mcpPromptsGrid">
+                ${PROMPT_EXAMPLES.map((ex, idx) => `
+                  <button type="button" class="mcp-prompt-card" data-prompt-idx="${idx}" title="点击复制此对话示例">
+                    <div class="mcp-prompt-top">
+                      <span class="mcp-prompt-badge">${viIcon('messageSquare', 12)}<span>${esc(ex.badge)}</span></span>
+                      <span class="mcp-prompt-copy">${viIcon('copy', 13)}<span>复制话术</span></span>
+                    </div>
+                    <div class="mcp-prompt-text">${esc(ex.prompt)}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </details>
+          <details class="docs-disclosure">
+            <summary>
+              <span class="docs-disc-title">${viIcon('layers', 15)}<span>工具与资源</span></span>
+              <span class="docs-disc-chev">${viIcon('chevronDown', 16)}</span>
+            </summary>
+            <div class="docs-disclosure-body">
+              <div class="mcp-tools-grid">
+                ${BUILTIN_TOOLS.map((tool) => `
+                  <div class="mcp-tool-card">
+                    <div class="mcp-tool-head">
+                      <div class="mcp-tool-name-wrap">
+                        <span class="mcp-tool-icon">${viIcon(tool.icon, 16)}</span>
+                        <code class="mcp-tool-name">${esc(tool.name)}</code>
+                      </div>
+                      <span class="mcp-tool-tag">${esc(tool.tag)}</span>
+                    </div>
+                    <p class="mcp-tool-desc">${esc(tool.desc)}</p>
+                    <div class="mcp-tool-params">
+                      ${tool.params.length === 0
+                        ? '<span class="mcp-param-chip">无必填参数</span>'
+                        : tool.params.map((p) => `
+                            <span class="mcp-param-chip ${p.req ? 'req' : ''}" title="${esc(p.note)}">
+                              <code>${esc(p.name)}</code>
+                              <span>${p.req ? '必填' : '可选'}</span> · <span>${esc(p.note)}</span>
+                            </span>
+                          `).join('')}
+                    </div>
                   </div>
-                  <span class="mcp-tool-tag">${esc(tool.tag)}</span>
-                </div>
-                <p class="mcp-tool-desc">${esc(tool.desc)}</p>
-                <div class="mcp-tool-params">
-                  ${tool.params.length === 0
-                    ? '<span class="mcp-param-chip">无必填参数</span>'
-                    : tool.params.map((p) => `
-                        <span class="mcp-param-chip ${p.req ? 'req' : ''}" title="${esc(p.note)}">
-                          <code>${esc(p.name)}</code>
-                          <span>${p.req ? '必填' : '可选'}</span> · <span>${esc(p.note)}</span>
-                        </span>
-                      `).join('')}
-                </div>
+                `).join('')}
               </div>
-            `).join('')}
-          </div>
 
-          <div class="mcp-resources-strip">
-            <div class="mcp-res-block">
-              <div class="mcp-res-title">${viIcon('database', 15)}<span>MCP Resources（资源读取）</span></div>
-              <div class="mcp-res-items">
-                <div><code>drop-relay://status</code> — 节点实时配额、存储引擎与上传状态 JSON</div>
-                <div><code>drop-relay://relay/{code}</code> — 按提取码无损读取公开中转项元数据</div>
+              <div class="mcp-resources-strip">
+                <div class="mcp-res-block">
+                  <div class="mcp-res-title">${viIcon('database', 15)}<span>MCP Resources（资源读取）</span></div>
+                  <div class="mcp-res-items">
+                    <div><code>drop-relay://status</code> — 节点实时配额、存储引擎与上传状态 JSON</div>
+                    <div><code>drop-relay://relay/{code}</code> — 按提取码无损读取公开中转项元数据</div>
+                  </div>
+                </div>
+                <div class="mcp-res-block">
+                  <div class="mcp-res-title">${viIcon('terminal', 15)}<span>MCP Prompts（快捷模板）</span></div>
+                  <div class="mcp-res-items">
+                    <div><code>share-code-or-text</code> — 一键将代码或配置存入中转站并生成提取码</div>
+                    <div><code>extract-by-code</code> — 按提取码自动检视类型并提取内容</div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div class="mcp-res-block">
-              <div class="mcp-res-title">${viIcon('terminal', 15)}<span>MCP Prompts（快捷模板）</span></div>
-              <div class="mcp-res-items">
-                <div><code>share-code-or-text</code> — 一键将代码或配置存入中转站并生成提取码</div>
-                <div><code>extract-by-code</code> — 按提取码自动检视类型并提取内容</div>
-              </div>
-            </div>
-          </div>
-        </details>
+          </details>
+        </div>
     `;
   }
 
   function mount(stage) {
     stage.innerHTML = `
-      <article class="docs-page">
-        <h1 class="card-title">${viIcon('bookOpen', 24)}<span>使用文档</span></h1>
+      <article class="card docs-page">
+        <header class="docs-hero">
+          <div class="card-head docs-hero-head">
+            <div class="card-icon-badge" aria-hidden="true">${viIcon('bookOpen', 22)}</div>
+            <div class="card-head-body">
+              <h1 class="card-title"><span>使用文档</span></h1>
+              <p class="card-subtitle">文件、图片与文本中转、加密提取、设备互传和 MCP 接入指南。</p>
+            </div>
+          </div>
+        </header>
         <nav class="docs-toc" aria-label="文档目录">
           ${sections.map(({ id, icon, title }) => `
             <a href="#${id}">${viIcon(icon, 16)}<span>${title}</span></a>`).join('')}
         </nav>
         <div class="docs-body">
-          ${sections.map(({ id, title, paragraphs }) => `
+          ${sections.map(({ id, icon, title, paragraphs }) => `
             <section id="${id}" class="docs-section" tabindex="-1">
-              <h2>${id === 'security' ? title : `<a href="/${id}">${title} ${viIcon('chevronRight', 18)}</a>`}</h2>
-              ${paragraphs.map(text => `<p>${text}</p>`).join('')}
+              <div class="docs-sec-head">
+                <span class="docs-sec-icon" aria-hidden="true">${viIcon(icon, 18)}</span>
+                <h2>${id === 'security'
+                  ? `<span class="docs-sec-heading-static">${title}</span>`
+                  : `<a href="/${id}"><span>${title}</span>${viIcon('chevronRight', 16)}</a>`}</h2>
+              </div>
+              <div class="docs-sec-prose">
+                ${paragraphs.map(text => `<p>${text}</p>`).join('')}
+              </div>
               ${id === 'mcp-hub' ? mcpReference() : ''}
             </section>`).join('')}
         </div>

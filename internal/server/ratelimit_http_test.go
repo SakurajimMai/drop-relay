@@ -134,14 +134,55 @@ func TestPublicAntiFlood_SharedWebAndPasswordlessMCPPerIPRateLimiting(t *testing
 		t.Fatalf("expected normalUserIP unaffected (201), got %d %+v", resNormal.StatusCode, bodyNormal)
 	}
 
-	// 5. Audit log records relay.rate_limited for floodIP AND debounces all 10 blocked hits into 1 row!
+	// 5. Public /api/stats isolates per-IP quota usage and never exposes node-wide operational counts,
+	// whereas Admin /api/overview preserves full site-wide statistics.
+	getStatsFromIP := func(ip string) map[string]any {
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/stats", nil)
+		req.Header.Set("X-Forwarded-For", ip)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET /api/stats: %v", err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("unmarshal /api/stats: %v (%s)", err, string(raw))
+		}
+		return out
+	}
+
+	floodStats := getStatsFromIP(floodIP)
+	if _, leaked := floodStats["p2p_online"]; leaked {
+		t.Fatalf("public /api/stats must not leak p2p_online: %+v", floodStats)
+	}
+	pubLimits, _ := floodStats["stats"].(map[string]any)
+	for _, forbidden := range []string{"pan_used", "img_files_used", "txt_used", "total_bytes_used", "total_processed_count"} {
+		if _, leaked := pubLimits[forbidden]; leaked {
+			t.Fatalf("public /api/stats.stats must not leak %s: %+v", forbidden, pubLimits)
+		}
+	}
+	floodQuota, _ := floodStats["ip_quota"].(map[string]any)
+	if int(floodQuota["active_items_used"].(float64)) != 2 || int(floodQuota["window_count_used"].(float64)) != 2 {
+		t.Fatalf("expected floodIP quota used=2/2, got %+v", floodQuota)
+	}
+	freshQuota, _ := getStatsFromIP("203.0.113.250")["ip_quota"].(map[string]any)
+	if int(freshQuota["active_items_used"].(float64)) != 0 || int(freshQuota["window_count_used"].(float64)) != 0 || int(freshQuota["active_bytes_used"].(float64)) != 0 {
+		t.Fatalf("expected fresh IP quota used=0, got %+v", freshQuota)
+	}
+	ovStatus, ovRaw := doAdminJSON(t, ts, adminTok, http.MethodGet, adminAPI+"/overview", nil)
+	if ovStatus != http.StatusOK || !strings.Contains(string(ovRaw), `"total_processed_count"`) || !strings.Contains(string(ovRaw), `"p2p_online"`) {
+		t.Fatalf("expected admin /overview to retain site-wide stats, got %d %s", ovStatus, string(ovRaw))
+	}
+
+	// 6. Audit log records relay.rate_limited for floodIP AND debounces all 10 blocked hits into 1 row!
 	auditResp := fetchAuditList(t, ts, st, adminTok, "category=security&action=relay.rate_limited&page=1&page_size=50")
 	if auditResp.Total != 1 {
 		t.Fatalf("expected debounced relay.rate_limited audit count == 1 (anti-amplification), got total=%d items=%+v",
 			auditResp.Total, auditResp.Items)
 	}
 
-	// 6. Setting ip_upload_limit_count=0 & ip_max_active_items=0 hot-disables per-IP limiting immediately
+	// 7. Setting ip_upload_limit_count=0 & ip_max_active_items=0 hot-disables per-IP limiting immediately
 	pol.IPUploadLimitCount = 0
 	pol.IPMaxActiveItems = 0
 	if status, _ := doAdminJSON(t, ts, adminTok, http.MethodPut, adminAPI+"/settings/policy", pol); status != http.StatusOK {

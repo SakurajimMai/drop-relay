@@ -814,7 +814,7 @@
         </div>
         <div class="mc-value" style="font-family:var(--font-sans);font-size:1.22rem;">
           ${escapeHtml(activeMeta.name)}
-          <span class="mc-unit" style="font-family:var(--font-mono);color:#34d399;">[${escapeHtml(activeMeta.code)}]</span>
+          <span class="mc-unit" style="font-family:var(--font-mono);color:var(--success);">[${escapeHtml(activeMeta.code)}]</span>
         </div>
         <div class="mc-foot">
           <span>${escapeHtml(activeMeta.shortName)}</span>
@@ -2079,9 +2079,9 @@
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('key', 24)}</div>
-          <div style="font-size:0.95rem;font-weight:700;color:#e2e8f0;margin-bottom:4px;">暂未签发任何 MCP 访问令牌</div>
+          <div style="font-size:0.95rem;font-weight:700;color:var(--text-main);margin-bottom:4px;">暂未签发任何 MCP 访问令牌</div>
           <div style="font-size:0.82rem;color:var(--text-muted);">
-            在上方输入客户端用途名称（如“Kettu 桌面端”或“Cursor 开发机”）即可一键签发 <code>vtk_...</code> 令牌
+            在上方输入客户端用途名称（如“Claude 桌面端”或“Cursor 开发机”）即可一键签发 <code>vtk_...</code> 令牌
           </div>
         </div>
       `;
@@ -2203,7 +2203,7 @@
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('folder', 24)}</div>
-          <div style="font-size:0.95rem;font-weight:700;color:#e2e8f0;margin-bottom:4px;">暂无匹配的在存中转项</div>
+          <div style="font-size:0.95rem;font-weight:700;color:var(--text-main);margin-bottom:4px;">暂无匹配的在存中转项</div>
           <div style="font-size:0.82rem;color:var(--text-muted);">
             ${state.itemsFilterKind || state.itemsSearchQuery ? '请尝试切换模块筛选或清空搜索关键词' : '当前所有中转池均为空闲状态'}
           </div>
@@ -2472,7 +2472,7 @@
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('clipboardList', 24)}</div>
-          <div style="font-size:0.95rem;font-weight:700;color:#e2e8f0;margin-bottom:4px;">暂无匹配的审计日志</div>
+          <div style="font-size:0.95rem;font-weight:700;color:var(--text-main);margin-bottom:4px;">暂无匹配的审计日志</div>
           <div style="font-size:0.82rem;color:var(--text-muted);">
             ${state.auditCategory || state.auditStatus || state.auditQuery ? '请尝试切换分类/状态筛选或清空搜索关键词' : '后台与前台关键操作发生后将自动记录在此'}
           </div>
@@ -2726,7 +2726,7 @@
       mount.innerHTML = `
         <div class="empty-state-box">
           <div class="empty-state-icon">${viIcon('messageSquare', 24)}</div>
-          <div style="font-size:0.95rem;font-weight:700;color:#e2e8f0;margin-bottom:4px;">暂无匹配的游客反馈建议</div>
+          <div style="font-size:0.95rem;font-weight:700;color:var(--text-main);margin-bottom:4px;">暂无匹配的游客反馈建议</div>
           <div style="font-size:0.82rem;color:var(--text-muted);">当游客在前台 /feedback 提交功能许愿或问题报告后，将在此集中展示以便回复与采纳</div>
         </div>
       `;
@@ -2870,11 +2870,11 @@
     const ta = document.getElementById('fbReplyTextarea');
 
     ctxBox.innerHTML = `
-      <div style="font-weight:700;color:#f8fafc;margin-bottom:4px;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.title || '')}</div>
-      <div style="font-size:0.83rem;color:#cbd5e1;white-space:pre-wrap;max-height:110px;overflow-y:auto;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.content || '')}</div>
+      <div style="font-weight:700;color:var(--text-main);margin-bottom:4px;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.title || '')}</div>
+      <div style="font-size:0.83rem;color:var(--text-secondary);white-space:pre-wrap;max-height:110px;overflow-y:auto;" class="fb-user-text" data-no-i18n="1">${escapeHtml(item.content || '')}</div>
       <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">
         <span class="fb-user-text" data-no-i18n="1">${escapeHtml(item.nickname || '匿名游客')}</span>
-        ${item.contact ? ` · 联系方式：<strong class="fb-user-text" data-no-i18n="1" style="color:#93c5fd;">${escapeHtml(item.contact)}</strong>` : ''}
+        ${item.contact ? ` · 联系方式：<strong class="fb-user-text" data-no-i18n="1" style="color:var(--primary);">${escapeHtml(item.contact)}</strong>` : ''}
         · IP: <code data-no-i18n="1">${escapeHtml(item.client_ip || '-')}</code>
       </div>
     `;
@@ -3327,6 +3327,42 @@
     }
   }
 
+  function getAdminTheme() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr;
+    try {
+      return localStorage.getItem('droprelay_theme') === 'dark' ? 'dark' : 'light';
+    } catch (_) {
+      return 'light';
+    }
+  }
+
+  function applyAdminTheme(nextTheme, persist = false) {
+    const theme = nextTheme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    if (persist) {
+      try {
+        localStorage.setItem('droprelay_theme', theme);
+      } catch (_) {}
+    }
+    const isDark = theme === 'dark';
+    const iconName = isDark ? 'sun' : 'moon';
+    const tipRaw = isDark ? '切换为浅色模式' : '切换为深色模式';
+    const tipText = window.ViI18n ? window.ViI18n.t(tipRaw) : tipRaw;
+    ['adminLoginThemeBtn', 'adminDesktopThemeBtn', 'adminMobileThemeBtn'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.innerHTML = viIcon(iconName, 16);
+      btn.setAttribute('title', tipText);
+      btn.setAttribute('aria-label', tipText);
+      btn.setAttribute('aria-pressed', String(isDark));
+    });
+  }
+
+  function toggleAdminTheme() {
+    applyAdminTheme(getAdminTheme() === 'dark' ? 'light' : 'dark', true);
+  }
+
   // ================= Event Bindings & Bootstrap =================
   function initAdminApp() {
     // Hydrate brand & static icons
@@ -3336,6 +3372,12 @@
     document.getElementById('mobileAdminBrandIcon').innerHTML = viIcon('shield', 19);
     document.getElementById('loginEyeBtn').innerHTML = viIcon('eye', 16);
     hydrateIcons(document);
+
+    applyAdminTheme(getAdminTheme(), false);
+    ['adminLoginThemeBtn', 'adminDesktopThemeBtn', 'adminMobileThemeBtn'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', toggleAdminTheme);
+    });
+    window.addEventListener('vi-lang-changed', () => applyAdminTheme(getAdminTheme(), false));
 
     // Login Gate events
     document.getElementById('adminLoginForm').addEventListener('submit', submitLogin);
