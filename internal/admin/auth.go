@@ -136,7 +136,7 @@ var (
 	}
 	reservedAdminPathNames = map[string]struct{}{
 		"api": {}, "pan": {}, "img": {}, "txt": {}, "p2p": {}, "qq": {},
-		"mcp": {}, "mcp-hub": {}, "css": {}, "js": {}, "static": {}, "assets": {},
+		"mcp": {}, "mcp-hub": {}, "docs": {}, "css": {}, "js": {}, "static": {}, "assets": {},
 		"favicon.svg": {}, "favicon": {}, "health": {}, "healthz": {}, "metrics": {},
 	}
 )

@@ -17,6 +17,7 @@ var migrations = []migration{
 	{Version: 1, Name: "init_schema"},
 	{Version: 2, Name: "add_mcp_tokens"},
 	{Version: 3, Name: "add_feedback_items"},
+	{Version: 4, Name: "add_relay_items_e2ee"},
 }
 
 // Migrate creates the schema_migrations table, all tables and composite indexes idempotently.
@@ -53,6 +54,19 @@ func (d *DB) Migrate(ctx context.Context) error {
 				return fmt.Errorf("migration %d create table: %w", m.Version, err)
 			}
 		}
+		if m.Version == 4 {
+			for _, col := range []string{"e2ee", "e2ee_meta"} {
+				hasCol, err := d.HasColumn(ctx, "relay_items", col)
+				if err != nil {
+					return fmt.Errorf("migration %d check column relay_items.%s: %w", m.Version, col, err)
+				}
+				if !hasCol {
+					if _, err := d.sqlDB.ExecContext(ctx, d.dialect.AddRelayE2EEColumnSQL(col)); err != nil {
+						return fmt.Errorf("migration %d add column relay_items.%s: %w", m.Version, col, err)
+					}
+				}
+			}
+		}
 		for _, idx := range d.dialect.IndexDefinitions() {
 			exists, err := d.HasIndex(ctx, idx.Table, idx.Name)
 			if err != nil {
@@ -84,6 +98,19 @@ func (d *DB) Migrate(ctx context.Context) error {
 func (d *DB) HasIndex(ctx context.Context, table, index string) (bool, error) {
 	var count int64
 	err := d.sqlDB.QueryRowContext(ctx, d.dialect.HasIndexQuery(), d.dialect.HasIndexArgs(table, index)...).Scan(&count)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// HasColumn reports whether a column exists on table.
+func (d *DB) HasColumn(ctx context.Context, table, column string) (bool, error) {
+	var count int64
+	err := d.sqlDB.QueryRowContext(ctx, d.dialect.HasColumnQuery(), d.dialect.HasColumnArgs(table, column)...).Scan(&count)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil

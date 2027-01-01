@@ -74,9 +74,9 @@
             <div class="card-head">
               <div class="card-icon-badge" aria-hidden="true">${viIcon('messageSquare', 22)}</div>
               <div class="card-head-body">
-                <h1 class="card-title"><span>游客反馈与功能建议</span></h1>
-                <p class="card-subtitle">欢迎提出新功能许愿、使用问题或公益站点改进建议 · 优秀建议将被管理员标记为「已采纳」并公开回复</p>
+                <h1 class="card-title"><span>意见反馈</span></h1>
               </div>
+              ${ViApp.docsLink('feedback')}
             </div>
             <div class="fb-stats-strip" id="fbHeroStats">
               <span class="fb-stat-pill"><span>公开建议</span> <strong id="fbStatTotal">0</strong></span>
@@ -87,12 +87,11 @@
 
           <div id="fbDisabledBanner" class="site-callout-banner maintenance" style="display: none; margin-top: 1rem;" role="status">
             <span class="site-callout-icon">${viIcon('alert', 17)}</span>
-            <div class="site-callout-body">管理员当前已暂停接收新的游客反馈建议。</div>
+            <div class="site-callout-body">已暂停接收反馈。</div>
           </div>
 
           <form id="fbSubmitForm" class="fb-submit-form" autocomplete="off">
             <div class="fb-cat-row">
-              <span class="field-label">${viIcon('layers', 15)}<span>反馈类型</span></span>
               <div class="fb-cat-pills" id="fbCreateCatPills" role="group" aria-label="反馈类型">
                 <button type="button" class="fb-cat-btn active" data-cat="feature" aria-pressed="true">${viIcon('sparkles', 14)}<span>功能建议</span></button>
                 <button type="button" class="fb-cat-btn" data-cat="bug" aria-pressed="false">${viIcon('alert', 14)}<span>问题反馈</span></button>
@@ -101,49 +100,43 @@
               </div>
             </div>
 
-            <div class="settings-grid" style="margin-top: 0.75rem;">
-              <div class="field-block">
-                <label class="field-label" for="fbNicknameInput">${viIcon('users', 14)}<span>您的称呼（选填）</span></label>
-                <input type="text" id="fbNicknameInput" class="vi-input" maxlength="32" placeholder="留空默认显示为「匿名游客」">
-              </div>
-              <div class="field-block">
-                <label class="field-label" for="fbContactInput">
-                  ${viIcon('lock', 14)}
-                  <span>联系方式（选填 · 仅管理员可见）</span>
-                </label>
-                <input type="text" id="fbContactInput" class="vi-input" maxlength="120" placeholder="邮箱 / GitHub / 微信，绝不在前台公开展示">
-              </div>
-              <div class="field-block full">
-                <label class="field-label" for="fbTitleInput">${viIcon('edit', 14)}<span>简要标题（选填）</span></label>
-                <input type="text" id="fbTitleInput" class="vi-input" maxlength="80" placeholder="一句话概括建议主题，留空将自动提取正文首句">
-              </div>
-            </div>
-
-            <div class="field-block full" style="margin-top: 0.75rem;">
+            <div class="field-block full">
               <div class="fb-textarea-head">
-                <label class="field-label" for="fbContentInput">${viIcon('fileText', 14)}<span>详细建议或问题描述 *</span></label>
+                <label class="field-label" for="fbContentInput">反馈内容</label>
                 <span class="fb-char-counter" id="fbCharCounter">0 / ${maxChars} 字符</span>
               </div>
-              <textarea
-                id="fbContentInput"
-                class="vi-textarea fb-textarea"
-                rows="4"
-                placeholder="请描述您希望增加的功能场景、遇到的错误提示码（如 [FILE_TOO_LARGE]）或改进想法..."
-                required
-              ></textarea>
+              <textarea id="fbContentInput" class="vi-textarea fb-textarea" rows="4" placeholder="描述问题或建议" required></textarea>
             </div>
+
+            <details class="fb-options">
+              <summary>补充信息（选填） ${viIcon('chevronDown', 14)}</summary>
+              <div class="settings-grid">
+                <div class="field-block full">
+                  <label class="field-label" for="fbTitleInput">标题</label>
+                  <input type="text" id="fbTitleInput" class="vi-input" maxlength="80">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="fbNicknameInput">称呼</label>
+                  <input type="text" id="fbNicknameInput" class="vi-input" maxlength="32" placeholder="匿名游客">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="fbContactInput">联系方式（仅管理员可见）</label>
+                  <input type="text" id="fbContactInput" class="vi-input" maxlength="120">
+                </div>
+              </div>
+            </details>
 
             <div id="fbModerationHint" class="fb-moderation-note" style="display: none;" role="status">
               ${viIcon('shield', 14)}
-              <span>当前站点已开启「先审后发」防垃圾保护：提交后您可立即在本机「我的提交」查看管理员回复与采纳进度，审核通过后将展示到公开墙。</span>
+              <span>审核通过后公开，可在「我的提交」查看进度。</span>
             </div>
 
             <div id="fbSubmitErrorMount"></div>
 
             <div class="fb-submit-foot">
-              <span class="fb-privacy-tip">${viIcon('shield', 14)}<span>严格隐私保护：您的 IP 与选填联系方式仅后台管理员可见</span></span>
+              <span class="fb-privacy-tip">${viIcon('shield', 14)}<span>反馈可能公开，请勿填写敏感信息。</span></span>
               <button type="submit" class="btn-primary-wide fb-submit-btn" id="fbSubmitBtn">
-                ${viIcon('send', 17)}<span>提交反馈建议</span>
+                ${viIcon('send', 17)}<span>提交反馈</span>
               </button>
             </div>
           </form>
@@ -168,7 +161,7 @@
                 <option value="other">其他留言</option>
               </select>
               <div class="fb-search-box">
-                <input type="text" id="fbSearchInput" class="vi-input" maxlength="60" placeholder="搜索建议标题、内容或管理员回复..." aria-label="搜索建议标题、内容或管理员回复...">
+                <input type="text" id="fbSearchInput" class="vi-input" maxlength="60" placeholder="搜索反馈" aria-label="搜索建议标题、内容或管理员回复...">
               </div>
               <button type="button" class="chip-btn" id="fbRefreshBtn">${viIcon('refresh', 14)}<span>刷新</span></button>
             </div>
@@ -253,7 +246,9 @@
               ${!it.is_public ? '<span class="fb-hidden-tag">待审核 · 仅本人可见</span>' : ''}
             </div>
             <span class="fb-item-meta-right">
-              <span class="fb-user-text" data-no-i18n="1">${ViApp.escapeHtml(it.nickname || '匿名游客')}</span>
+              ${!it.nickname || it.nickname === '匿名游客'
+                ? '<span>匿名游客</span>'
+                : `<span class="fb-user-text" data-no-i18n="1">${ViApp.escapeHtml(it.nickname)}</span>`}
               <span>·</span>
               <span>${ViApp.escapeHtml(formatTime(it.created_at))}</span>
             </span>
@@ -299,7 +294,6 @@
           <div class="fb-empty-box">
             <div class="fb-empty-icon">${viIcon('messageSquare', 28)}</div>
             <div class="fb-empty-title">${showingMine ? '本机暂无提交记录' : '暂无匹配的反馈建议'}</div>
-            <div class="fb-empty-sub">${filterStatus || filterCategory || searchQuery ? '可尝试切换筛选标签或清空搜索词' : '欢迎在上方留下第一条改进建议，优秀点子将被采纳实现！'}</div>
           </div>
         `;
         pageMount.innerHTML = '';

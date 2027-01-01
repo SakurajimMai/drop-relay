@@ -90,7 +90,7 @@ func (d *DB) LoadRelayItems(ctx context.Context) ([]RelayItemRow, int64, error) 
 	rows, err := d.sqlDB.QueryContext(ctx, `SELECT code, kind, storage_type, title, created_at, expires_at,
 		ttl_seconds, max_downloads, download_count, burn_after_read, has_password,
 		password_salt, password_hash, manage_token, total_size, text_disk_name,
-		burned, viewer_token, lease_expires_at
+		burned, viewer_token, lease_expires_at, e2ee, COALESCE(e2ee_meta, '')
 		FROM relay_items ORDER BY created_at ASC, code ASC`)
 	if err != nil {
 		return nil, 0, err
@@ -98,8 +98,8 @@ func (d *DB) LoadRelayItems(ctx context.Context) ([]RelayItemRow, int64, error) 
 	indexByCode := make(map[string]int)
 	for rows.Next() {
 		var (
-			item                         RelayItemRow
-			burnAfterRead, hasPwd, burned int64
+			item                               RelayItemRow
+			burnAfterRead, hasPwd, burned, e2e int64
 		)
 		if err := rows.Scan(
 			&item.Code, &item.Kind, &item.StorageType, &item.Title,
@@ -107,7 +107,7 @@ func (d *DB) LoadRelayItems(ctx context.Context) ([]RelayItemRow, int64, error) 
 			&item.DownloadCount, &burnAfterRead, &hasPwd,
 			&item.PasswordSalt, &item.PasswordHash, &item.ManageToken,
 			&item.TotalSize, &item.TextDiskName, &burned, &item.ViewerToken,
-			&item.LeaseExpiresAt,
+			&item.LeaseExpiresAt, &e2e, &item.E2EEMeta,
 		); err != nil {
 			_ = rows.Close()
 			return nil, 0, err
@@ -115,6 +115,7 @@ func (d *DB) LoadRelayItems(ctx context.Context) ([]RelayItemRow, int64, error) 
 		item.BurnAfterRead = burnAfterRead != 0
 		item.HasPassword = hasPwd != 0
 		item.Burned = burned != 0
+		item.E2EE = e2e != 0
 		indexByCode[item.Code] = len(items)
 		items = append(items, item)
 	}
@@ -201,7 +202,7 @@ func (d *DB) SyncRelayState(ctx context.Context, upserts []RelayItemRow, deletes
 			boolToInt(row.BurnAfterRead), boolToInt(row.HasPassword),
 			row.PasswordSalt, row.PasswordHash, row.ManageToken,
 			row.TotalSize, row.TextDiskName, boolToInt(row.Burned), row.ViewerToken,
-			row.LeaseExpiresAt, nowMs,
+			row.LeaseExpiresAt, boolToInt(row.E2EE), row.E2EEMeta, nowMs,
 		); err != nil {
 			return err
 		}
@@ -260,7 +261,7 @@ func (d *DB) ReplaceRelayState(ctx context.Context, items []RelayItemRow, totalP
 			boolToInt(row.BurnAfterRead), boolToInt(row.HasPassword),
 			row.PasswordSalt, row.PasswordHash, row.ManageToken,
 			row.TotalSize, row.TextDiskName, boolToInt(row.Burned), row.ViewerToken,
-			row.LeaseExpiresAt, nowMs,
+			row.LeaseExpiresAt, boolToInt(row.E2EE), row.E2EEMeta, nowMs,
 		); err != nil {
 			return err
 		}

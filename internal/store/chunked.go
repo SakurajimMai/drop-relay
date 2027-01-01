@@ -185,6 +185,8 @@ type persistedChunkSession struct {
 	HasPassword   bool                `json:"has_password"`
 	PasswordSalt  string              `json:"password_salt,omitempty"`
 	PasswordHash  string              `json:"password_hash,omitempty"`
+	E2EE          bool                `json:"e2ee,omitempty"`
+	E2EEMeta      string              `json:"e2ee_meta,omitempty"`
 	ClientIP      string              `json:"client_ip,omitempty"`
 	ChunkSize     int64               `json:"chunk_size"`
 	TotalSize     int64               `json:"total_size"`
@@ -211,6 +213,8 @@ type chunkedUploadSession struct {
 	hasPassword   bool
 	passwordSalt  string
 	passwordHash  string
+	e2ee          bool
+	e2eeMeta      string
 	clientIP      string
 	chunkSize     int64
 	totalSize     int64
@@ -325,6 +329,13 @@ func (s *Store) InitChunkedUpload(opts CreateOptions, files []ChunkedFileDecl) (
 			Details:   map[string]any{"max_length": 64},
 		}
 	}
+	if len(opts.E2EEMeta) > MaxE2EEMetaBytes {
+		return ChunkedSessionView{}, &UploadLimitError{
+			ErrorCode: "INVALID_PARAMETER",
+			Message:   "端到端加密元数据体积超出上限",
+			Hint:      "请减少单批文件数量或精简文件名长度",
+		}
+	}
 
 	pol := s.Policy()
 	maxFileSize := pol.MaxFileMB * 1024 * 1024
@@ -340,6 +351,13 @@ func (s *Store) InitChunkedUpload(opts CreateOptions, files []ChunkedFileDecl) (
 		maxSingle = maxImageSize
 		maxSingleMB = pol.MaxImageMB
 		singleErrCode = "IMAGE_TOO_LARGE"
+	}
+	maxSingleAllowed := maxSingle
+	maxBatchAllowed := maxBatchSize
+	if opts.E2EE {
+		perFileOverhead := E2EECipherOverheadForFile(maxSingle)
+		maxSingleAllowed += perFileOverhead
+		maxBatchAllowed += perFileOverhead * int64(len(files))
 	}
 
 	if len(files) > maxCount {
@@ -368,7 +386,7 @@ func (s *Store) InitChunkedUpload(opts CreateOptions, files []ChunkedFileDecl) (
 				Details:   map[string]any{"filename": cleanName},
 			}
 		}
-		if decl.Size > maxSingle {
+		if decl.Size > maxSingleAllowed {
 			return ChunkedSessionView{}, &UploadLimitError{
 				ErrorCode: singleErrCode,
 				Message:   fmt.Sprintf("单个文件不能超过 %d MB (%s)", maxSingleMB, cleanName),
@@ -381,14 +399,14 @@ func (s *Store) InitChunkedUpload(opts CreateOptions, files []ChunkedFileDecl) (
 				},
 			}
 		}
-		if opts.Kind == KindImg {
+		if opts.Kind == KindImg && !opts.E2EE {
 			declMime := strings.ToLower(strings.TrimSpace(strings.Split(decl.MimeType, ";")[0]))
 			if declMime != "" && !strings.HasPrefix(declMime, "image/") && declMime != "application/octet-stream" {
 				return ChunkedSessionView{}, &UploadMediaTypeError{Filename: cleanName, DetectedMime: declMime}
 			}
 		}
 		totalSize += decl.Size
-		if totalSize > maxBatchSize {
+		if totalSize > maxBatchAllowed {
 			return ChunkedSessionView{}, &UploadLimitError{
 				ErrorCode: "BATCH_TOO_LARGE",
 				Message:   fmt.Sprintf("单次上传总大小不能超过 %d MB", pol.MaxBatchMB),
@@ -511,6 +529,8 @@ func (s *Store) InitChunkedUpload(opts CreateOptions, files []ChunkedFileDecl) (
 		hasPassword:   hasPwd,
 		passwordSalt:  saltHex,
 		passwordHash:  hashHex,
+		e2ee:          opts.E2EE,
+		e2eeMeta:      strings.TrimSpace(opts.E2EEMeta),
 		clientIP:      clientIP,
 		chunkSize:     DefaultUploadChunkSize,
 		totalSize:     totalSize,
@@ -722,9 +742,12 @@ func (s *Store) WriteUploadChunk(
 			return nil
 		}
 		detected := DetectMime(fs.Name, fs.DeclaredMime, sniffBuf[:sniffN])
+		if sess.e2ee {
+			detected = "application/octet-stream"
+		}
 		fs.DetectedMime = detected
 		mimeChecked = true
-		if sess.kind == KindImg && !strings.HasPrefix(detected, "image/") {
+		if sess.kind == KindImg && !sess.e2ee && !strings.HasPrefix(detected, "image/") {
 			return &UploadMediaTypeError{
 				Filename:     fs.Name,
 				DetectedMime: detected,
@@ -938,7 +961,10 @@ func (s *Store) CompleteChunkedUpload(ctx context.Context, uploadID, uploadToken
 		if mimeType == "" {
 			mimeType = "application/octet-stream"
 		}
-		if sess.kind == KindImg && !strings.HasPrefix(mimeType, "image/") {
+		if sess.e2ee {
+			mimeType = "application/octet-stream"
+		}
+		if sess.kind == KindImg && !sess.e2ee && !strings.HasPrefix(mimeType, "image/") {
 			return ItemView{}, "", &UploadMediaTypeError{
 				Filename:     fs.Name,
 				DetectedMime: mimeType,
@@ -966,6 +992,8 @@ func (s *Store) CompleteChunkedUpload(ctx context.Context, uploadID, uploadToken
 		TTLSeconds:    sess.ttlSeconds,
 		MaxDownloads:  sess.maxDownloads,
 		BurnAfterRead: sess.burnAfterRead,
+		E2EE:          sess.e2ee,
+		E2EEMeta:      sess.e2eeMeta,
 		ClientIP:      sess.clientIP,
 	}
 
@@ -1079,6 +1107,8 @@ func (sess *chunkedUploadSession) saveMetadataLocked(expiresAt time.Time) error 
 		HasPassword:   sess.hasPassword,
 		PasswordSalt:  sess.passwordSalt,
 		PasswordHash:  sess.passwordHash,
+		E2EE:          sess.e2ee,
+		E2EEMeta:      sess.e2eeMeta,
 		ClientIP:      sess.clientIP,
 		ChunkSize:     sess.chunkSize,
 		TotalSize:     sess.totalSize,
@@ -1237,7 +1267,11 @@ func (s *Store) loadChunkedSessions() {
 				if snN > 0 {
 					h.Write(sniff[:snN])
 					if fs.DetectedMime == "" {
-						fs.DetectedMime = DetectMime(fs.Name, fs.DeclaredMime, sniff[:snN])
+						if snap.E2EE {
+							fs.DetectedMime = "application/octet-stream"
+						} else {
+							fs.DetectedMime = DetectMime(fs.Name, fs.DeclaredMime, sniff[:snN])
+						}
 					}
 				}
 				if diskSize > int64(snN) {
@@ -1284,6 +1318,8 @@ func (s *Store) loadChunkedSessions() {
 			hasPassword:   snap.HasPassword,
 			passwordSalt:  snap.PasswordSalt,
 			passwordHash:  snap.PasswordHash,
+			e2ee:          snap.E2EE,
+			e2eeMeta:      snap.E2EEMeta,
 			clientIP:      snap.ClientIP,
 			chunkSize:     chunkSz,
 			totalSize:     snap.TotalSize,

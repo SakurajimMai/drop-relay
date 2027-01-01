@@ -1764,6 +1764,105 @@
       'Seleccionar comentario',
       'Sélectionner le retour',
       'Feedback-Eintrag auswählen'
+    ],
+    '零知识加密': [
+      'Zero-Knowledge E2EE',
+      'ゼロ知識暗号化',
+      '영지식 암호화',
+      '零知識加密',
+      'Cifrado E2EE',
+      'Chiffrement E2EE',
+      'Zero-Knowledge-E2EE'
+    ],
+    '提取码模式与防遍历 / 密码防爆破策略': [
+      'Pickup Code Entropy & Anti-Enumeration / Brute-Force Protection',
+      '受取コード形式と総当たりスキャン・パスワード爆破防止ポリシー',
+      '추출 코드 모드 및 무차별 스캔 · 암호 브루트포스 방어 정책',
+      '提取碼模式與防遍歷 / 密碼防爆破策略',
+      'Modo de código y protección contra enumeración y fuerza bruta',
+      'Mode de code et protection anti-énumération / force brute',
+      'Abholcode-Modus & Schutz gegen Scan / Passwort-Brute-Force'
+    ],
+    '新生成提取码模式 (pin_code_mode)': [
+      'New Pickup Code Mode (pin_code_mode)',
+      '新規受取コード生成モード (pin_code_mode)',
+      '신규 추출 코드 생성 모드 (pin_code_mode)',
+      '新產生提取碼模式 (pin_code_mode)',
+      'Modo de generación de códigos (pin_code_mode)',
+      'Mode de génération des codes (pin_code_mode)',
+      'Neuer Abholcode-Modus (pin_code_mode)'
+    ],
+    '4 位纯数字（默认 · 极简跨屏体验）': [
+      '4-Digit Numeric (Default · Fast cross-screen input)',
+      '4桁数字（標準・クロスデバイス高速入力）',
+      '4자리 숫자 (기본 · 간편한 기기 간 입력)',
+      '4 位純數字（預設 · 極簡跨螢幕體驗）',
+      '4 dígitos numéricos (Predeterminado · Rápido)',
+      '4 chiffres numériques (Par défaut · Saisie rapide)',
+      '4-stellig numerisch (Standard · Schnelleingabe)'
+    ],
+    '6 位纯数字（公网防扫推荐 · 100 万空间）': [
+      '6-Digit Numeric (Recommended for public web · 1M space)',
+      '6桁数字（公開サイト推奨・100万通り）',
+      '6자리 숫자 (공인 서버 권장 · 100만 조합)',
+      '6 位純數字（公網防掃推薦 · 100 萬空間）',
+      '6 dígitos numéricos (Recomendado público · 1M espacio)',
+      '6 chiffres numériques (Recommandé public · 1M espace)',
+      '6-stellig numerisch (Öffentlich empfohlen · 1 Mio. Raum)'
+    ],
+    '6 位高熵字母数字（最高安全 · 10 亿空间）': [
+      '6-Char Alphanumeric (Maximum security · 1B+ space)',
+      '6文字英数字（最高セキュリティ・10億通り以上）',
+      '6자리 영숫자 혼합 (최고 보안 · 10억 조합 이상)',
+      '6 位高熵字母數字（最高安全 · 10 億空間）',
+      '6 caracteres alfanuméricos (Máxima seguridad · 1.000M+)',
+      '6 caractères alphanumériques (Sécurité max · 1 Md+)',
+      '6 Zeichen alphanumerisch (Maximale Sicherheit · 1 Mrd.+)'
+    ],
+    '切换后新上传立即采用新模式，历史未过期的 4 位 / 6 位提取码仍可正常提取': [
+      'Applies immediately to new uploads; existing unexpired 4- or 6-char codes remain valid',
+      '切替後の新規アップロードに即時反映され、既存の有効な4桁・6文字コードも引き続き受取可能です',
+      '변경 즉시 새 업로드에 적용되며, 기존 만료 전 4자리/6자리 코드도 정상 추출됩니다',
+      '切換後新上傳立即採用新模式，歷史未過期的 4 位 / 6 位提取碼仍可正常提取',
+      'Se aplica al instante a nuevas subidas; los códigos previos de 4 o 6 caracteres siguen activos',
+      'S’applique immédiatement aux nouveaux envois ; les anciens codes à 4 ou 6 caractères restent valides',
+      'Gilt sofort für neue Uploads; bestehende 4- oder 6-stellige Codes bleiben abrufbar'
+    ],
+    '单 IP 窗口提取失败封禁阈值 (次)': [
+      'Per-IP Failed Extraction Lockout Threshold (count)',
+      '単一IPのウィンドウ内受取失敗ロック閾値 (回)',
+      '단일 IP 윈도우 내 추출 실패 차단 임계치 (회)',
+      '單 IP 視窗提取失敗封鎖閾值 (次)',
+      'Umbral de bloqueo por fallos de extracción por IP',
+      'Seuil de blocage d’échecs de retrait par IP',
+      'Sperrschwelle für fehlgeschlagene Abrufe pro IP'
+    ],
+    '探测无效提取码或输错密码达阈值即触发指数退避封禁；填 0 不限制（默认 15 次）': [
+      'Exponential lockout triggers after this many invalid PIN probes or wrong passwords; 0 = unlimited (default 15)',
+      '無効コード探索やパスワード誤入力が閾値に達すると指数バックオフ封鎖を発動（0は無制限、標準15回）',
+      '잘못된 추출 코드 조회 또는 암호 실패 누적 시 지수 백오프 차단 발동; 0은 무제한 (기본 15회)',
+      '探測無效提取碼或輸錯密碼達閾值即觸發指數退避封鎖；填 0 不限制（預設 15 次）',
+      'Bloqueo exponencial al alcanzar este número de códigos o claves fallidas; 0 = sin límite (15 por defecto)',
+      'Verrouillage exponentiel après ce nombre de codes ou mots de passe erronés ; 0 = illimité (15 par défaut)',
+      'Exponentielle Sperre ab dieser Anzahl ungültiger Codes oder Passwörter; 0 = unbegrenzt (Standard 15)'
+    ],
+    '提取防扫统计时间窗口 (秒)': [
+      'Anti-Enumeration Sliding Window (sec)',
+      'スキャン防止集計ウィンドウ (秒)',
+      '스캔 방지 집계 시간 윈도우 (초)',
+      '提取防掃統計時間視窗 (秒)',
+      'Ventana de tiempo anti-enumeración (seg)',
+      'Fenêtre glissante anti-énumération (s)',
+      'Anti-Scan-Zeitfenster (Sek.)'
+    ],
+    '默认 60 秒滑动窗口，同时防护网页接口与免密 MCP 探测': [
+      'Default 60s sliding window; protects both Web REST APIs and passwordless MCP probes',
+      '標準60秒のスライディングウィンドウ。Web APIと認証なしMCP探索の両方を保護します',
+      '기본 60초 슬라이딩 윈도우; 웹 API 및 무인증 MCP 조회를 동시에 보호합니다',
+      '預設 60 秒滑動視窗，同時防護網頁介面與免密 MCP 探測',
+      'Ventana deslizante de 60 s por defecto; protege tanto Web API como MCP sin token',
+      'Fenêtre glissante de 60 s par défaut ; protège à la fois l’API Web et MCP sans jeton',
+      'Standard 60-Sek.-Fenster; schützt sowohl Web-APIs als auch tokenlose MCP-Abfragen'
     ]
   };
 

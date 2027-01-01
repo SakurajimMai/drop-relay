@@ -35,6 +35,9 @@ type PolicyConfig struct {
 	IPMaxActiveItems        int    `json:"ip_max_active_items"`
 	IPMaxActiveMB           int64  `json:"ip_max_active_mb"`
 	IPUploadMaxMB           int64  `json:"ip_upload_max_mb"`
+	IPExtractFailLimit      int    `json:"ip_extract_fail_limit"`
+	IPExtractWindowSeconds  int    `json:"ip_extract_window_seconds"`
+	PinCodeMode             string `json:"pin_code_mode"`
 	FeedbackEnabled         bool   `json:"feedback_enabled"`
 	FeedbackAutoPublic      bool   `json:"feedback_auto_public"`
 	FeedbackMaxChars        int    `json:"feedback_max_chars"`
@@ -126,6 +129,18 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 	if ipUploadMaxMB < 0 {
 		ipUploadMaxMB = 10240
 	}
+	ipExtractWindowSec := cfg.IPExtractWindowSec
+	if ipExtractWindowSec < 10 {
+		ipExtractWindowSec = 60
+	}
+	ipExtractFailLimit := cfg.IPExtractFailLimit
+	if ipExtractFailLimit < 0 {
+		ipExtractFailLimit = 15
+	}
+	pinMode, ok := config.NormalizePinCodeMode(cfg.PinCodeMode)
+	if !ok {
+		pinMode = "4d"
+	}
 
 	return PolicyConfig{
 		SiteTitle:               DefaultSiteTitle,
@@ -150,6 +165,9 @@ func PolicyFromConfig(cfg config.Config) PolicyConfig {
 		IPMaxActiveItems:        ipMaxActive,
 		IPMaxActiveMB:           ipMaxActiveMB,
 		IPUploadMaxMB:           ipUploadMaxMB,
+		IPExtractFailLimit:      ipExtractFailLimit,
+		IPExtractWindowSeconds:  ipExtractWindowSec,
+		PinCodeMode:             pinMode,
 		FeedbackEnabled:         true,
 		FeedbackAutoPublic:      true,
 		FeedbackMaxChars:        1000,
@@ -249,6 +267,22 @@ func (p PolicyConfig) ValidateAndNormalize() (PolicyConfig, error) {
 	if p.IPUploadMaxMB < 0 || p.IPUploadMaxMB > 1048576 {
 		return PolicyConfig{}, errors.New("单 IP 窗口累计上传流量上限需在 0 ~ 1048576 MB 之间（0 表示不限制）")
 	}
+
+	if p.IPExtractWindowSeconds == 0 {
+		p.IPExtractWindowSeconds = 60
+	}
+	if p.IPExtractWindowSeconds < 10 || p.IPExtractWindowSeconds > 86400 {
+		return PolicyConfig{}, errors.New("单 IP 提取防扫统计窗口需在 10 ~ 86400 秒之间")
+	}
+	if p.IPExtractFailLimit < 0 || p.IPExtractFailLimit > 10000 {
+		return PolicyConfig{}, errors.New("单 IP 窗口提取失败封禁阈值需在 0 ~ 10000 次之间（0 表示不限制）")
+	}
+
+	normPinMode, ok := config.NormalizePinCodeMode(p.PinCodeMode)
+	if !ok {
+		return PolicyConfig{}, errors.New("提取码生成模式无效（仅支持 4d 四位数字、6d 六位数字或 6a 六位字母数字）")
+	}
+	p.PinCodeMode = normPinMode
 
 	if p.FeedbackMaxChars == 0 {
 		p.FeedbackMaxChars = 1000

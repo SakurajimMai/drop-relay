@@ -262,10 +262,11 @@ func (s *Server) handleAdminListItems(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/admin/items/{code}
 func (s *Server) handleAdminDestroyItem(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
-	if !validateCode(code) {
-		s.logAudit(r, audit.CategoryAdmin, audit.ActionItemForceDestroy, audit.ActorAdmin, code, audit.StatusFailed, "reason=invalid_code")
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "无效的 4 位提取码", "", nil)
+	rawCode := r.PathValue("code")
+	code, ok := normalizeRequestPinCode(rawCode)
+	if !ok {
+		s.logAudit(r, audit.CategoryAdmin, audit.ActionItemForceDestroy, audit.ActorAdmin, rawCode, audit.StatusFailed, "reason=invalid_code")
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "无效的提取码格式", "", nil)
 		return
 	}
 	if err := s.store.ForceDestroy(code); err != nil {
@@ -302,19 +303,23 @@ func (s *Server) handleAdminBatchDestroyItems(w http.ResponseWriter, r *http.Req
 	seen := make(map[string]bool, len(req.Codes))
 	var validCodes []string
 	for _, raw := range req.Codes {
-		c := strings.TrimSpace(raw)
-		if c == "" || seen[c] {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
 			continue
 		}
-		if !validateCode(c) {
-			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, fmt.Sprintf("包含无效的 4 位提取码: %s", c), "", nil)
+		c, ok := normalizeRequestPinCode(trimmed)
+		if !ok {
+			writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, fmt.Sprintf("包含无效的提取码: %s", trimmed), "", nil)
 			return
+		}
+		if seen[c] {
+			continue
 		}
 		seen[c] = true
 		validCodes = append(validCodes, c)
 	}
 	if len(validCodes) == 0 {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "未提供有效的 4 位提取码", "", nil)
+		writeAPIError(w, http.StatusBadRequest, ErrCodeEmptyContent, "未提供有效的提取码", "", nil)
 		return
 	}
 

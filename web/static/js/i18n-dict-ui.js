@@ -2,6 +2,314 @@
 // Tuple order for each zh-CN source key: [en, ja, ko, zh-TW, es, fr, de]
 (function () {
   const UI_PHRASES = {
+    // Public controls and user guide
+    '加密模块不可用，已停止上传': [
+      'Encryption unavailable. Upload stopped.',
+      '暗号化できないため、アップロードを停止しました。',
+      '암호화를 사용할 수 없어 업로드를 중지했습니다.',
+      '無法使用加密功能，已停止上傳',
+      'Cifrado no disponible. Se ha detenido la subida.',
+      'Chiffrement indisponible. Envoi interrompu.',
+      'Verschlüsselung nicht verfügbar. Upload gestoppt.'
+    ],
+    '二维码不可用，请复制链接': [
+      'QR code unavailable. Copy the link instead.',
+      'QR コードを表示できません。リンクをコピーしてください。',
+      'QR 코드를 표시할 수 없습니다. 링크를 복사하세요.',
+      '無法顯示 QR 碼，請複製連結',
+      'El código QR no está disponible. Copia el enlace.',
+      'Code QR indisponible. Copiez le lien.',
+      'QR-Code nicht verfügbar. Bitte den Link kopieren.'
+    ],
+    '同网发现': ['Discover', '自動検出', '기기 검색', '同網探索', 'Detectar', 'Détecter', 'Suche'],
+    '设备': ['Devices', '端末', '기기', '裝置', 'Equipos', 'Appareils', 'Geräte'],
+    '聊天': ['Chat', 'チャット', '채팅', '聊天', 'Chat', 'Discussion', 'Chat'],
+    '使用文档': ['User guide', '使い方', '사용 가이드', '使用文件', 'Guía de uso', 'Guide d’utilisation', 'Anleitung'],
+    '文件、图片与文本中转、加密提取、设备互传和 MCP 接入指南。': [
+      'Learn how to share files, images and text, open encrypted links, pair devices and set up MCP.',
+      'ファイル・画像・テキストの共有、暗号化したデータの受け取り、端末のペアリングと MCP 接続の手順。',
+      '파일, 이미지, 텍스트 공유와 암호화된 데이터 받기, 기기 연결 및 MCP 설정 방법을 안내합니다.',
+      '檔案、圖片與文字中轉、加密提取、裝置互傳和 MCP 接入指南。',
+      'Cómo compartir archivos, imágenes y texto, abrir enlaces cifrados, conectar dispositivos y configurar MCP.',
+      'Partage de fichiers, d’images et de texte, ouverture de liens chiffrés, association d’appareils et configuration de MCP.',
+      'Dateien, Bilder und Texte teilen, verschlüsselte Links öffnen, Geräte koppeln und MCP einrichten.'
+    ],
+    '文件中转': ['Files', 'ファイル', '파일', '檔案中轉', 'Archivos', 'Fichiers', 'Dateien'],
+    '图片中转': ['Images', '画像', '이미지', '圖片中轉', 'Imágenes', 'Images', 'Bilder'],
+    '文本中转': ['Text', 'テキスト', '텍스트', '文字中轉', 'Texto', 'Texte', 'Text'],
+    '提取与安全': ['Access and security', '受け取りと保護', '받기 및 보안', '提取與安全', 'Acceso y seguridad', 'Accès et sécurité', 'Abruf und Schutz'],
+    '设备互传': ['Device transfer', '端末間転送', '기기 간 전송', '裝置互傳', 'Entre dispositivos', 'Entre appareils', 'Gerätetransfer'],
+    'MCP 接入': ['MCP setup', 'MCP 接続', 'MCP 연결', 'MCP 接入', 'Configurar MCP', 'Configurer MCP', 'MCP einrichten'],
+    '意见反馈': ['Feedback', 'フィードバック', '의견 보내기', '意見回饋', 'Comentarios', 'Avis', 'Feedback'],
+    '拖入任意格式的文件，或选择整个文件夹。展开「上传限制」可查看当前的大小、数量和 IP 配额。': [
+      'Drop files of any type or choose a folder. Open Upload limits to see size, count and IP quotas for this site.',
+      '形式を問わずファイルをドロップするか、フォルダーを選びます。アップロード制限で容量、件数、IP ごとの上限を確認できます。',
+      '형식에 관계없이 파일을 끌어 놓거나 폴더를 선택하세요. 업로드 제한에서 크기, 수량 및 IP별 한도를 확인할 수 있습니다.',
+      '拖入任意格式的檔案，或選擇整個資料夾。展開「上傳限制」可查看目前的大小、數量與 IP 配額。',
+      'Arrastra archivos de cualquier formato o elige una carpeta. Abre los límites de subida para ver el tamaño, la cantidad y las cuotas por IP.',
+      'Déposez des fichiers de tout format ou choisissez un dossier. Dépliez les limites d’envoi pour consulter les plafonds de taille, de nombre et par IP.',
+      'Dateien beliebigen Formats ablegen oder einen Ordner wählen. Unter Upload-Limits stehen die Grenzen für Größe, Anzahl und IP-Adresse.'
+    ],
+    '大文件会自动分片上传。中断后，在同一浏览器重新选择原文件，匹配到进度后即可续传。': [
+      'Large uploads are split into chunks. After an interruption, select the same files in the same browser to resume from the saved progress.',
+      '大きなファイルは自動的に分割して送信します。中断したら、同じブラウザーで元のファイルを再選択して再開します。',
+      '대용량 파일은 자동으로 분할됩니다. 중단되면 같은 브라우저에서 원본 파일을 다시 선택해 이어 올리세요.',
+      '大檔案會自動分段上傳。中斷後，在同一瀏覽器重新選擇原檔案，找到進度後即可續傳。',
+      'Los archivos grandes se suben por partes. Tras una interrupción, vuelve a elegir los mismos archivos en el mismo navegador para reanudar la subida.',
+      'Les gros fichiers sont envoyés par blocs. Après une interruption, sélectionnez les mêmes fichiers dans le même navigateur pour reprendre l’envoi.',
+      'Große Dateien werden in Teilen hochgeladen. Nach einer Unterbrechung dieselben Dateien im selben Browser erneut auswählen, um fortzufahren.'
+    ],
+    '接收方可下载单个文件，或勾选多个文件打包为 ZIP。仅可提取一次时，建议一次下载全部。': [
+      'Download a single file or select several for a ZIP. For a one-time transfer, download everything together.',
+      '個別にダウンロードするか、複数選択して ZIP で保存できます。受け取りが 1 回限りの場合は一括保存してください。',
+      '개별 파일을 받거나 여러 파일을 선택해 ZIP으로 받을 수 있습니다. 한 번만 받을 수 있다면 한꺼번에 저장하세요.',
+      '接收方可下載單一檔案，或勾選多個檔案打包為 ZIP。僅可提取一次時，建議一次下載全部。',
+      'Descarga un archivo o selecciona varios para crear un ZIP. Si solo se permite una descarga, guarda todo junto.',
+      'Téléchargez un fichier ou regroupez votre sélection dans un ZIP. En cas d’accès unique, téléchargez tout en une fois.',
+      'Einzelne Dateien oder eine Auswahl als ZIP herunterladen. Bei einmaligem Abruf am besten alles zusammen speichern.'
+    ],
+    '拖入多张图片，或用 Ctrl+V 粘贴截图。提取后可逐张预览、保存原图，或打包下载。': [
+      'Drop multiple images or paste a screenshot with Ctrl+V. Browse the gallery, save originals or download a ZIP.',
+      '複数の画像をドロップするか、Ctrl+V でスクリーンショットを貼り付けます。受け取り後にプレビュー、原寸保存、ZIP 保存ができます。',
+      '이미지를 여러 장 끌어 놓거나 Ctrl+V로 스크린샷을 붙여 넣으세요. 미리 보기, 원본 저장, ZIP 다운로드가 가능합니다.',
+      '拖入多張圖片，或用 Ctrl+V 貼上截圖。提取後可逐張預覽、儲存原圖或打包下載。',
+      'Arrastra varias imágenes o pega una captura con Ctrl+V. Revisa la galería, guarda originales o descarga un ZIP.',
+      'Déposez plusieurs images ou collez une capture avec Ctrl+V. Parcourez la galerie, enregistrez les originaux ou téléchargez un ZIP.',
+      'Mehrere Bilder ablegen oder einen Screenshot mit Strg+V einfügen. Die Galerie bietet Vorschau, Originale und einen ZIP-Download.'
+    ],
+    '粘贴文本或代码，换行和缩进会保留。接收方可复制全文或下载 .txt 文件。': [
+      'Paste text or code. Line breaks and indentation are preserved. The recipient can copy the text or save a .txt file.',
+      'テキストやコードの改行とインデントを保持します。受け取ったら全文コピーまたは .txt で保存できます。',
+      '텍스트나 코드를 붙여 넣으면 줄바꿈과 들여쓰기가 유지됩니다. 전체 복사 또는 .txt 저장이 가능합니다.',
+      '貼上文字或程式碼，換行與縮排會保留。接收方可複製全文或下載 .txt 檔案。',
+      'Pega texto o código. Se conservan los saltos de línea y la sangría. Puedes copiar el texto o guardarlo en un archivo .txt.',
+      'Collez du texte ou du code. Les sauts de ligne et les retraits sont conservés. Le destinataire peut copier le texte ou enregistrer un fichier .txt.',
+      'Text oder Code einfügen. Zeilenumbrüche und Einrückungen bleiben erhalten. Der Inhalt lässt sich kopieren oder als .txt speichern.'
+    ],
+    '选好有效期并上传，分享提取码、链接或二维码。接收方可在侧栏输入 4 位或 6 位提取码，也可直接粘贴完整链接。': [
+      'Choose an expiry time and upload, then share the code, link or QR code. Enter the 4- or 6-character code in the sidebar or paste the full link.',
+      '有効期間を選んで送信し、受取コード、リンク、QR コードのいずれかを共有します。サイドバーに 4 桁または 6 桁のコードかリンク全体を入力します。',
+      '유효 기간을 설정하고 업로드한 뒤 코드, 링크 또는 QR 코드를 공유하세요. 사이드바에 4자 또는 6자 코드를 입력하거나 전체 링크를 붙여 넣으세요.',
+      '選好有效期並上傳，分享提取碼、連結或 QR 碼。接收方可在側欄輸入 4 位或 6 位提取碼，或貼上完整連結。',
+      'Elige la duración, sube el contenido y comparte el código, el enlace o el QR. En la barra lateral, escribe el código de 4 o 6 caracteres o pega el enlace completo.',
+      'Choisissez la durée, envoyez le contenu et partagez le code, le lien ou le QR code. Dans la barre latérale, saisissez le code à 4 ou 6 caractères ou collez le lien entier.',
+      'Gültigkeit wählen, hochladen und Code, Link oder QR-Code teilen. In der Seitenleiste den 4- oder 6-stelligen Code eingeben oder den gesamten Link einfügen.'
+    ],
+    '到期或用完提取次数后，内容会自动清理。开启阅后即焚后只能提取一次。清空本机记录不会删除服务器上的内容。': [
+      'Items are removed after expiry or the last allowed use. Burn after reading allows one retrieval. Clearing local history leaves server copies in place.',
+      '期限切れや回数上限で自動削除されます。閲覧後消去の場合は一度だけ受け取れます。端末の履歴を消してもサーバー上のデータは残ります。',
+      '만료되거나 횟수를 모두 쓰면 자동 삭제됩니다. 읽은 후 삭제를 켜면 한 번만 받을 수 있습니다. 로컬 기록을 지워도 서버의 내용은 남습니다.',
+      '到期或用完提取次數後，內容會自動清理。開啟閱後即焚後只能提取一次。清空本機記錄不會刪除伺服器上的內容。',
+      'Los datos se borran al caducar o agotar los usos. La lectura única permite un solo acceso. Borrar el historial local conserva la copia del servidor.',
+      'Les données sont supprimées à expiration ou après le dernier accès autorisé. La lecture unique permet un seul accès. Vider l’historique local conserve la copie sur le serveur.',
+      'Nach Ablauf der Frist oder dem letzten erlaubten Abruf werden Inhalte gelöscht. Einmalabruf erlaubt nur einen Zugriff. Das Leeren des lokalen Verlaufs lässt die Serverkopie bestehen.'
+    ],
+    '设置访问密码后，请单独告知接收方。开启端到端加密时，浏览器会在上传前加密内容。请保存含 #key 的完整链接或密钥，丢失后无法恢复。': [
+      'Share the access password separately. With end-to-end encryption, the browser encrypts content before upload. Keep the full link including #key or save the key separately. A lost key cannot be recovered.',
+      'アクセス用パスワードは別途伝えます。エンドツーエンド暗号化ではブラウザーが送信前に暗号化します。#key を含むリンク全体または鍵を保存してください。鍵は再発行できません。',
+      '접근 비밀번호는 따로 전달하세요. 종단 간 암호화를 켜면 브라우저가 업로드 전에 내용을 암호화합니다. #key가 포함된 전체 링크나 키를 보관하세요. 분실한 키는 복구할 수 없습니다.',
+      '請另外告知接收方存取密碼。開啟端對端加密時，瀏覽器會在上傳前加密內容。請保留含 #key 的完整連結或金鑰，遺失後無法復原。',
+      'Envía la contraseña por separado. Con el cifrado de extremo a extremo, el navegador cifra el contenido antes de subirlo. Guarda el enlace completo con #key o la clave. Una clave perdida no se puede recuperar.',
+      'Transmettez le mot de passe séparément. Le chiffrement de bout en bout s’effectue dans le navigateur avant l’envoi. Conservez le lien entier avec #key ou la clé. Toute clé perdue est irrécupérable.',
+      'Das Passwort getrennt mitteilen. Bei Ende-zu-Ende-Verschlüsselung verschlüsselt der Browser vor dem Upload. Den vollständigen Link mit #key oder den Schlüssel aufbewahren. Verlorene Schlüssel sind nicht wiederherstellbar.'
+    ],
+    '两台设备都打开设备互传，扫码或输入对方的 6 位 ID。双方都开启同网自动发现时，可在同一网络下自动配对。': [
+      'Open Device transfer on both devices. Scan the QR code or enter the other device’s 6-digit ID. On the same network, enable discovery on both devices to pair automatically.',
+      '両方の端末で端末間転送を開き、QR コードをスキャンするか相手の 6 桁の ID を入力します。同じネットワークで双方が自動検出を有効にすると自動でペアリングします。',
+      '양쪽에서 기기 간 전송을 열고 QR 코드를 스캔하거나 상대의 6자리 ID를 입력하세요. 같은 네트워크에서 두 기기 모두 자동 검색을 켜면 자동으로 연결됩니다.',
+      '兩台裝置都開啟裝置互傳，掃碼或輸入對方的 6 位 ID。雙方都開啟同網自動探索時，可在同一網路下自動配對。',
+      'Abre la transferencia en ambos dispositivos. Escanea el QR o introduce el ID de 6 dígitos del otro dispositivo. Activa la detección en ambos para vincularlos automáticamente en la misma red.',
+      'Ouvrez le transfert sur les deux appareils. Scannez le QR code ou saisissez l’identifiant à 6 chiffres de l’autre appareil. Activez la détection sur les deux pour les associer automatiquement sur le même réseau.',
+      'Auf beiden Geräten den Gerätetransfer öffnen. QR-Code scannen oder die sechsstellige ID der Gegenseite eingeben. Für automatisches Koppeln im selben Netz die Erkennung auf beiden Geräten einschalten.'
+    ],
+    '选择设备可单独发送，群发会发给所有已连接设备。可拖入文件或粘贴截图。若对方开启了接收确认，需等待对方接受。': [
+      'Choose a device for a private transfer. Broadcast sends to all connected devices. Drop files or paste screenshots. If confirmation is enabled, wait for the recipient to accept.',
+      '個別送信は端末を選択します。一斉送信では接続中の全端末に届きます。ファイルをドロップするか画像を貼り付けてください。受信確認が有効なら相手の承認を待ちます。',
+      '특정 기기를 선택하거나 연결된 모든 기기에 보낼 수 있습니다. 파일을 끌어 놓거나 스크린샷을 붙여 넣으세요. 받기 확인이 켜져 있으면 상대가 수락할 때까지 기다리세요.',
+      '選擇裝置可單獨傳送，群發會傳給所有已連線裝置。可拖入檔案或貼上截圖。若對方開啟了接收確認，需等待對方接受。',
+      'Elige un dispositivo para enviar en privado. La difusión llega a todos los conectados. Arrastra archivos o pega capturas. Si se exige confirmación, espera a que el destinatario acepte.',
+      'Sélectionnez un appareil pour un envoi individuel. La diffusion vise tous les appareils connectés. Déposez des fichiers ou collez des captures. Si la confirmation est activée, attendez l’accord du destinataire.',
+      'Ein Gerät wählen oder an alle verbundenen Geräte senden. Dateien ablegen oder Screenshots einfügen. Ist eine Bestätigung erforderlich, auf die Annahme warten.'
+    ],
+    '优先使用 WebRTC 直连，无法直连时可经服务器转发。手机锁屏可能导致传输暂停，亮屏后请返回原页面等待重连。': [
+      'Transfers prefer WebRTC and may use a server relay when a direct connection fails. Locking a phone can pause transfers. Return to the original tab to reconnect.',
+      'WebRTC で直接接続できない場合はサーバーで中継します。スマホのロックで中断した場合は元のタブに戻って再接続を待ちます。',
+      'WebRTC로 직접 연결할 수 없으면 서버가 중계할 수 있습니다. 화면 잠금으로 전송이 멈추면 원래 탭으로 돌아가 재연결을 기다리세요.',
+      '優先使用 WebRTC 直連，無法直連時可經伺服器轉發。手機鎖定螢幕可能暫停傳輸，請回到原分頁等待重新連線。',
+      'Se prioriza WebRTC. Si falla la conexión directa, el servidor puede retransmitir los datos. Si el bloqueo del móvil pausa el envío, vuelve a la pestaña original para reconectar.',
+      'WebRTC est prioritaire. Si la connexion directe échoue, le serveur peut relayer les données. En cas de pause au verrouillage du téléphone, revenez à l’onglet initial pour la reconnexion.',
+      'Wenn die direkte WebRTC-Verbindung fehlschlägt, kann der Server die Daten weiterleiten. Bei einer Pause durch die Bildschirmsperre den ursprünglichen Tab zur Wiederverbindung öffnen.'
+    ],
+    '选择客户端和传输方式，按站点要求填写令牌，再复制生成的 JSON 到客户端。配置可能包含令牌，请勿公开。': [
+      'Choose a client and transport, enter a token if required, then copy the JSON into your client. Keep the configuration private if it includes a token.',
+      'クライアントと接続方法を選び、必要ならトークンを入力して生成した JSON をクライアントにコピーします。トークンを含む設定は公開しないでください。',
+      '클라이언트와 전송 방식을 선택한 뒤 필요한 경우 토큰을 입력하고 생성된 JSON을 복사하세요. 토큰이 포함된 설정은 공개하지 마세요.',
+      '選擇用戶端與傳輸方式，依站點要求填寫權杖，再複製產生的 JSON 至用戶端。設定可能含權杖，請勿公開。',
+      'Elige el cliente y el transporte, añade un token si se requiere y copia el JSON al cliente. No compartas configuraciones que incluyan tokens.',
+      'Choisissez le client et le mode de transport. Ajoutez un jeton si nécessaire et copiez le JSON dans votre client. Ne publiez pas de configuration contenant un jeton.',
+      'Client und Transport wählen, bei Bedarf ein Token eingeben und das JSON in den Client kopieren. Konfigurationen mit Token vertraulich behandeln.'
+    ],
+    '通常选择 Streamable HTTP（/mcp）。旧客户端可用 SSE（/mcp/sse）。只有本地 Stdio 模式支持通过 local_path 上传本机文件。': [
+      'Use Streamable HTTP (/mcp) by default or SSE (/mcp/sse) for older clients. Only local Stdio can upload files using local_path.',
+      '通常は Streamable HTTP（/mcp）を選びます。旧クライアントは SSE（/mcp/sse）に対応します。local_path でのファイル送信はローカル Stdio のみです。',
+      '기본은 Streamable HTTP(/mcp)이며 구형 클라이언트는 SSE(/mcp/sse)를 사용할 수 있습니다. local_path는 로컬 Stdio에서만 지원합니다.',
+      '通常選擇 Streamable HTTP（/mcp）。舊版用戶端可用 SSE（/mcp/sse）。僅本機 Stdio 支援透過 local_path 上傳本機檔案。',
+      'Usa Streamable HTTP (/mcp) o SSE (/mcp/sse) para clientes antiguos. Solo Stdio local permite subir archivos mediante local_path.',
+      'Utilisez Streamable HTTP (/mcp) ou SSE (/mcp/sse) pour les anciens clients. Seul Stdio en local accepte les envois par local_path.',
+      'Streamable HTTP (/mcp) ist die Standardwahl. Ältere Clients können SSE (/mcp/sse) nutzen. Dateien per local_path hochzuladen ist nur mit lokalem Stdio möglich.'
+    ],
+    '选择类型并描述问题。标题、称呼和正文可能公开，联系方式和 IP 仅管理员可见。请用提交时的浏览器在「我的提交」查看进度。': [
+      'Choose a category and describe the issue. Your title, display name and message may be public. Only administrators see your contact details and IP. Check My submissions in the same browser for updates.',
+      '種類を選んで内容を記入します。タイトル、名前、本文は公開される場合があります。連絡先と IP は管理者のみ閲覧できます。同じブラウザーで自分の投稿を確認してください。',
+      '유형을 선택하고 내용을 작성하세요. 제목, 이름, 본문은 공개될 수 있으며 연락처와 IP는 관리자만 볼 수 있습니다. 같은 브라우저의 내 제출 내역에서 진행 상황을 확인하세요.',
+      '選擇類型並描述問題。標題、稱呼和內文可能公開，聯絡方式與 IP 僅管理員可見。請用提交時的瀏覽器在「我的提交」查看進度。',
+      'Elige una categoría y describe el problema. El título, el nombre y el texto pueden ser públicos. Solo los administradores ven tus datos de contacto e IP. Consulta tus envíos en el mismo navegador.',
+      'Choisissez une catégorie et décrivez le problème. Le titre, le nom et le texte peuvent être publics. Les coordonnées et l’IP sont réservées aux administrateurs. Consultez vos envois dans le même navigateur.',
+      'Kategorie wählen und Anliegen beschreiben. Titel, Name und Nachricht können öffentlich sein. Kontakt und IP sehen nur Administratoren. Den Status im selben Browser unter den eigenen Beiträgen prüfen.'
+    ],
+    '提取码或链接': ['Code or link', '受取コードかリンク', '코드 또는 링크', '提取碼或連結', 'Código o enlace', 'Code ou lien', 'Code oder Link'],
+    '站点状态': ['Site status', '稼働状況', '사이트 상태', '站點狀態', 'Estado del sitio', 'État du site', 'Systemstatus'],
+    '维护中，暂停上传，仍可提取。': [
+      'Maintenance in progress. Downloads remain available.',
+      'メンテナンス中です。受け取りは可能です。',
+      '점검 중입니다. 받기는 가능합니다.',
+      '維護中，暫停上傳，仍可提取。',
+      'En mantenimiento. Puedes seguir descargando.',
+      'Maintenance en cours. Les retraits restent disponibles.',
+      'Wartung läuft. Abrufe sind weiter möglich.'
+    ],
+    '上传': ['Upload', 'アップロード', '업로드', '上傳', 'Subir', 'Envoyer', 'Hochladen'],
+    '暂存': ['Save', '保存', '저장', '暫存', 'Guardar', 'Enregistrer', 'Speichern'],
+    '粘贴': ['Paste', '貼り付け', '붙여넣기', '貼上', 'Pegar', 'Coller', 'Einfügen'],
+    '输入或粘贴文本': ['Type or paste text', 'テキストを入力または貼り付け', '텍스트 입력 또는 붙여넣기', '輸入或貼上文字', 'Escribe o pega texto', 'Saisissez ou collez du texte', 'Text eingeben oder einfügen'],
+    '拖放或粘贴图片': ['Drop or paste images', '画像をドロップまたは貼り付け', '이미지 놓기 또는 붙여넣기', '拖放或貼上圖片', 'Arrastra o pega imágenes', 'Déposez ou collez des images', 'Bilder ablegen oder einfügen'],
+    '拖放文件或文件夹': ['Drop files or folders', 'ファイルやフォルダーをドロップ', '파일 또는 폴더 놓기', '拖放檔案或資料夾', 'Arrastra archivos o carpetas', 'Déposez des fichiers ou dossiers', 'Dateien oder Ordner ablegen'],
+    '选择图片': ['Choose images', '画像を選択', '이미지 선택', '選擇圖片', 'Elegir imágenes', 'Choisir des images', 'Bilder wählen'],
+    '选择文件': ['Choose files', 'ファイルを選択', '파일 선택', '選擇檔案', 'Elegir archivos', 'Fichiers', 'Dateien wählen'],
+    '选择文件夹': ['Choose folder', 'フォルダーを選択', '폴더 선택', '選擇資料夾', 'Elegir carpeta', 'Dossier', 'Ordner wählen'],
+    '上传限制': ['Upload limits', 'アップロード制限', '업로드 제한', '上傳限制', 'Límites de subida', 'Limites d’envoi', 'Upload-Limits'],
+    '存储用量': ['Storage used', '使用状況', '저장소 사용량', '儲存用量', 'Uso del espacio', 'Espace utilisé', 'Speicherbelegung'],
+    '有效期': ['Expires in', '有効期間', '유효 기간', '有效期', 'Caduca en', 'Durée', 'Gültigkeit'],
+    '提取次数': ['Download limit', '受取回数', '받기 횟수', '提取次數', 'Límite de descargas', 'Nombre de retraits', 'Abruflimit'],
+    '不限次数': ['Unlimited', '無制限', '무제한', '不限次數', 'Sin límite', 'Illimité', 'Unbegrenzt'],
+    '端到端加密': ['End-to-end encryption', 'エンドツーエンド暗号化', '종단 간 암호화', '端對端加密', 'Cifrado de extremo a extremo', 'Chiffrement de bout en bout', 'Ende-zu-Ende-Verschlüsselung'],
+    '访问密码（至少 4 位）': ['Password (4+ characters)', 'パスワード（4 文字以上）', '비밀번호(4자 이상)', '存取密碼（至少 4 位）', 'Contraseña (mín. 4 caracteres)', 'Mot de passe (4 caractères min.)', 'Passwort (mind. 4 Zeichen)'],
+    '请保存含密钥的链接，密钥丢失后无法解密。': [
+      'Keep the link with the key. A lost key cannot be recovered.',
+      '鍵付きリンクを保存してください。鍵を失うと復号できません。',
+      '키가 포함된 링크를 보관하세요. 키를 잃으면 복호화할 수 없습니다.',
+      '請儲存含金鑰的連結，金鑰遺失後無法解密。',
+      'Guarda el enlace con la clave. Sin ella no podrás descifrar los datos.',
+      'Gardez le lien avec la clé. Sans elle, le déchiffrement sera impossible.',
+      'Link mit Schlüssel aufbewahren. Ohne ihn ist keine Entschlüsselung möglich.'
+    ],
+    '生成提取码': ['Create code', '受取コードを発行', '코드 생성', '產生提取碼', 'Crear código', 'Générer un code', 'Code erstellen'],
+    '上传并生成提取码': ['Upload and get code', 'アップロードしてコードを発行', '업로드 및 코드 생성', '上傳並產生提取碼', 'Subir y obtener código', 'Envoyer et obtenir le code', 'Hochladen und Code erhalten'],
+    '已启用端到端加密': ['End-to-end encrypted', '暗号化済み', '종단 간 암호화됨', '已啟用端對端加密', 'Cifrado de extremo a extremo', 'Chiffrement de bout en bout activé', 'Ende-zu-Ende verschlüsselt'],
+    '链接和二维码含密钥。只分享提取码时，请另发密钥。': [
+      'The link and QR code include the key. Send the key separately if you share only the code.',
+      'リンクと QR コードには鍵が含まれます。受取コードだけを送る場合は鍵も別途共有してください。',
+      '링크와 QR 코드에는 키가 포함됩니다. 코드만 공유하면 키도 따로 보내세요.',
+      '連結和 QR 碼含金鑰。僅分享提取碼時，請另傳金鑰。',
+      'El enlace y el QR incluyen la clave. Si compartes solo el código, envía la clave aparte.',
+      'Le lien et le QR code incluent la clé. Si vous partagez le code seul, transmettez la clé à part.',
+      'Link und QR-Code enthalten den Schlüssel. Bei Weitergabe des Codes den Schlüssel separat senden.'
+    ],
+    '已生成提取码': ['Code ready', 'コード発行済み', '코드 생성 완료', '已產生提取碼', 'Código listo', 'Code créé', 'Code erstellt'],
+    '复制含密钥链接': ['Copy link with key', '鍵付きリンクをコピー', '키 포함 링크 복사', '複製含金鑰連結', 'Copiar enlace con clave', 'Copier le lien avec clé', 'Link mit Schlüssel kopieren'],
+    '复制链接': ['Copy link', 'リンクをコピー', '링크 복사', '複製連結', 'Copiar enlace', 'Copier le lien', 'Link kopieren'],
+    '仅可提取一次，提取后将自动销毁。': [
+      'One use only. This item will be deleted after retrieval.',
+      '受け取りは 1 回限りです。受け取り後に削除されます。',
+      '한 번만 받을 수 있으며 이후 자동 삭제됩니다.',
+      '僅可提取一次，提取後將自動銷毀。',
+      'Un solo uso. El contenido se borrará al recuperarlo.',
+      'Accès unique. Le contenu sera supprimé après le retrait.',
+      'Nur einmal abrufbar. Danach wird der Inhalt gelöscht.'
+    ],
+    '确认提取': ['Confirm retrieval', '受け取る', '받기 확인', '確認提取', 'Confirmar acceso', 'Confirmer le retrait', 'Abruf bestätigen'],
+    '本机记录': ['Local history', '端末の履歴', '로컬 기록', '本機記錄', 'Historial local', 'Historique local', 'Lokaler Verlauf'],
+    '重新选择原文件即可续传。': [
+      'Select the original files to resume.',
+      '元のファイルを選んで再開します。',
+      '원본 파일을 선택해 이어 올리세요.',
+      '重新選擇原檔案即可續傳。',
+      'Elige los archivos originales para reanudar.',
+      'Sélectionnez les fichiers d’origine pour reprendre.',
+      'Zum Fortsetzen die Originaldateien wählen.'
+    ],
+    '未完成的上传': ['Unfinished upload', '未完了のアップロード', '미완료 업로드', '未完成的上傳', 'Subida pendiente', 'Envoi interrompu', 'Unvollständiger Upload'],
+    '粘贴密钥或完整分享链接，在本机解密。': [
+      'Paste the key or full link to decrypt locally.',
+      '鍵かリンク全体を貼り付けて端末で復号します。',
+      '키 또는 전체 링크를 붙여 넣어 로컬에서 복호화하세요.',
+      '貼上金鑰或完整分享連結，在本機解密。',
+      'Pega la clave o el enlace completo para descifrar en tu dispositivo.',
+      'Collez la clé ou le lien entier pour déchiffrer en local.',
+      'Schlüssel oder vollständigen Link zum lokalen Entschlüsseln einfügen.'
+    ],
+    '解密密钥或链接': ['Key or link', '復号鍵またはリンク', '키 또는 링크', '解密金鑰或連結', 'Clave o enlace', 'Clé ou lien', 'Schlüssel oder Link'],
+    '扫码或输入对方 ID 配对': [
+      'Scan a QR code or enter a device ID',
+      'QR コードか相手の ID でペアリング',
+      'QR 스캔 또는 기기 ID로 연결',
+      '掃碼或輸入對方 ID 配對',
+      'Escanea el QR o escribe el ID',
+      'Scannez le QR code ou entrez l’identifiant',
+      'QR-Code scannen oder Geräte-ID eingeben'
+    ],
+    '暂无消息': ['No messages yet', 'メッセージはありません', '메시지 없음', '暫無訊息', 'Sin mensajes', 'Aucun message', 'Keine Nachrichten'],
+    '输入消息': ['Message', 'メッセージ', '메시지 입력', '輸入訊息', 'Mensaje', 'Message', 'Nachricht'],
+    '发送给所有设备': ['Message all devices', '全端末に送信', '모든 기기로 보내기', '傳送給所有裝置', 'Enviar a todos', 'Envoyer à tous', 'An alle senden'],
+    '附近设备': ['Nearby devices', '近くの端末', '주변 기기', '附近裝置', 'Dispositivos cercanos', 'Appareils à proximité', 'Geräte in der Nähe'],
+    '扫一扫': ['Scan', 'スキャン', '스캔', '掃描', 'Escanear', 'Scanner', 'Scannen'],
+    '等待对方扫码': ['Waiting for scan', 'スキャン待ち', '스캔 대기 중', '等待對方掃碼', 'Esperando escaneo', 'En attente du scan', 'Warte auf Scan'],
+    '扫描对方的配对码': [
+      'Scan the other device’s QR code',
+      '相手の QR コードをスキャン',
+      '상대 기기의 QR 코드 스캔',
+      '掃描對方的配對碼',
+      'Escanea el QR del otro dispositivo',
+      'Scannez le QR code de l’autre appareil',
+      'QR-Code des anderen Geräts scannen'
+    ],
+    '反馈内容': ['Message', '内容', '내용', '回饋內容', 'Mensaje', 'Message', 'Nachricht'],
+    '描述问题或建议': ['Describe an issue or suggestion', '問題や提案を入力', '문제나 제안 입력', '描述問題或建議', 'Describe el problema o la sugerencia', 'Décrivez le problème ou la suggestion', 'Problem oder Vorschlag beschreiben'],
+    '补充信息（选填）': ['More details (optional)', '追加情報（任意）', '추가 정보(선택)', '補充資訊（選填）', 'Más datos (opcional)', 'Précisions (facultatif)', 'Weitere Angaben (optional)'],
+    '标题': ['Title', 'タイトル', '제목', '標題', 'Título', 'Titre', 'Titel'],
+    '称呼': ['Name', 'お名前', '이름', '稱呼', 'Nombre', 'Nom', 'Name'],
+    '联系方式（仅管理员可见）': ['Contact (admins only)', '連絡先（管理者のみ）', '연락처(관리자만 공개)', '聯絡方式（僅管理員可見）', 'Contacto (solo administradores)', 'Contact (administrateurs uniquement)', 'Kontakt (nur für Admins)'],
+    '审核通过后公开，可在「我的提交」查看进度。': [
+      'Published after review. Track it in My submissions.',
+      '審査後に公開されます。自分の投稿で確認できます。',
+      '검토 후 공개됩니다. 내 제출 내역에서 확인하세요.',
+      '審核後公開，可在「我的提交」查看進度。',
+      'Se publicará tras la revisión. Consulta tus envíos.',
+      'Publication après validation. Consultez vos envois.',
+      'Veröffentlichung nach Prüfung. Status unter eigenen Beiträgen.'
+    ],
+    '反馈可能公开，请勿填写敏感信息。': [
+      'Feedback may be public. Omit sensitive details.',
+      '公開される場合があります。機密情報は記入しないでください。',
+      '공개될 수 있으니 민감한 정보는 제외하세요.',
+      '回饋可能公開，請勿填寫敏感資訊。',
+      'El mensaje puede ser público. Omite datos sensibles.',
+      'Ce message peut être public. Évitez les données sensibles.',
+      'Beiträge können öffentlich sein. Keine sensiblen Daten angeben.'
+    ],
+    '提交反馈': ['Send feedback', '送信', '의견 보내기', '提交回饋', 'Enviar', 'Envoyer', 'Absenden'],
+    '搜索反馈': ['Search feedback', '投稿を検索', '의견 검색', '搜尋回饋', 'Buscar', 'Rechercher', 'Suchen'],
+    '已暂停接收反馈。': ['Feedback is paused.', '現在、受付を停止しています。', '의견 접수가 중지되었습니다.', '已暫停接收回饋。', 'Envíos en pausa.', 'Envois suspendus.', 'Keine neuen Beiträge möglich.'],
+    '客户端配置': ['Client configuration', 'クライアント設定', '클라이언트 구성', '用戶端設定', 'Configuración del cliente', 'Configuration du client', 'Clientkonfiguration'],
+    '复制 JSON': ['Copy JSON', 'JSON をコピー', 'JSON 복사', '複製 JSON', 'Copiar JSON', 'Copier le JSON', 'JSON kopieren'],
+    '需令牌': ['Token required', 'トークン必須', '토큰 필요', '需權杖', 'Requiere token', 'Jeton requis', 'Token erforderlich'],
+    '免密': ['No token needed', 'トークン不要', '토큰 불필요', '免權杖', 'Sin token', 'Sans jeton', 'Ohne Token'],
+    '文档目录': ['Contents', '目次', '목차', '文件目錄', 'Índice', 'Sommaire', 'Inhalt'],
+    '客户端设置': ['Client settings', 'クライアント設定', '클라이언트 설정', '用戶端設定', 'Ajustes del cliente', 'Paramètres du client', 'Client-Einstellungen'],
+    '对话示例': ['Example prompts', 'プロンプト例', '프롬프트 예시', '對話範例', 'Ejemplos de mensajes', 'Exemples de requêtes', 'Beispielanfragen'],
+    '工具与资源': ['Tools and resources', 'ツールとリソース', '도구 및 리소스', '工具與資源', 'Herramientas y recursos', 'Outils et ressources', 'Werkzeuge und Ressourcen'],
+    '提取码': ['Code', '受取コード', '코드', '提取碼', 'Código', 'Code', 'Code'],
+
     // ================= Brand, Page Titles & Global Shell =================
     'DropRelay 临时中转站 - 极简安全文件中转与局域网飞传': [
       'DropRelay — Zero-Login Temporary File Relay & LAN P2P Hub',
@@ -2416,23 +2724,23 @@
     '多文件打包分享': ['Multi-File ZIP Drop', '複数ファイル一括共有', '다중 파일 ZIP 공유', '多檔案打包分享', 'Lote ZIP multifichero', 'Partage ZIP multi-fichiers', 'Multi-Datei-ZIP-Freigabe'],
     '提取码智能读取': ['Smart PIN Reader', 'コード内容の自動解析', '추출 코드 스마트 분석', '提取碼智慧讀取', 'Lectura inteligente por PIN', 'Lecture intelligente par PIN', 'Intelligenter PIN-Abruf'],
     '本地文件直传 (Stdio)': ['Local File Upload (Stdio)', 'ローカルファイル直送 (Stdio)', '로컬 파일 직전송 (Stdio)', '本機檔案直傳 (Stdio)', 'Subida local (Stdio)', 'Envoi fichier local (Stdio)', 'Lokaler Datei-Upload (Stdio)'],
-    '帮我把这段配置存到 DropRelay 中转站，设成阅后即焚、有效期 30 分钟，并给我 4 位提取码和二维码链接。': [
-      'Save this config snippet to DropRelay as burn-after-read with a 30-minute TTL, and give me the 4-digit PIN and QR link.',
-      'この設定を DropRelay に「読後焼却・有効期限30分」で保存して、4桁の受取コードとQRリンクを教えてください。',
-      '이 설정 내용을 DropRelay에 열람 후 즉시 파기, 유효시간 30분으로 저장하고 4자리 추출 코드와 QR 링크를 알려줘.',
-      '幫我把這段設定存到 DropRelay 中轉站，設成閱後即焚、有效期 30 分鐘，並給我 4 位提取碼和二維碼連結。',
-      'Guarda esta configuración en DropRelay con quemar tras leer y 30 min de validez, y dame el PIN de 4 dígitos y el enlace QR.',
-      'Enregistre cette config sur DropRelay en lecture unique (30 min) et donne-moi le code PIN à 4 chiffres ainsi que le lien QR.',
-      'Speichere diese Konfiguration bei DropRelay als Einmal-Abruf (30 Min. gültig) und gib mir den 4-stelligen PIN sowie QR-Link.'
+    '帮我把这段配置存到 DropRelay 中转站，设成阅后即焚、有效期 30 分钟，并给我提取码和二维码链接。': [
+      'Save this config snippet to DropRelay as burn-after-read with a 30-minute TTL, and give me the PIN and QR link.',
+      'この設定を DropRelay に「読後焼却・有効期限30分」で保存して、受取コードとQRリンクを教えてください。',
+      '이 설정 내용을 DropRelay에 열람 후 즉시 파기, 유효시간 30분으로 저장하고 추출 코드와 QR 링크를 알려줘.',
+      '幫我把這段設定存到 DropRelay 中轉站，設成閱後即焚、有效期 30 分鐘，並給我提取碼和二維碼連結。',
+      'Guarda esta configuración en DropRelay con quemar tras leer y 30 min de validez, y dame el PIN y el enlace QR.',
+      'Enregistre cette config sur DropRelay en lecture unique (30 min) et donne-moi le code PIN ainsi que le lien QR.',
+      'Speichere diese Konfiguration bei DropRelay als Einmal-Abruf (30 Min. gültig) und gib mir den PIN sowie QR-Link.'
     ],
-    '把刚才生成的 docker-compose.yml 和 .env.example 上传到 DropRelay 文件中转站，设置提取密码 8899，给我 4 位提取码和 ZIP 下载直链。': [
-      'Upload the generated docker-compose.yml and .env.example to DropRelay with password 8899, and return the 4-digit PIN and direct ZIP download URL.',
-      'さっき生成した docker-compose.yml と .env.example をパスワード 8899 で DropRelay にアップロードし、4桁コードとZIP直リンクをください。',
-      '방금 생성한 docker-compose.yml과 .env.example을 비밀번호 8899로 DropRelay에 업로드하고 4자리 코드와 ZIP 다운로드 링크를 알려줘.',
-      '把剛才產生的 docker-compose.yml 和 .env.example 上傳到 DropRelay 檔案中轉站，設定提取密碼 8899，給我 4 位提取碼和 ZIP 下載直連。',
-      'Sube docker-compose.yml y .env.example a DropRelay con contraseña 8899 y dame el PIN de 4 dígitos y el enlace ZIP.',
-      'Envoie docker-compose.yml et .env.example sur DropRelay avec le mot de passe 8899 et donne-moi le PIN à 4 chiffres et le lien ZIP.',
-      'Lade docker-compose.yml und .env.example mit Passwort 8899 zu DropRelay hoch und gib mir den 4-stelligen PIN sowie den ZIP-Link.'
+    '把刚才生成的 docker-compose.yml 和 .env.example 上传到 DropRelay 文件中转站，设置提取密码 8899，给我提取码和 ZIP 下载直链。': [
+      'Upload the generated docker-compose.yml and .env.example to DropRelay with password 8899, and return the PIN and direct ZIP download URL.',
+      'さっき生成した docker-compose.yml と .env.example をパスワード 8899 で DropRelay にアップロードし、コードとZIP直リンクをください。',
+      '방금 생성한 docker-compose.yml과 .env.example을 비밀번호 8899로 DropRelay에 업로드하고 코드와 ZIP 다운로드 링크를 알려줘.',
+      '把剛才產生的 docker-compose.yml 和 .env.example 上傳到 DropRelay 檔案中轉站，設定提取密碼 8899，給我提取碼和 ZIP 下載直連。',
+      'Sube docker-compose.yml y .env.example a DropRelay con contraseña 8899 y dame el PIN y el enlace ZIP.',
+      'Envoie docker-compose.yml et .env.example sur DropRelay avec le mot de passe 8899 et donne-moi le PIN et le lien ZIP.',
+      'Lade docker-compose.yml und .env.example mit Passwort 8899 zu DropRelay hoch und gib mir den PIN sowie den ZIP-Link.'
     ],
     '帮我查看 DropRelay 中转站提取码 4826 里的内容，如果是报错日志或代码文件请直接读出来帮我分析原因。': [
       'Inspect PIN 4826 on DropRelay — if it contains an error log or source file, read it directly and analyze the root cause.',
@@ -2443,14 +2751,14 @@
       ' Vérifie le code 4826 sur DropRelay ; s’il s’agit d’un journal d’erreur ou de code, lis-le et analyse la cause.',
       'Prüfe PIN 4826 auf DropRelay – falls es ein Fehlerprotokoll oder Code ist, lies ihn direkt aus und analysiere die Ursache.'
     ],
-    '用 DropRelay 把我本地 ./README.md 上传到中转站，限制最多下载 3 次，把 4 位提取码和分享链接发给我。': [
-      'Use DropRelay to upload my local ./README.md with a 3-download limit, and give me the 4-digit PIN and share link.',
-      'DropRelay を使ってローカルの ./README.md を最大3回ダウンロード制限でアップロードし、4桁コードと共有リンクを教えてください。',
-      'DropRelay로 내 로컬 ./README.md 파일을 최대 3회 다운로드 제한으로 업로드하고 4자리 코드와 공유 링크를 보내줘.',
-      '用 DropRelay 把我本機 ./README.md 上傳到中轉站，限制最多下載 3 次，把 4 位提取碼和分享連結傳給我。',
-      'Usa DropRelay para subir mi ./README.md local con límite de 3 descargas y dame el PIN de 4 dígitos y el enlace.',
-      'Utilise DropRelay pour envoyer mon ./README.md local (max 3 téléchargements) et donne-moi le PIN à 4 chiffres et le lien.',
-      'Lade meine lokale ./README.md über DropRelay mit maximal 3 Downloads hoch und gib mir den 4-stelligen PIN samt Link.'
+    '用 DropRelay 把我本地 ./README.md 上传到中转站，限制最多下载 3 次，把提取码和分享链接发给我。': [
+      'Use DropRelay to upload my local ./README.md with a 3-download limit, and give me the PIN and share link.',
+      'DropRelay を使ってローカルの ./README.md を最大3回ダウンロード制限でアップロードし、コードと共有リンクを教えてください。',
+      'DropRelay로 내 로컬 ./README.md 파일을 최대 3회 다운로드 제한으로 업로드하고 코드와 공유 링크를 보내줘.',
+      '用 DropRelay 把我本機 ./README.md 上傳到中轉站，限制最多下載 3 次，把提取碼和分享連結傳給我。',
+      'Usa DropRelay para subir mi ./README.md local con límite de 3 descargas y dame el PIN y el enlace.',
+      'Utilise DropRelay pour envoyer mon ./README.md local (max 3 téléchargements) et donne-moi le PIN et le lien.',
+      'Lade meine lokale ./README.md über DropRelay mit maximal 3 Downloads hoch und gib mir den PIN samt Link.'
     ],
     '内置 MCP 工具、资源与提示词清单': [
       'Built-In MCP Tools, Resources & Prompts',
@@ -2479,38 +2787,38 @@
     '无损元数据检视': ['Zero-Burn Peek', '非消費メタデータ確認', '무소모 메타데이터 조회', '無損元資料檢視', 'Inspección sin consumo', 'Inspection sans consommation', 'Metadaten-Peek ohne Verbrauch'],
     '智能内容读取': ['Smart Content Reader', 'スマート内容読取', '스마트 콘텐츠 읽기', '智慧內容讀取', 'Lectura inteligente', 'Lecture intelligente', 'Intelligentes Lesen'],
     '节点配额查询': ['Node Status & Quotas', 'ノード状態・クォータ', '노드 상태 및 할당량', '節點配額查詢', 'Estado y cuotas del nodo', 'État et quotas du nœud', 'Knotenstatus & Quoten'],
-    '创建临时文本、代码片段、配置或密钥便签，底层字节级无损存储，返回 4 位提取码、直达分享链接、二维码与 manage_token。': [
-      'Create a temporary text, code, config, or secret note with byte-exact storage; returns 4-digit PIN, share URL, QR code, and manage_token.',
-      'テキスト・コード・設定・機密メモをバイト単位無劣化で一時保存し、4桁コード、共有URL、QRコード、manage_token を返します。',
-      '임시 텍스트, 코드, 설정 또는 비밀 메모를 바이트 무손실로 저장하고 4자리 코드, 공유 링크, QR 및 manage_token을 반환합니다.',
-      '建立臨時文字、程式碼片段、設定或金鑰便籤，底層位元組級無損儲存，傳回 4 位提取碼、直達分享連結、二維碼與 manage_token。',
-      'Crea una nota temporal de texto, código o clave con exactitud de bytes; devuelve PIN de 4 dígitos, enlace, QR y manage_token.',
-      'Crée une note temporaire (texte, code, secret) conservée octet par octet ; renvoie PIN à 4 chiffres, lien, QR et manage_token.',
-      'Erstellt eine bytegenaue temporäre Text-, Code- oder Secret-Notiz und gibt 4-stelligen PIN, Link, QR & manage_token zurück.'
+    '创建临时文本、代码片段、配置或密钥便签，底层字节级无损存储，返回提取码、直达分享链接、二维码与 manage_token。': [
+      'Create a temporary text, code, config, or secret note with byte-exact storage; returns PIN, share URL, QR code, and manage_token.',
+      'テキスト・コード・設定・機密メモをバイト単位無劣化で一時保存し、コード、共有URL、QRコード、manage_token を返します。',
+      '임시 텍스트, 코드, 설정 또는 비밀 메모를 바이트 무손실로 저장하고 코드, 공유 링크, QR 및 manage_token을 반환합니다.',
+      '建立臨時文字、程式碼片段、設定或金鑰便籤，底層位元組級無損儲存，傳回提取碼、直達分享連結、二維碼與 manage_token。',
+      'Crea una nota temporal de texto, código o clave con exactitud de bytes; devuelve PIN, enlace, QR y manage_token.',
+      'Crée une note temporaire (texte, code, secret) conservée octet par octet ; renvoie PIN, lien, QR et manage_token.',
+      'Erstellt eine bytegenaue temporäre Text-, Code- oder Secret-Notiz und gibt PIN, Link, QR & manage_token zurück.'
     ],
-    '按 4 位数字提取码提取文本中转原文，返回完整内容、剩余有效期与是否已触发阅后即焚销毁。': [
-      'Extract raw text by 4-digit PIN; returns full content, remaining TTL, and whether burn-after-read erasure triggered.',
-      '4桁の受取コードでテキスト原文を取得し、全文・残り有効時間・読後焼却が作動したかを返します。',
-      '4자리 추출 코드로 텍스트 원문을 추출하며 전체 내용, 남은 유효시간 및 열람 후 파기 여부를 반환합니다.',
-      '按 4 位數字提取碼提取文字中轉原文，傳回完整內容、剩餘有效期與是否已觸發閱後即焚銷毀。',
-      'Extrae el texto original por PIN de 4 dígitos, devolviendo contenido, TTL restante y estado de autodestrucción.',
-      'Extrait le texte brut via le PIN à 4 chiffres, avec durée restante et état d’auto-destruction.',
-      'Ruft Rohtext per 4-stelligem PIN ab – inkl. Restlaufzeit und Burn-After-Read-Status.'
+    '按提取码提取文本中转原文，返回完整内容、剩余有效期与是否已触发阅后即焚销毁。': [
+      'Extract raw text by PIN; returns full content, remaining TTL, and whether burn-after-read erasure triggered.',
+      '受取コードでテキスト原文を取得し、全文・残り有効時間・読後焼却が作動したかを返します。',
+      '추출 코드로 텍스트 원문을 추출하며 전체 내용, 남은 유효시간 및 열람 후 파기 여부를 반환합니다.',
+      '按提取碼提取文字中轉原文，傳回完整內容、剩餘有效期與是否已觸發閱後即焚銷毀。',
+      'Extrae el texto original por PIN, devolviendo contenido, TTL restante y estado de autodestrucción.',
+      'Extrait le texte brut via le PIN, avec durée restante et état d’auto-destruction.',
+      'Ruft Rohtext per PIN ab – inkl. Restlaufzeit und Burn-After-Read-Status.'
     ],
-    '批量上传文件 (kind=pan) 或图片画廊 (kind=img)，返回 4 位提取码、分享链接、ZIP 打包直链、各文件 SHA-256 与二维码。本地 -mcp-stdio 模式额外支持 local_path 直传客户端本地文件。': [
-      'Upload batches of files (kind=pan) or image galleries (kind=img); returns 4-digit PIN, share URL, ZIP URL, per-file SHA-256, and QR. Local -mcp-stdio also supports client local_path uploads.',
-      'ファイル一括（kind=pan）または画像ギャラリー（kind=img）を送信し、4桁コード・共有URL・ZIPリンク・SHA-256・QRを返します。ローカル -mcp-stdio では local_path 送信にも対応。',
-      '파일(kind=pan) 또는 이미지 갤러리(kind=img)를 일괄 업로드하고 4자리 코드, 공유/ZIP 링크, SHA-256 및 QR을 반환합니다. 로컬 -mcp-stdio는 local_path 직전송을 추가 지원합니다.',
-      '批次上傳檔案 (kind=pan) 或圖片畫廊 (kind=img)，傳回 4 位提取碼、分享連結、ZIP 打包直連、各檔案 SHA-256 與二維碼。本機 -mcp-stdio 模式額外支援 local_path 直傳用戶端本機檔案。',
+    '批量上传文件 (kind=pan) 或图片画廊 (kind=img)，返回提取码、分享链接、ZIP 打包直链、各文件 SHA-256 与二维码。本地 -mcp-stdio 模式额外支持 local_path 直传客户端本地文件。': [
+      'Upload batches of files (kind=pan) or image galleries (kind=img); returns PIN, share URL, ZIP URL, per-file SHA-256, and QR. Local -mcp-stdio also supports client local_path uploads.',
+      'ファイル一括（kind=pan）または画像ギャラリー（kind=img）を送信し、コード・共有URL・ZIPリンク・SHA-256・QRを返します。ローカル -mcp-stdio では local_path 送信にも対応。',
+      '파일(kind=pan) 또는 이미지 갤러리(kind=img)를 일괄 업로드하고 코드, 공유/ZIP 링크, SHA-256 및 QR을 반환합니다. 로컬 -mcp-stdio는 local_path 직전송을 추가 지원합니다.',
+      '批次上傳檔案 (kind=pan) 或圖片畫廊 (kind=img)，傳回提取碼、分享連結、ZIP 打包直連、各檔案 SHA-256 與二維碼。本機 -mcp-stdio 模式額外支援 local_path 直傳用戶端本機檔案。',
       'Sube lotes de archivos (kind=pan) o imágenes (kind=img); devuelve PIN, enlace, ZIP, SHA-256 y QR. -mcp-stdio admite local_path.',
       'Envoie des lots de fichiers (pan) ou d’images (img) ; renvoie PIN, lien, ZIP, SHA-256 et QR. -mcp-stdio accepte local_path.',
       'Lädt Dateien (pan) oder Bildergalerien (img) hoch; liefert PIN, Link, ZIP, SHA-256 & QR. Lokal per -mcp-stdio auch mit local_path.'
     ],
-    '不消耗下载次数或阅后即焚配额，安全查看 4 位提取码的类型、剩余时间与文件清单（支持传入 password 解锁受保护文件列表）。': [
-      'Inspect a 4-digit PIN’s type, remaining TTL, and file manifest without consuming download count or triggering burn-after-read (pass password to unlock protected file lists).',
-      'ダウンロード回数や読後焼却枠を消費せずに、4桁コードの種別・残り時間・ファイル一覧を安全に確認します。',
-      '다운로드 횟수나 열람 후 파기 할당량을 소모하지 않고 4자리 코드의 유형, 남은 시간 및 파일 목록을 안전하게 조회합니다.',
-      '不消耗下載次數或閱後即焚配額，安全查看 4 位提取碼的類型、剩餘時間與檔案清單（支援傳入 password 解鎖受保護檔案清單）。',
+    '不消耗下载次数或阅后即焚配额，安全查看提取码的类型、剩余时间与文件清单（支持传入 password 解锁受保护文件列表）。': [
+      'Inspect a PIN’s type, remaining TTL, and file manifest without consuming download count or triggering burn-after-read (pass password to unlock protected file lists).',
+      'ダウンロード回数や読後焼却枠を消費せずに、コードの種別・残り時間・ファイル一覧を安全に確認します。',
+      '다운로드 횟수나 열람 후 파기 할당량을 소모하지 않고 코드의 유형, 남은 시간 및 파일 목록을 안전하게 조회합니다.',
+      '不消耗下載次數或閱後即焚配額，安全查看提取碼的類型、剩餘時間與檔案清單（支援傳入 password 解鎖受保護檔案清單）。',
       'Consulta tipo, TTL restante y lista de archivos de un PIN sin consumir descargas ni activar quemar tras leer.',
       'Inspecte le type, le TTL restant et la liste des fichiers d’un PIN sans consommer de quota.',
       'Prüft Typ, Restlaufzeit und Dateiliste eines PINs, ohne Downloads oder Einmal-Abruf zu verbrauchen.'
@@ -2524,14 +2832,14 @@
       'Lit les fichiers : texte UTF-8 (≤5 Mo), bloc image MCP (≤5 Mo) ou liens directs sans brûler les gros binaires.',
       'Liest Dateien: UTF-8-Text (≤5 MB), MCP-Bildblock (≤5 MB) oder Direkt-/ZIP-Links bei großen Binärdateien ohne Fehlverbrauch.'
     ],
-    '按 4 位提取码立即对本地或云端存储对象执行物理擦除销毁，防止敏感临时数据继续驻留。': [
-      'Immediately wipe local or cloud storage objects associated with a 4-digit PIN so sensitive temporary data never lingers.',
-      '4桁コードに紐づくローカルまたはクラウド上のオブジェクトを即座に物理消去し、機密データの残留を防ぎます。',
-      '4자리 코드에 연결된 로컬 또는 클라우드 객체를 즉시 물리적으로 삭제하여 민감한 데이터 잔류를 방지합니다.',
-      '按 4 位提取碼立即對本機或雲端儲存物件執行物理擦除銷毀，防止敏感臨時資料繼續駐留。',
-      'Borra físicamente de inmediato los objetos locales o en la nube asociados a un PIN de 4 dígitos.',
-      'Efface physiquement et immédiatement les objets locaux ou cloud liés à un code PIN à 4 chiffres.',
-      'Löscht lokale oder Cloud-Objekte eines 4-stelligen PINs sofort physisch.'
+    '按提取码立即对本地或云端存储对象执行物理擦除销毁，防止敏感临时数据继续驻留。': [
+      'Immediately wipe local or cloud storage objects associated with a PIN so sensitive temporary data never lingers.',
+      'コードに紐づくローカルまたはクラウド上のオブジェクトを即座に物理消去し、機密データの残留を防ぎます。',
+      '코드에 연결된 로컬 또는 클라우드 객체를 즉시 물리적으로 삭제하여 민감한 데이터 잔류를 방지합니다.',
+      '按提取碼立即對本機或雲端儲存物件執行物理擦除銷毀，防止敏感臨時資料繼續駐留。',
+      'Borra físicamente de inmediato los objetos locales o en la nube asociados a un PIN.',
+      'Efface physiquement et immédiatement les objets locaux ou cloud liés à un code PIN.',
+      'Löscht lokale oder Cloud-Objekte eines PINs sofort physisch.'
     ],
     '实时查询中转站上传开放状态、当前生效存储引擎、单文件/批次体积上限及各中转池容量水位。': [
       'Query real-time upload availability, active storage driver, file/batch size limits, and pool capacity watermarks.',
@@ -2577,32 +2885,32 @@
       '— JSON temps réel des quotas, du stockage actif et du statut',
       '— Live-JSON zu Quoten, Speichertreiber & Upload-Status'
     ],
-    '— 按 4 位提取码无损读取公开中转项元数据': [
-      '— Zero-burn public metadata lookup by 4-digit PIN',
-      '— 4桁コードによる公開メタデータの非消費読取',
-      '— 4자리 추출 코드로 공개 메타데이터 무소모 조회',
-      '— 按 4 位提取碼無損讀取公開中轉項元資料',
+    '— 按提取码无损读取公开中转项元数据': [
+      '— Zero-burn public metadata lookup by PIN',
+      '— コードによる公開メタデータの非消費読取',
+      '— 추출 코드로 공개 메타데이터 무소모 조회',
+      '— 按提取碼無損讀取公開中轉項元資料',
       '— Lectura sin consumo de metadatos públicos por PIN',
       '— Lecture sans consommation des métadonnées publiques par PIN',
-      '— Verbrauchsfreier Metadaten-Abruf per 4-stelligem PIN'
+      '— Verbrauchsfreier Metadaten-Abruf per PIN'
     ],
     '— 一键将代码或配置存入中转站并生成提取码': [
-      '— Package code or configs into DropRelay and return a 4-digit PIN',
-      '— コードや設定を一時保存して4桁コードを発行',
-      '— 코드나 설정을 릴레이에 저장하고 4자리 추출 코드 발급',
+      '— Package code or configs into DropRelay and return a PIN',
+      '— コードや設定を一時保存してコードを発行',
+      '— 코드나 설정을 릴레이에 저장하고 추출 코드 발급',
       '— 一鍵將程式碼或設定存入中轉站並產生提取碼',
-      '— Guardar código o configuración y obtener un PIN de 4 dígitos',
-      '— Déposer du code ou une config et générer un PIN à 4 chiffres',
-      '— Code oder Konfiguration ablegen und 4-stelligen PIN erzeugen'
+      '— Guardar código o configuración y obtener un PIN',
+      '— Déposer du code ou une config et générer un PIN',
+      '— Code oder Konfiguration ablegen und PIN erzeugen'
     ],
-    '— 按 4 位提取码自动检视类型并提取内容': [
-      '— Inspect a 4-digit PIN first, then safely extract its content',
-      '— 4桁コードの種別を確認してから安全に内容を取得',
-      '— 4자리 코드의 유형을 먼저 확인한 뒤 안전하게 내용 추출',
-      '— 按 4 位提取碼自動檢視類型並提取內容',
-      '— Inspeccionar tipo por PIN de 4 dígitos y extraer contenido',
-      '— Inspecter le type via PIN à 4 chiffres puis extraire le contenu',
-      '— Typ per 4-stelligem PIN prüfen und Inhalt sicher abrufen'
+    '— 按提取码自动检视类型并提取内容': [
+      '— Inspect a PIN first, then safely extract its content',
+      '— コードの種別を確認してから安全に内容を取得',
+      '— 코드의 유형을 먼저 확인한 뒤 안전하게 내용 추출',
+      '— 按提取碼自動檢視類型並提取內容',
+      '— Inspeccionar tipo por PIN y extraer contenido',
+      '— Inspecter le type via PIN puis extraire le contenu',
+      '— Typ per PIN prüfen und Inhalt sicher abrufen'
     ],
 
     // ================= Frontend Toasts & Backend API Error Messages =================
@@ -3936,6 +4244,213 @@
       'Seleccionar imágenes',
       'Choisir des images',
       'Bilder auswählen'
+    ],
+    '输入提取码直达...': [
+      'Enter pickup code...',
+      '受取コードを入力...',
+      '추출 코드 입력...',
+      '輸入提取碼直達...',
+      'Ingresa código de retiro...',
+      'Saisir le code de retrait...',
+      'Abholcode eingeben...'
+    ],
+    '全局提取码': [
+      'Global pickup code',
+      'グローバル受取コード',
+      '전역 추출 코드',
+      '全域提取碼',
+      'Código de retiro global',
+      'Code de retrait global',
+      'Globaler Abholcode'
+    ],
+    '请输入提取码': [
+      'Enter Pickup Code',
+      '受取コードを入力',
+      '추출 코드를 입력하세요',
+      '請輸入提取碼',
+      'Ingresa el código de retiro',
+      'Saisissez le code de retrait',
+      'Abholcode eingeben'
+    ],
+    '支持 4 位 / 6 位提取码或直接粘贴含解密密钥的完整分享链接 · 自动跨模块识别': [
+      'Supports 4- or 6-char pickup codes or full share URLs with #key decryption anchor · auto-routes across modules',
+      '4桁・6桁コード、または復号キー (#key) 付き共有URLの直接貼り付けに対応・モジュール自動判別',
+      '4자리/6자리 추출 코드 또는 복호화 키(#key)가 포함된 전체 공유 링크 붙여넣기 지원 · 모듈 자동 인식',
+      '支援 4 位 / 6 位提取碼或直接貼上含解密金鑰的完整分享連結 · 自動跨模組識別',
+      'Admite códigos de 4 o 6 caracteres o enlaces completos con clave #key · detección automática de módulo',
+      'Accepte les codes à 4 ou 6 caractères ou les liens complets avec clé #key · routage automatique',
+      'Unterstützt 4-/6-stellige Codes oder komplette Links inkl. #key-Schlüssel · automatische Modulerkennung'
+    ],
+    '零知识端到端加密 (可选)': [
+      'Zero-Knowledge E2EE (Optional)',
+      'ゼロ知識E2E暗号化 (任意)',
+      '영지식 종단간 암호화 (선택)',
+      '零知識端到端加密 (可選)',
+      'Cifrado E2EE de conocimiento cero (Opcional)',
+      'Chiffrement E2EE zéro connaissance (Optionnel)',
+      'Zero-Knowledge-E2EE (Optional)'
+    ],
+    '未开启 (标准服务端物理擦除)': [
+      'Off (Standard server zero-wipe)',
+      'オフ (標準サーバー物理消去)',
+      '꺼짐 (표준 서버 물리 삭제)',
+      '未開啟 (標準伺服器物理擦除)',
+      'Desactivado (Borrado físico estándar)',
+      'Désactivé (Effacement physique serveur)',
+      'Aus (Standard-Server-Nullüberschreibung)'
+    ],
+    '已开启 AES-256-GCM 零知识加密': [
+      'AES-256-GCM Zero-Knowledge Enabled',
+      'AES-256-GCM ゼロ知識暗号化オン',
+      'AES-256-GCM 영지식 암호화 켜짐',
+      '已開啟 AES-256-GCM 零知識加密',
+      'Cifrado AES-256-GCM activo',
+      'Chiffrement AES-256-GCM activé',
+      'AES-256-GCM Zero-Knowledge aktiv'
+    ],
+    'AES-256-GCM 零知识加密': [
+      'AES-256-GCM Zero-Knowledge E2EE',
+      'AES-256-GCM ゼロ知識暗号化',
+      'AES-256-GCM 영지식 암호화',
+      'AES-256-GCM 零知識加密',
+      'Cifrado E2EE AES-256-GCM',
+      'Chiffrement E2EE AES-256-GCM',
+      'AES-256-GCM Zero-Knowledge-E2EE'
+    ],
+    'AES-256-GCM 端到端加密': [
+      'AES-256-GCM E2EE',
+      'AES-256-GCM E2E暗号化',
+      'AES-256-GCM 종단간 암호화',
+      'AES-256-GCM 端到端加密',
+      'Cifrado E2EE AES-256-GCM',
+      'Chiffrement E2EE AES-256-GCM',
+      'AES-256-GCM-E2EE'
+    ],
+    '零知识端到端加密已生效（服务器仅存密文）': [
+      'Zero-Knowledge E2EE Active (Server stores ciphertext only)',
+      'ゼロ知識E2E暗号化が有効です（サーバーは暗号文のみ保持）',
+      '영지식 종단간 암호화 적용됨 (서버는 암호문만 저장)',
+      '零知識端到端加密已生效（伺服器僅存密文）',
+      'Cifrado E2EE activo (el servidor solo guarda texto cifrado)',
+      'Chiffrement E2EE actif (le serveur ne stocke que le chiffré)',
+      'Zero-Knowledge-E2EE aktiv (Server speichert nur Chiffretext)'
+    ],
+    '复制解密密钥': [
+      'Copy Decryption Key',
+      '復号キーをコピー',
+      '복호화 키 복사',
+      '複製解密金鑰',
+      'Copiar clave de descifrado',
+      'Copier la clé de déchiffrement',
+      'Entschlüsselungsschlüssel kopieren'
+    ],
+    '复制含密钥提取链接': [
+      'Copy Share Link with Key',
+      '復号キー付き共有リンクをコピー',
+      '복호화 키 포함 링크 복사',
+      '複製含金鑰提取連結',
+      'Copiar enlace con clave',
+      'Copier le lien avec clé',
+      'Link inkl. Schlüssel kopieren'
+    ],
+    '暂存就绪！接收方凭此提取码或扫码即可提取：': [
+      'Ready! Share this pickup code or QR code with the recipient:',
+      '準備完了！この受取コードまたはQRコードで受け取れます：',
+      '준비 완료! 수신자는 이 추출 코드 또는 QR 스캔으로 받을 수 있습니다:',
+      '暫存就緒！接收方憑此提取碼或掃碼即可提取：',
+      '¡Listo! El destinatario puede retirar con este código o QR:',
+      'Prêt ! Le destinataire peut récupérer via ce code ou QR :',
+      'Bereit! Empfänger können per Abholcode oder QR-Scan abrufen:'
+    ],
+    '零知识端到端解密': [
+      'Zero-Knowledge Decrypted',
+      'ゼロ知識ローカル復号済',
+      '영지식 로컬 복호화 완료',
+      '零知識端到端解密',
+      'Descifrado E2EE local',
+      'Déchiffré localement (E2EE)',
+      'Lokal E2EE-entschlüsselt'
+    ],
+    '本地解密': [
+      'Decrypt Locally',
+      'ローカル復号',
+      '로컬 복호화',
+      '本機解密',
+      'Descifrar localmente',
+      'Déchiffrer localement',
+      'Lokal entschlüsseln'
+    ],
+    '解密下载': [
+      'Decrypt & Download',
+      '復号して保存',
+      '복호화 다운로드',
+      '解密下載',
+      'Descifrar y bajar',
+      'Déchiffrer et télécharger',
+      'Entschlüsseln & laden'
+    ],
+    '解密打包所选 (ZIP)': [
+      'Decrypt Selected (ZIP)',
+      '選択分を復号ZIP保存',
+      '선택 항목 복호화 압축 (ZIP)',
+      '解密打包所選 (ZIP)',
+      'Descifrar selección (ZIP)',
+      'Déchiffrer la sélection (ZIP)',
+      'Auswahl entschlüsseln (ZIP)'
+    ],
+    '本地解密并打包全部原图 (ZIP)': [
+      'Decrypt & Bundle All Originals (ZIP)',
+      '全画像をローカル復号して一括保存 (ZIP)',
+      '전체 원본 로컬 복호화 및 ZIP 다운로드',
+      '本機解密並打包全部原圖 (ZIP)',
+      'Descifrar localmente y descargar todo (ZIP)',
+      'Tout déchiffrer localement en archive (ZIP)',
+      'Alle Originale lokal entschlüsseln & packen (ZIP)'
+    ],
+    '端到端加密便签': [
+      'E2EE Encrypted Note',
+      'E2E暗号化メモ',
+      '종단간 암호화 메모',
+      '端到端加密便籤',
+      'Nota cifrada E2EE',
+      'Note chiffrée E2EE',
+      'E2EE-verschlüsselte Notiz'
+    ],
+    '暂存文本并生成安全提取码': [
+      'Save Text & Generate Secure Code',
+      'テキストを保管して安全コードを生成',
+      '텍스트 보관 및 보안 추출 코드 생성',
+      '暫存文字並產生安全提取碼',
+      'Guardar texto y generar código seguro',
+      'Enregistrer et générer un code sécurisé',
+      'Text speichern & sicheren Code erzeugen'
+    ],
+    '上传并生成安全提取码与二维码': [
+      'Upload & Generate Secure Code + QR',
+      'アップロードして安全コードとQRを生成',
+      '업로드 및 보안 추출 코드 · QR 생성',
+      '上傳並產生安全提取碼與二維碼',
+      'Subir y generar código seguro + QR',
+      'Téléverser et générer code sécurisé + QR',
+      'Hochladen & sicheren Code + QR erzeugen'
+    ],
+    '请输入有效的 4 位或 6 位提取码': [
+      'Please enter a valid 4- or 6-character pickup code',
+      '有効な4桁または6文字の受取コードを入力してください',
+      '유효한 4자리 또는 6자리 추출 코드를 입력하세요',
+      '請輸入有效的 4 位或 6 位提取碼',
+      'Ingresa un código válido de 4 o 6 caracteres',
+      'Veuillez saisir un code valide de 4 ou 6 caractères',
+      'Bitte gültigen 4- oder 6-stelligen Abholcode eingeben'
+    ],
+    '请输入完整的 4 位或 6 位提取码': [
+      'Please enter a complete 4- or 6-character pickup code',
+      '4桁または6文字の受取コードをすべて入力してください',
+      '4자리 또는 6자리 추출 코드를 완전히 입력하세요',
+      '請輸入完整的 4 位或 6 位提取碼',
+      'Ingresa el código completo de 4 o 6 caracteres',
+      'Saisissez le code complet à 4 ou 6 caractères',
+      'Bitte vollständigen 4- oder 6-stelligen Code eingeben'
     ],
     '：': [':', '：', ':', '：', ':', ' :', ':'],
     '。': ['.', '。', '.', '。', '.', '.', '.']

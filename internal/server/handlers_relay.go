@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -45,20 +46,23 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	}
 	pol := s.store.Policy()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                       true,
-		"stats":                    s.store.Stats(),
-		"p2p_online":               p2pOnline,
-		"site_title":               pol.SiteTitle,
-		"announcement":             pol.Announcement,
-		"allow_upload":             pol.AllowUpload,
-		"active_storage":           s.store.ActiveStorage(),
-		"mcp_enabled":              pol.MCPEnabled,
-		"mcp_require_token":        pol.MCPRequireToken,
+		"ok":                         true,
+		"stats":                      s.store.Stats(),
+		"p2p_online":                 p2pOnline,
+		"site_title":                 pol.SiteTitle,
+		"announcement":               pol.Announcement,
+		"allow_upload":               pol.AllowUpload,
+		"active_storage":             s.store.ActiveStorage(),
+		"mcp_enabled":                pol.MCPEnabled,
+		"mcp_require_token":          pol.MCPRequireToken,
 		"ip_upload_limit_count":      pol.IPUploadLimitCount,
 		"ip_upload_window_seconds":   pol.IPUploadWindowSeconds,
 		"ip_max_active_items":        pol.IPMaxActiveItems,
 		"ip_max_active_mb":           pol.IPMaxActiveMB,
 		"ip_upload_max_mb":           pol.IPUploadMaxMB,
+		"ip_extract_fail_limit":      pol.IPExtractFailLimit,
+		"ip_extract_window_seconds":  pol.IPExtractWindowSeconds,
+		"pin_code_mode":              pol.PinCodeMode,
 		"feedback_enabled":           pol.FeedbackEnabled,
 		"feedback_auto_public":       pol.FeedbackAutoPublic,
 		"feedback_max_chars":         pol.FeedbackMaxChars,
@@ -68,11 +72,23 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
+	// Only external clients need this endpoint. The browser encodes locally
+	// because a query may be recorded by a proxy before reaching this handler.
+	w.Header().Set("Cache-Control", "no-store")
 	text := strings.TrimSpace(r.URL.Query().Get("text"))
 	if text == "" || len(text) > 1024 {
 		writeAPIError(w, http.StatusBadRequest, ErrCodeQRInvalidText, "二维码内容为空或过长（最多 1024 字节）",
 			"请提供 1~1024 字节以内的文本或链接参数 text", map[string]any{"max_bytes": 1024})
 		return
+	}
+	if _, fragment, ok := strings.Cut(text, "#"); ok {
+		fragment = strings.TrimLeft(fragment, "/?#&")
+		fields, _ := url.ParseQuery(fragment)
+		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(fragment, "="))
+		if fields.Has("key") || fields.Has("k") || (err == nil && len(raw) == 32) {
+			writeAPIError(w, http.StatusBadRequest, ErrCodeQRInvalidText, "含密钥的链接须在浏览器本地生成二维码", "", nil)
+			return
+		}
 	}
 	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
 	svg, err := qr.EncodeSVG(text, size)
@@ -81,7 +97,6 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, svg)
 }
@@ -108,9 +123,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	maxImageSize := pol.MaxImageMB * 1024 * 1024
 	maxFilesPerBatch := pol.MaxFilesPerBatch
 	maxImagesPerBatch := pol.MaxImagesPerBatch
+	e2eeQuery := r.URL.Query().Get("e2ee") == "1" || strings.EqualFold(r.URL.Query().Get("e2ee"), "true")
+	bodyMargin := int64(2 * 1024 * 1024)
+	if e2eeQuery {
+		bodyMargin += store.E2EECipherOverheadForFile(maxFileSize)*int64(maxFilesPerBatch) + store.MaxE2EEMetaBytes
+	}
 
 	// Fast Content-Length pre-check before reading multipart stream when header is known.
-	if r.ContentLength > maxBatchSize+2*1024*1024 {
+	if r.ContentLength > maxBatchSize+bodyMargin {
 		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeBatchTooLarge,
 			fmt.Sprintf("单次上传总大小超过上限 (%d MB)", pol.MaxBatchMB),
 			"请拆分为多个批次上传，或使用 /p2p 局域网直连飞传",
@@ -118,8 +138,8 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cap total body size to MaxBatchSize + 2MB multipart framing overhead.
-	r.Body = http.MaxBytesReader(w, r.Body, maxBatchSize+2*1024*1024)
+	// Cap total body size to MaxBatchSize + multipart/E2EE framing overhead.
+	r.Body = http.MaxBytesReader(w, r.Body, maxBatchSize+bodyMargin)
 
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -131,6 +151,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	opts := store.CreateOptions{
 		Kind:       store.KindPan,
 		TTLSeconds: pol.DefaultTTLSeconds,
+		E2EE:       e2eeQuery,
 		ClientIP:   clientIP,
 	}
 	if qk := r.URL.Query().Get("kind"); qk == "img" {
@@ -173,7 +194,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 		// Regular form field
 		if fileName == "" && formName != "file" && formName != "files" && formName != "images" && formName != "images[]" {
-			valBytes, _ := io.ReadAll(io.LimitReader(part, 4096))
+			limitBytes := int64(4096)
+			if formName == "e2ee_meta" {
+				limitBytes = store.MaxE2EEMetaBytes + 1024
+			}
+			valBytes, _ := io.ReadAll(io.LimitReader(part, limitBytes))
 			_ = part.Close()
 			val := strings.TrimSpace(string(valBytes))
 			switch formName {
@@ -198,6 +223,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				}
 			case "burn":
 				opts.BurnAfterRead = val == "1" || strings.EqualFold(val, "true") || val == "on"
+			case "e2ee":
+				opts.E2EE = val == "1" || strings.EqualFold(val, "true") || val == "on"
+			case "e2ee_meta":
+				if len(val) > store.MaxE2EEMetaBytes {
+					writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "端到端加密元数据超出大小上限", "", nil)
+					return
+				}
+				opts.E2EEMeta = val
 			case "password":
 				if len(val) > 64 {
 					writeAPIError(w, http.StatusBadRequest, ErrCodePasswordTooLong, "访问密码长度不能超过 64 位",
@@ -219,6 +252,13 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			maxSingle = maxImageSize
 			maxSingleMB = pol.MaxImageMB
 			singleErrCode = ErrCodeImageTooLarge
+		}
+		maxSingleAllowed := maxSingle
+		maxBatchAllowed := maxBatchSize
+		if opts.E2EE {
+			ov := store.E2EECipherOverheadForFile(maxSingle)
+			maxSingleAllowed += ov
+			maxBatchAllowed += ov * int64(maxCount)
 		}
 		if len(staged) >= maxCount {
 			_ = part.Close()
@@ -252,7 +292,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				fileSize += int64(n)
 				totalBytes += int64(n)
 
-				if fileSize > maxSingle {
+				if fileSize > maxSingleAllowed {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
@@ -262,7 +302,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 						map[string]any{"max_single_mb": maxSingleMB, "max_single_bytes": maxSingle, "filename": fileName})
 					return
 				}
-				if totalBytes > maxBatchSize {
+				if totalBytes > maxBatchAllowed {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
@@ -321,7 +361,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		detectedMime := detectMime(fileName, part.Header.Get("Content-Type"), sniffBuf[:sniffN])
-		if opts.Kind == store.KindImg && !strings.HasPrefix(detectedMime, "image/") {
+		if opts.E2EE {
+			detectedMime = "application/octet-stream"
+		}
+		if opts.Kind == store.KindImg && !opts.E2EE && !strings.HasPrefix(detectedMime, "image/") {
 			_ = os.Remove(tmpPath)
 			writeAPIError(w, http.StatusBadRequest, ErrCodeUnsupportedMediaType,
 				fmt.Sprintf("图片中转站仅允许上传图片格式 (%s 为 %s)", fileName, detectedMime),
@@ -347,15 +390,23 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				"请减少单批图片张数后重试", map[string]any{"max_files": maxImagesPerBatch, "kind": "img"})
 			return
 		}
-		for _, f := range staged {
-			if f.Size > maxImageSize {
+		maxImgAllowed := maxImageSize
+		if opts.E2EE {
+			maxImgAllowed += store.E2EECipherOverheadForFile(maxImageSize)
+		}
+		for i := range staged {
+			if opts.E2EE {
+				staged[i].MimeType = "application/octet-stream"
+			}
+			f := staged[i]
+			if f.Size > maxImgAllowed {
 				writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeImageTooLarge,
 					fmt.Sprintf("单张图片不能超过 %d MB (%s)", pol.MaxImageMB, f.Name),
 					"请压缩图片或改用 /pan 通用文件中转站上传",
 					map[string]any{"max_single_mb": pol.MaxImageMB, "max_single_bytes": maxImageSize, "filename": f.Name, "actual_bytes": f.Size})
 				return
 			}
-			if !strings.HasPrefix(f.MimeType, "image/") {
+			if !opts.E2EE && !strings.HasPrefix(f.MimeType, "image/") {
 				writeAPIError(w, http.StatusBadRequest, ErrCodeUnsupportedMediaType,
 					fmt.Sprintf("图片中转站仅支持上传图片格式文件 (%s 为 %s)", f.Name, f.MimeType),
 					"非图片文件请切换至 /pan 小文件中转站上传",
@@ -379,8 +430,8 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayCreate, audit.ActorPublic, view.Code, audit.StatusSuccess,
-		fmt.Sprintf("kind=%s, files=%d, size=%d, ttl=%d, burn=%t, has_password=%t",
-			string(view.Kind), view.FileCount, view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword))
+		fmt.Sprintf("kind=%s, files=%d, size=%d, ttl=%d, burn=%t, has_password=%t, e2ee=%t",
+			string(view.Kind), view.FileCount, view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword, view.E2EE))
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"ok":           true,
@@ -396,6 +447,8 @@ type textCreateReq struct {
 	MaxDownloads int    `json:"max_downloads"`
 	Burn         bool   `json:"burn"`
 	Password     string `json:"password"`
+	E2EE         bool   `json:"e2ee"`
+	E2EEMeta     string `json:"e2ee_meta"`
 }
 
 func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
@@ -414,7 +467,8 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 	}
 
 	maxTextBytes := pol.MaxTextKB * 1024
-	r.Body = http.MaxBytesReader(w, r.Body, maxTextBytes+64*1024)
+	maxBodyBytes := (maxTextBytes*4)/3 + store.MaxE2EEMetaBytes + 64*1024
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 
 	var req textCreateReq
 	ct := r.Header.Get("Content-Type")
@@ -451,6 +505,9 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 		req.MaxDownloads, _ = strconv.Atoi(r.FormValue("max_downloads"))
 		burnVal := r.FormValue("burn")
 		req.Burn = burnVal == "1" || strings.EqualFold(burnVal, "true") || burnVal == "on"
+		e2eeVal := r.FormValue("e2ee")
+		req.E2EE = e2eeVal == "1" || strings.EqualFold(e2eeVal, "true") || e2eeVal == "on"
+		req.E2EEMeta = r.FormValue("e2ee_meta")
 		req.Password = r.FormValue("password")
 	}
 
@@ -459,11 +516,19 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 			"请输入需要暂存的纯文本、代码或配置内容", nil)
 		return
 	}
-	if int64(len(req.Content)) > maxTextBytes {
+	allowedTextBytes := maxTextBytes
+	if req.E2EE {
+		allowedTextBytes = (maxTextBytes*4)/3 + 1024
+	}
+	if int64(len(req.Content)) > allowedTextBytes {
 		writeAPIError(w, http.StatusRequestEntityTooLarge, ErrCodeTextTooLarge,
 			fmt.Sprintf("文本长度不能超过 %d KB（当前 %.1f KB）", pol.MaxTextKB, float64(len(req.Content))/1024.0),
 			"超长文本请保存为 .txt/.log 文件后通过 /pan 文件中转站上传",
 			map[string]any{"max_text_kb": pol.MaxTextKB, "max_text_bytes": maxTextBytes, "actual_bytes": len(req.Content)})
+		return
+	}
+	if len(req.E2EEMeta) > store.MaxE2EEMetaBytes {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "端到端加密元数据超出大小上限", "", nil)
 		return
 	}
 	if len(req.Password) > 64 {
@@ -479,6 +544,8 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 		MaxDownloads:  req.MaxDownloads,
 		BurnAfterRead: req.Burn,
 		Password:      req.Password,
+		E2EE:          req.E2EE,
+		E2EEMeta:      req.E2EEMeta,
 		ClientIP:      clientIP,
 	}, []byte(req.Content))
 	if err != nil {
@@ -488,8 +555,8 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayCreate, audit.ActorPublic, view.Code, audit.StatusSuccess,
-		fmt.Sprintf("kind=txt, size=%d, ttl=%d, burn=%t, has_password=%t",
-			view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword))
+		fmt.Sprintf("kind=txt, size=%d, ttl=%d, burn=%t, has_password=%t, e2ee=%t",
+			view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword, view.E2EE))
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"ok":           true,
@@ -498,27 +565,41 @@ func (s *Server) handleCreateText(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func validateCode(code string) bool {
-	if len(code) != 4 {
-		return false
+func normalizeRequestPinCode(raw string) (string, bool) {
+	return store.ValidatePinCode(raw)
+}
+
+func (s *Server) checkExtractAllowed(w http.ResponseWriter, r *http.Request, target, action string) (string, bool) {
+	clientIP := admin.ClientIP(r)
+	if err := s.store.CheckIPExtractAllowed(clientIP); err != nil {
+		s.store.RecordIPExtractFailure(clientIP)
+		s.logRelayError(r, action, target, err)
+		writeStoreErr(w, err)
+		return clientIP, false
 	}
-	for i := 0; i < 4; i++ {
-		if code[i] < '0' || code[i] > '9' {
-			return false
-		}
+	return clientIP, true
+}
+
+func (s *Server) recordExtractFailureIfApplicable(clientIP string, err error) {
+	if store.IsExtractBruteForceFailure(err) {
+		s.store.RecordIPExtractFailure(clientIP)
 	}
-	return true
 }
 
 func (s *Server) handlePeek(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
-	if !validateCode(code) {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码",
-			"提取码必须为 0000~9999 的 4 位纯数字", nil)
+	code, ok := normalizeRequestPinCode(r.PathValue("code"))
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）",
+			"请核对提取码格式或直接粘贴完整分享链接", nil)
+		return
+	}
+	clientIP, allowed := s.checkExtractAllowed(w, r, code, audit.ActionRelayExtract)
+	if !allowed {
 		return
 	}
 	view, err := s.store.Peek(code, extractToken(r))
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		writeStoreErr(w, err)
 		return
 	}
@@ -545,15 +626,20 @@ func readAuthBody(r *http.Request) authBody {
 }
 
 func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
-	if !validateCode(code) {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码",
-			"提取码必须为 0000~9999 的 4 位纯数字", nil)
+	code, ok := normalizeRequestPinCode(r.PathValue("code"))
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）",
+			"请核对提取码格式或直接粘贴完整分享链接", nil)
+		return
+	}
+	clientIP, allowed := s.checkExtractAllowed(w, r, code, audit.ActionRelayExtract)
+	if !allowed {
 		return
 	}
 	auth := readAuthBody(r)
 	kind, err := s.store.KindOf(code, auth.Token)
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayExtract, code, err)
 		writeStoreErr(w, err)
 		return
@@ -563,6 +649,7 @@ func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 	case store.KindTxt:
 		view, raw, err := s.store.ExtractTextWithContext(r.Context(), code, auth.Password, auth.Token)
 		if err != nil {
+			s.recordExtractFailureIfApplicable(clientIP, err)
 			s.logRelayError(r, audit.ActionRelayExtract, code, err)
 			writeStoreErr(w, err)
 			return
@@ -580,6 +667,7 @@ func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 	case store.KindImg:
 		view, tok, err := s.store.ExtractImages(code, auth.Password, auth.Token)
 		if err != nil {
+			s.recordExtractFailureIfApplicable(clientIP, err)
 			s.logRelayError(r, audit.ActionRelayExtract, code, err)
 			writeStoreErr(w, err)
 			return
@@ -597,6 +685,7 @@ func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 	case store.KindPan:
 		view, tok, err := s.store.InspectFiles(code, auth.Password, auth.Token)
 		if err != nil {
+			s.recordExtractFailureIfApplicable(clientIP, err)
 			s.logRelayError(r, audit.ActionRelayExtract, code, err)
 			writeStoreErr(w, err)
 			return
@@ -617,14 +706,18 @@ func (s *Server) handleExtract(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
+	code, ok := normalizeRequestPinCode(r.PathValue("code"))
 	fileID := r.PathValue("fileID")
-	if !validateCode(code) {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码", "", nil)
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的提取码", "", nil)
 		return
 	}
 	if fileID == "" {
 		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidParameter, "缺少文件编号 fileID", "", nil)
+		return
+	}
+	clientIP, allowed := s.checkExtractAllowed(w, r, code, audit.ActionRelayDownload)
+	if !allowed {
 		return
 	}
 	token := extractToken(r)
@@ -633,6 +726,7 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 
 	kind, err := s.store.KindOf(code, token)
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayDownload, code, err)
 		writeStoreErr(w, err)
 		return
@@ -643,6 +737,7 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 
 	view, entry, rc, release, err := s.store.OpenFileStream(r.Context(), code, fileID, password, token, countDL)
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayDownload, code, err)
 		writeStoreErr(w, err)
 		return
@@ -689,9 +784,13 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
-	if !validateCode(code) {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "提取码格式无效（需为 4 位数字）", "", nil)
+	code, ok := normalizeRequestPinCode(r.PathValue("code"))
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "提取码格式无效（支持 4 位或 6 位提取码）", "", nil)
+		return
+	}
+	clientIP, allowed := s.checkExtractAllowed(w, r, code, audit.ActionRelayDownload)
+	if !allowed {
 		return
 	}
 	token := extractToken(r)
@@ -714,6 +813,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 		// Pre-verify file IDs without consuming burn/download quota on invalid IDs.
 		inspected, _, err := s.store.InspectFiles(code, password, token)
 		if err != nil {
+			s.recordExtractFailureIfApplicable(clientIP, err)
 			s.logRelayError(r, audit.ActionRelayDownload, code, err)
 			writeStoreErr(w, err)
 			return
@@ -732,6 +832,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 
 	kind, err := s.store.KindOf(code, token)
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayDownload, code, err)
 		writeStoreErr(w, err)
 		return
@@ -740,6 +841,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 
 	view, files, release, err := s.store.AcquireFiles(code, "", password, token, countDL)
 	if err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayDownload, code, err)
 		writeStoreErr(w, err)
 		return
@@ -797,13 +899,18 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
-	code := r.PathValue("code")
-	if !validateCode(code) {
-		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的 4 位数字提取码", "", nil)
+	code, ok := normalizeRequestPinCode(r.PathValue("code"))
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidPinCode, "请输入有效的提取码", "", nil)
+		return
+	}
+	clientIP, allowed := s.checkExtractAllowed(w, r, code, audit.ActionRelayDestroy)
+	if !allowed {
 		return
 	}
 	auth := readAuthBody(r)
 	if err := s.store.Destroy(code, auth.Password, auth.Token); err != nil {
+		s.recordExtractFailureIfApplicable(clientIP, err)
 		s.logRelayError(r, audit.ActionRelayDestroy, code, err)
 		writeStoreErr(w, err)
 		return

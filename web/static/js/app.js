@@ -19,6 +19,9 @@
       ipMaxActiveItems: 30,
       ipMaxActiveMB: 6144,
       ipUploadMaxMB: 10240,
+      ipExtractFailLimit: 15,
+      ipExtractWindowSeconds: 60,
+      pinCodeMode: '4d',
       feedbackEnabled: true,
       feedbackAutoPublic: true,
       feedbackMaxChars: 1000
@@ -127,6 +130,51 @@
       return `${r}秒`;
     },
 
+    // Parses a relay extraction PIN ("4d" 4-digit, "6d" 6-digit, or "6a" 6-char alphanumeric)
+    // AND any embedded #key=... E2EE fragment when the user pastes a full share URL.
+    parseRelayPinAndKey(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return { code: '', e2eeKey: '' };
+      if (s.includes('://') || s.includes('?') || s.includes('#') || s.startsWith('/')) {
+        try {
+          const u = new URL(s, window.location.origin);
+          const e2eeKey = window.ViE2EE ? window.ViE2EE.extractKeyStringFromHash(u.hash || '') : '';
+          for (const k of ['code', 'id']) {
+            const val = (u.searchParams.get(k) || '').trim().toUpperCase();
+            const m = val.match(/^([0-9]{4}|[A-Z0-9]{6})\b/);
+            if (m) return { code: m[1], e2eeKey };
+          }
+          if (u.hash && u.hash.length > 1) {
+            const hashRaw = u.hash.slice(1).replace(/^[/?]+/, '');
+            const hp = new URLSearchParams(hashRaw);
+            for (const k of ['code', 'id']) {
+              const val = (hp.get(k) || '').trim().toUpperCase();
+              const m = val.match(/^([0-9]{4}|[A-Z0-9]{6})\b/);
+              if (m) return { code: m[1], e2eeKey };
+            }
+          }
+          return { code: '', e2eeKey };
+        } catch (_) {}
+      }
+      const cleaned = s.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
+      return { code: cleaned, e2eeKey: '' };
+    },
+
+    isValidRelayCode(code) {
+      return /^(\d{4}|[A-Z0-9]{6})$/.test(String(code || '').trim().toUpperCase());
+    },
+
+    pinModeSpec() {
+      const mode = ViApp.siteConfig.pinCodeMode || '4d';
+      if (mode === '6a') {
+        return { mode: '6a', length: 6, inputMode: 'text', sample: 'K8M4X7', label: '6 位安全提取码' };
+      }
+      if (mode === '6d') {
+        return { mode: '6d', length: 6, inputMode: 'numeric', sample: '123456', label: '6 位数字提取码' };
+      }
+      return { mode: '4d', length: 4, inputMode: 'numeric', sample: '1234', label: '4 位数字提取码' };
+    },
+
     // Smartly parses 4-digit (or 6-digit) code even if user pasted a full share URL or hash link
     parsePinInput(raw, digits = 4) {
       const s = String(raw || '').trim();
@@ -213,22 +261,44 @@
       return ok;
     },
 
-    shareUrlFor(kind, code) {
+    shareUrlFor(kind, code, e2eeKey = '') {
       const route = kind === 'img' ? '/img' : kind === 'txt' ? '/txt' : '/pan';
-      return `${window.location.origin}${route}?code=${encodeURIComponent(code)}`;
+      const base = `${window.location.origin}${route}?code=${encodeURIComponent(code)}`;
+      return e2eeKey ? `${base}#key=${encodeURIComponent(e2eeKey)}` : base;
     },
 
-    qrImageUrl(text, size = 240) {
-      return `/api/qr?size=${size}&text=${encodeURIComponent(text)}`;
+    // A nested URL in a QR request would turn its private #key fragment into
+    // server-visible query data. Only allow locally encoded images, even on error.
+    renderQR(img, url, maxSize = 198) {
+      try {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(url, 'Byte');
+        qr.make();
+        const src = qr.createDataURL(6, 24);
+        if (!src.startsWith('data:image/gif;base64,')) throw new Error('Invalid QR image');
+        // Size each module to whole CSS pixels, including the four-module quiet zone.
+        const modules = qr.getModuleCount() + 8;
+        img.width = modules * Math.max(2, Math.floor(maxSize / modules));
+        img.src = src;
+        img.parentElement.style.display = '';
+        return true;
+      } catch (_) {
+        img.removeAttribute('src');
+        img.parentElement.style.display = 'none';
+        return false;
+      }
     },
 
     showQRModal({ title = '手机扫码提取', subtitle = '', code = '', badgeLabel = '提取码', url = '', copyMsg = '专属直连链接已复制' }) {
       const modal = document.getElementById('qrModal');
       document.getElementById('qrModalTitle').textContent = title;
-      document.getElementById('qrModalSub').textContent = subtitle || url;
-      document.getElementById('qrModalImg').src = ViApp.qrImageUrl(url, 260);
+      const hasKey = url.includes('#key=');
+      const ready = ViApp.renderQR(document.getElementById('qrModalImg'), url);
+      const description = hasKey ? '链接和二维码含密钥。只分享提取码时，请另发密钥。' : subtitle || url;
+      document.getElementById('qrModalSub').textContent = ready ? description : '二维码不可用，请复制链接';
       document.getElementById('qrModalCodeBadge').textContent = code ? `${badgeLabel}: ${code}` : '';
       const copyBtn = document.getElementById('qrModalCopyLinkBtn');
+      copyBtn.textContent = hasKey ? '复制含密钥链接' : '复制专属直连链接';
       copyBtn.onclick = () => ViApp.copyText(url, copyMsg);
       ViApp.activateModal(modal, {
         onClose: () => ViApp.closeQRModal(),
@@ -239,6 +309,8 @@
     closeQRModal() {
       const modal = document.getElementById('qrModal');
       if (modal) ViApp.deactivateModal(modal);
+      document.getElementById('qrModalImg').removeAttribute('src');
+      document.getElementById('qrModalCopyLinkBtn').onclick = null;
     },
 
     confirmDialog({ title = '安全确认', message = '', confirmText = '确认执行', danger = true }) {
@@ -359,7 +431,7 @@
       }
     },
 
-    saveRecentUpload(item, manageToken, label) {
+    saveRecentUpload(item, manageToken, label, e2eeKey = '') {
       const list = ViApp.getRecentUploads().filter((x) => x.code !== item.code);
       list.unshift({
         code: item.code,
@@ -368,6 +440,8 @@
         expiresAtMs: new Date(item.expires_at).getTime(),
         burn: Boolean(item.burn_after_read),
         hasPassword: Boolean(item.has_password),
+        e2ee: Boolean(item.e2ee),
+        e2eeKey: e2eeKey || '',
         manageToken: manageToken || ''
       });
       localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8)));
@@ -382,6 +456,20 @@
       localStorage.removeItem(RECENT_KEY);
     },
 
+    docsLink(topic, showLabel = false) {
+      // A separate tab keeps unsent content and P2P transfers in place.
+      return `<a class="docs-link" href="/docs#${topic}" target="_blank" rel="noopener noreferrer"
+        title="使用文档" aria-label="使用文档">${viIcon('help', 18)}${showLabel ? '<span>使用文档</span>' : ''}</a>`;
+    },
+
+    syncGuideLinks() {
+      // Preserve the selected locale across tabs, never the current share URL.
+      const lang = window.ViI18n?.getLang() || 'zh-CN';
+      document.querySelectorAll('.docs-link, .docs-section h2 a').forEach(link => {
+        link.search = '?lang=' + encodeURIComponent(lang);
+      });
+    },
+
     updatePageTitle() {
       const brand = ViApp.siteConfig.siteTitle || 'DropRelay';
       const tr = window.ViI18n ? window.ViI18n.t : (s) => s;
@@ -391,6 +479,7 @@
         txt: `文本临时中转站 - 纯文本与密码安全暂存 - ${brand}`,
         p2p: `局域网飞传 - P2P极速互传与同网设备发现 - ${brand}`,
         'mcp-hub': `MCP 智能接入中心 - AI 客户端一键接入文件中转站 - ${brand}`,
+        docs: tr('使用文档') + ' - ' + brand,
         feedback: `游客反馈与功能建议 - 社区共建与采纳回复 - ${brand}`
       };
       const descriptions = {
@@ -399,6 +488,7 @@
         txt: '原始字节流无损暂存代码片段、长密码与配置文件，4 位提取码直达，支持阅后即焚与密码保护',
         p2p: '免登录网页版局域网飞传，支持同网按需勾选免扫码自动发现直连、原生二进制 WebRTC 满速传输与手机熄屏断点续传，文件全程零落盘服务器',
         'mcp-hub': '原生内置 Streamable HTTP、SSE 与 CLI Stdio 三模式 Model Context Protocol 服务，一键生成主流 AI 客户端接入配置',
+        docs: '文件、图片与文本中转、加密提取、设备互传和 MCP 接入指南。',
         feedback: '免登录提交功能许愿与问题反馈，自动脱敏保护访客隐私，实时查看管理员官方回复与采纳进度'
       };
 
@@ -506,7 +596,7 @@
           <div class="site-callout-banner maintenance" role="status">
             <span class="site-callout-icon">${viIcon('alert', 17)}</span>
             <div class="site-callout-body">
-              <strong>系统维护模式：</strong>当前已暂停新文件与文本上传，已有 4 位提取码仍可正常提取下载。
+              维护中，暂停上传，仍可提取。
             </div>
           </div>
         `);
@@ -561,6 +651,19 @@
           if (typeof data.ip_upload_max_mb === 'number') {
             ViApp.siteConfig.ipUploadMaxMB = data.ip_upload_max_mb;
           }
+          if (typeof data.ip_extract_fail_limit === 'number') {
+            ViApp.siteConfig.ipExtractFailLimit = data.ip_extract_fail_limit;
+          }
+          if (typeof data.ip_extract_window_seconds === 'number') {
+            ViApp.siteConfig.ipExtractWindowSeconds = data.ip_extract_window_seconds;
+          }
+          if (typeof data.pin_code_mode === 'string' && data.pin_code_mode) {
+            ViApp.siteConfig.pinCodeMode = data.pin_code_mode;
+            const qInp = document.getElementById('quickExtractInput');
+            if (qInp) {
+              qInp.setAttribute('inputmode', ViApp.pinModeSpec().inputMode);
+            }
+          }
           if (typeof data.feedback_enabled === 'boolean') {
             ViApp.siteConfig.feedbackEnabled = data.feedback_enabled;
           }
@@ -592,6 +695,7 @@
       if (pathname === '/p2p' || pathname === '/qq') return 'p2p';
       if (pathname === '/mcp-hub') return 'mcp-hub';
       if (pathname === '/feedback') return 'feedback';
+      if (pathname === '/docs') return 'docs';
       if (search) {
         try {
           const sp = new URLSearchParams(search);
@@ -604,13 +708,16 @@
 
     navigate(url, replace = false) {
       const parsed = new URL(url, window.location.origin);
+      const nextRel = parsed.pathname + parsed.search + parsed.hash;
+      const curRel = window.location.pathname + window.location.search + window.location.hash;
       if (replace) {
-        window.history.replaceState({}, '', parsed.pathname + parsed.search);
-      } else if (window.location.pathname + window.location.search !== parsed.pathname + parsed.search) {
-        window.history.pushState({}, '', parsed.pathname + parsed.search);
+        window.history.replaceState({}, '', nextRel);
+      } else if (curRel !== nextRel) {
+        window.history.pushState({}, '', nextRel);
       }
       ViApp.closeMobileSidebar();
       ViApp.mountRoute();
+      if (!parsed.hash) window.scrollTo(0, 0);
     },
 
     mountRoute() {
@@ -623,11 +730,14 @@
       ViApp.currentRoute = route;
 
       document.querySelectorAll('.nav-item[data-route]').forEach((el) => {
-        el.classList.toggle('active', el.getAttribute('data-route') === route);
+        const active = el.getAttribute('data-route') === route;
+        el.classList.toggle('active', active);
+        if (active) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
       });
 
       const stage = document.getElementById('mainStage');
-      stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub' || route === 'feedback');
+      stage.classList.toggle('wide', route === 'p2p' || route === 'mcp-hub' || route === 'feedback' || route === 'docs');
       stage.classList.toggle('route-p2p', route === 'p2p');
 
       ViApp.updatePageTitle();
@@ -636,23 +746,30 @@
         ViApp.cleanupCurrentView = window.ViP2P.mount(stage);
       } else if (route === 'mcp-hub') {
         ViApp.cleanupCurrentView = window.ViMCP.mount(stage);
+      } else if (route === 'docs') {
+        ViApp.cleanupCurrentView = window.ViDocs.mount(stage);
       } else if (route === 'feedback' && window.ViFeedback) {
         ViApp.cleanupCurrentView = window.ViFeedback.mount(stage);
       } else {
         ViApp.cleanupCurrentView = window.ViRelay.mount(stage, route);
       }
+      ViApp.syncGuideLinks();
       ViApp.renderStageCallout();
       ViApp.refreshStats();
     },
 
-    async quickLookupAndRoute(rawCode) {
-      const code = ViApp.parsePinInput(rawCode, 4);
-      if (code.length !== 4) {
-        ViApp.toast('请输入 4 位数字提取码', 'error');
+    async quickLookupAndRoute(rawCode, explicitE2eeKey = '') {
+      const parsed = ViApp.parseRelayPinAndKey(rawCode);
+      const code = parsed.code;
+      const keyHash = (explicitE2eeKey || parsed.e2eeKey)
+        ? `#key=${encodeURIComponent(explicitE2eeKey || parsed.e2eeKey)}`
+        : '';
+      if (!ViApp.isValidRelayCode(code)) {
+        ViApp.toast('请输入有效的 4 位或 6 位提取码', 'error');
         return;
       }
       try {
-        const res = await fetch(`/api/relay/${code}`);
+        const res = await fetch(`/api/relay/${encodeURIComponent(code)}`);
         const data = await res.json();
         if (!res.ok || !data.ok) {
           ViApp.toastApiError(data, '提取码不存在或已过期销毁');
@@ -660,7 +777,7 @@
         }
         const kind = data.item.kind;
         const targetPath = kind === 'img' ? '/img' : kind === 'txt' ? '/txt' : '/pan';
-        ViApp.navigate(`${targetPath}?code=${code}`);
+        ViApp.navigate(`${targetPath}?code=${encodeURIComponent(code)}${keyHash}`);
       } catch (_) {
         ViApp.toast('网络请求失败，请检查服务连接', 'error');
       }
@@ -690,6 +807,7 @@
         }
       });
       window.addEventListener('vi-lang-changed', () => {
+        ViApp.syncGuideLinks();
         ViApp.applyTheme(ViApp.getTheme(), false);
         ViApp.updatePageTitle();
       });
@@ -706,6 +824,7 @@
       // Sidebar navigation links
       document.querySelectorAll('[data-nav]').forEach((link) => {
         link.addEventListener('click', (e) => {
+          if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
           ViApp.navigate(link.getAttribute('href'));
         });
@@ -788,16 +907,22 @@
         }
       });
 
-      // Sidebar quick 4-digit extract box
+      // Sidebar quick extract box (supports 4d, 6d, 6a PINs & full E2EE share URLs)
       const qInput = document.getElementById('quickExtractInput');
+      let qPastedKey = '';
       qInput.addEventListener('input', () => {
-        qInput.value = ViApp.parsePinInput(qInput.value, 4);
+        const parsed = ViApp.parseRelayPinAndKey(qInput.value);
+        if (parsed.e2eeKey) qPastedKey = parsed.e2eeKey;
+        else if (!parsed.code) qPastedKey = '';
+        qInput.value = parsed.code;
       });
       document.getElementById('quickExtractForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const val = qInput.value;
+        const k = qPastedKey;
         qInput.value = '';
-        ViApp.quickLookupAndRoute(val);
+        qPastedKey = '';
+        ViApp.quickLookupAndRoute(val, k);
       });
 
       // QR Modal close
@@ -822,7 +947,11 @@
         ViApp.renderLightboxSlide();
       });
 
-      window.addEventListener('popstate', () => ViApp.mountRoute());
+      window.addEventListener('popstate', () => {
+        // Native jumps between guide sections should preserve open details.
+        if (ViApp.currentRoute === 'docs' && window.location.pathname === '/docs') return;
+        ViApp.mountRoute();
+      });
       ViApp.mountRoute();
       setInterval(() => ViApp.refreshStats(), 15000);
     }

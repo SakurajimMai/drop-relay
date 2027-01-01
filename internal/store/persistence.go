@@ -51,6 +51,8 @@ func relayItemToRow(it *RelayItem) db.RelayItemRow {
 		Burned:         it.Burned,
 		ViewerToken:    it.ViewerToken,
 		LeaseExpiresAt: timeToNanos(it.LeaseExpiresAt),
+		E2EE:           it.E2EE,
+		E2EEMeta:       it.E2EEMeta,
 	}
 	if len(it.Files) > 0 {
 		row.Files = make([]db.RelayFileRow, 0, len(it.Files))
@@ -97,6 +99,8 @@ func relayItemFromRow(row db.RelayItemRow) *RelayItem {
 		Burned:         row.Burned,
 		ViewerToken:    row.ViewerToken,
 		LeaseExpiresAt: timeFromNanos(row.LeaseExpiresAt),
+		E2EE:           row.E2EE,
+		E2EEMeta:       row.E2EEMeta,
 	}
 	if len(row.Files) > 0 {
 		it.Files = make([]FileEntry, 0, len(row.Files))

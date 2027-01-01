@@ -28,6 +28,8 @@ type RelayItemRow struct {
 	Burned         bool
 	ViewerToken    string
 	LeaseExpiresAt int64
+	E2EE           bool
+	E2EEMeta       string
 	Files          []RelayFileRow
 }
 

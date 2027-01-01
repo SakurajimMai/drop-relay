@@ -20,6 +20,8 @@ type chunkedInitReq struct {
 	MaxDownloads int                     `json:"max_downloads"`
 	Burn         bool                    `json:"burn"`
 	Password     string                  `json:"password"`
+	E2EE         bool                    `json:"e2ee"`
+	E2EEMeta     string                  `json:"e2ee_meta"`
 	Files        []store.ChunkedFileDecl `json:"files"`
 }
 
@@ -50,7 +52,7 @@ func (s *Server) handleChunkedUploadInit(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, 512*1024)
 	var req chunkedInitReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, ErrCodeInvalidJSON, "解析分片上传初始化参数失败",
@@ -71,6 +73,8 @@ func (s *Server) handleChunkedUploadInit(w http.ResponseWriter, r *http.Request)
 		MaxDownloads:  req.MaxDownloads,
 		BurnAfterRead: req.Burn,
 		Password:      strings.TrimSpace(req.Password),
+		E2EE:          req.E2EE,
+		E2EEMeta:      strings.TrimSpace(req.E2EEMeta),
 		ClientIP:      clientIP,
 	}
 
@@ -218,8 +222,8 @@ func (s *Server) handleChunkedUploadComplete(w http.ResponseWriter, r *http.Requ
 	}
 
 	s.logAudit(r, audit.CategoryRelay, audit.ActionRelayCreate, audit.ActorPublic, view.Code, audit.StatusSuccess,
-		fmt.Sprintf("chunked=true, kind=%s, files=%d, size=%d, ttl=%d, burn=%t, has_password=%t",
-			string(view.Kind), view.FileCount, view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword))
+		fmt.Sprintf("chunked=true, kind=%s, files=%d, size=%d, ttl=%d, burn=%t, has_password=%t, e2ee=%t",
+			string(view.Kind), view.FileCount, view.TotalSize, view.TTLSeconds, view.BurnAfterRead, view.HasPassword, view.E2EE))
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"ok":           true,

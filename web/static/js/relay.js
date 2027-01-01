@@ -3,32 +3,32 @@
   const META = {
     pan: {
       icon: 'folder',
-      title: '文件临时中转站',
-      subtitle: '不限制文件格式类型 · 默认单文件上限 2 GB · 支持多文件与文件夹批量中转及勾选 ZIP 打包',
+      title: '文件中转',
+
       tabCreateIcon: 'cloudUpload',
-      tabCreateText: '上传分享',
+      tabCreateText: '上传',
       tabExtractIcon: 'download',
-      tabExtractText: '提取 / 销毁',
+      tabExtractText: '提取',
       defaultTTL: 1800
     },
     img: {
       icon: 'images',
-      title: '临时图片中转站',
-      subtitle: '支持 Ctrl+V 直接粘贴截图 · 多图在线画廊 · 阅后自毁',
+      title: '图片中转',
+
       tabCreateIcon: 'cloudUpload',
-      tabCreateText: '上传图片',
+      tabCreateText: '上传',
       tabExtractIcon: 'eye',
-      tabExtractText: '提取看图',
+      tabExtractText: '提取',
       defaultTTL: 3600
     },
     txt: {
       icon: 'terminal',
-      title: '文本临时中转站',
-      subtitle: '纯文本与密码凭据暂存 · 字节级高保真 · 阅后即焚',
+      title: '文本中转',
+
       tabCreateIcon: 'edit',
-      tabCreateText: '存入分享',
+      tabCreateText: '暂存',
       tabExtractIcon: 'key',
-      tabExtractText: '提取 / 销毁',
+      tabExtractText: '提取',
       defaultTTL: 1800
     }
   };
@@ -42,8 +42,8 @@
     return f.customDisplayName || (f.webkitRelativePath ? f.webkitRelativePath.replace(/\//g, '_') : f.name);
   }
 
-  function computeQueueFingerprint(kind, files) {
-    return `${kind}::` + files.map((f) => `${getFileUploadName(f)}:${f.size}:${Number(f.lastModified || 0)}`).join('||');
+  function computeQueueFingerprint(kind, files, isE2EE = false) {
+    return `${kind}:${isE2EE ? 'e2ee' : 'plain'}::` + files.map((f) => `${getFileUploadName(f)}:${f.size}:${Number(f.lastModified || 0)}`).join('||');
   }
 
   function loadSavedUploadSessions() {
@@ -108,10 +108,13 @@
     let activeTab = 'create';
     let selectedFiles = [];
     let thumbUrls = [];
+    let decryptedBlobUrls = [];
     let pwdEnabled = false;
     let burnEnabled = false;
+    let e2eeEnabled = false;
+    let pastedExtractE2eeKey = '';
     let countdownTimer = null;
-    let currentExtracted = null; // { item, token, content }
+    let currentExtracted = null; // { item, token, content, e2eeKeyObj, decryptedMeta }
     let dragDepth = 0;
     let activeUploadCtrl = null;
     let pendingResumeSession = null;
@@ -121,22 +124,19 @@
       thumbUrls = [];
     }
 
+    function revokeDecryptedUrls() {
+      decryptedBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+      decryptedBlobUrls = [];
+    }
+
     container.innerHTML = `
       <div class="card">
         <div class="card-head">
           <div class="card-icon-badge" aria-hidden="true">${viIcon(cfg.icon, 22)}</div>
           <div class="card-head-body">
             <h1 class="card-title"><span>${cfg.title}</span></h1>
-            <p class="card-subtitle">${cfg.subtitle}</p>
           </div>
-        </div>
-
-        <div class="status-bar" id="relayStatusBar">
-          <div class="status-bar-top">
-            <span class="status-label">${viIcon('microchip', 16)}<span id="statusLabelTxt">节点存储负载：</span></span>
-            <div id="statusFiguresTxt">加载中...</div>
-          </div>
-          <div class="cap-track"><div class="cap-fill" id="statusCapBar" style="width: 0%"></div></div>
+          ${ViApp.docsLink(kind)}
         </div>
 
         <div class="tabs" role="tablist">
@@ -150,13 +150,11 @@
 
         <!-- Tab 1: Create / Upload -->
         <section id="secCreate">
-          <div id="relayQuotaSpecsBar" class="quota-specs-bar"></div>
           <div id="resumeHintMount"></div>
-          ${renderCreateBody(kind, cfg)}
+          ${renderCreateBody(kind)}
           <div id="uploadProgressMount"></div>
           <div id="createErrorMount"></div>
           <div id="createResultMount"></div>
-          ${renderNoticeBox(kind)}
         </section>
 
         <!-- Tab 2: Extract / Destroy -->
@@ -164,26 +162,23 @@
           <div class="extract-pin-wrap">
             <form id="extractPinForm">
               <label for="extractPinInput" style="font-size: 1rem; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 7px;">
-                ${viIcon('key', 18)}<span>请输入 4 位数字提取码</span>
+                ${viIcon('key', 18)}<span id="extractPinHeadingTxt">提取码或链接</span>
               </label>
-              <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 6px 0 0;">
-                支持直接粘贴提取链接 · 全局自动识别文件 / 图片 / 文本提取码
-              </p>
               <input
                 type="text"
                 id="extractPinInput"
                 class="extract-pin-input"
                 inputmode="numeric"
-                maxlength="80"
+                maxlength="200"
                 placeholder="1234"
                 autocomplete="off"
               >
               <div class="action-row" style="margin-top: 0.5rem;">
                 <button type="submit" class="btn-primary-wide extract-submit-btn">
-                  ${viIcon('search', 18)}<span>立即提取</span>
+                  ${viIcon('search', 18)}<span>提取</span>
                 </button>
                 <button type="button" class="btn-outline danger" id="quickDestroyBtn">
-                  ${viIcon('trash', 16)}<span>提前物理销毁</span>
+                  ${viIcon('trash', 16)}<span>销毁</span>
                 </button>
               </div>
             </form>
@@ -203,28 +198,18 @@
       const barEl = document.getElementById('statusCapBar');
       if (!figEl || !barEl) return;
 
-      let used = 0;
-      let max = 100;
-      if (kind === 'pan') {
-        used = st.pan_used;
-        max = st.pan_max;
-        document.getElementById('statusLabelTxt').textContent = `文件中转负荷 (单文件上限 ${ViApp.formatBytes(st.max_file_size)})：`;
-        figEl.innerHTML = `已用 <span class="status-num">${used}</span> / ${max} 批 <span style="opacity:0.25;margin:0 5px;">|</span> 可传 <span class="status-num ok">${Math.max(0, max - used)}</span> 批`;
-      } else if (kind === 'img') {
-        used = st.img_files_used;
-        max = st.img_files_max;
-        const maxImgMB = Math.round(st.max_image_size / (1024 * 1024));
-        document.getElementById('statusLabelTxt').textContent = `云端图床节点 (单图上限 ${maxImgMB}MB)：`;
-        figEl.innerHTML = `已存 <span class="status-num">${used}</span> / ${max} 张 <span style="opacity:0.25;margin:0 5px;">|</span> 剩余 <span class="status-num ok">${Math.max(0, max - used)}</span> 张`;
-      } else {
-        used = st.txt_used;
-        max = st.txt_max;
-        document.getElementById('statusLabelTxt').textContent = '活跃便签池状态：';
-        figEl.innerHTML = `已存 <span class="status-num">${used}</span> / ${max} 条 <span style="opacity:0.25;margin:0 5px;">|</span> 剩余 <span class="status-num ok">${Math.max(0, max - used)}</span> 条`;
-      }
+      const [used, max, limit] = kind === 'pan'
+        ? [st.pan_used, st.pan_max, `单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`]
+        : kind === 'img'
+          ? [st.img_files_used, st.img_files_max, `单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`]
+          : [st.txt_used, st.txt_max, `单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`];
+      document.getElementById('relayStatusBar').hidden = false;
+      document.getElementById('relayLimitSummary').textContent = limit;
+      figEl.textContent = `${used} / ${max}`;
       const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
       barEl.style.width = `${pct}%`;
       updateQuotaSpecsBar();
+      syncPinModePrompts();
       const maxTTL = Number(st.max_ttl_seconds || 604800);
       const ttlSel = document.getElementById('ttlSelect');
       if (ttlSel && maxTTL > 0) {
@@ -261,6 +246,15 @@
       `;
     }
 
+    function syncPinModePrompts() {
+      const spec = ViApp.pinModeSpec();
+      const pinEl = document.getElementById('extractPinInput');
+      if (pinEl) {
+        pinEl.setAttribute('placeholder', spec.sample);
+        pinEl.setAttribute('inputmode', spec.inputMode);
+      }
+    }
+
     function updateQuotaSpecsBar() {
       const specEl = document.getElementById('relayQuotaSpecsBar');
       const st = ViApp.stats;
@@ -269,17 +263,11 @@
       const ipTrafficMB = Number(ViApp.siteConfig.ipUploadMaxMB || 0);
       const pills = [];
       if (kind === 'pan') {
-        pills.push('不限文件格式类型');
-        pills.push('分片断点续传');
-        pills.push(`单文件 ≤ ${ViApp.formatBytes(st.max_file_size)}`);
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
         pills.push(`单批最多 ${st.max_files_per_batch || 50} 个`);
       } else if (kind === 'img') {
-        pills.push(`单图 ≤ ${ViApp.formatBytes(st.max_image_size)}`);
         pills.push(`单批总计 ≤ ${ViApp.formatBytes(st.max_batch_size)}`);
         pills.push(`单批最多 ${st.max_images_per_batch || 20} 张`);
-      } else {
-        pills.push(`单条文本 ≤ ${ViApp.formatBytes(st.max_text_bytes)}`);
       }
       if (ipActiveMB > 0) {
         pills.push(`单 IP 在存 ≤ ${ViApp.formatBytes(ipActiveMB * 1024 * 1024)}`);
@@ -322,7 +310,6 @@
     const syncPwdToggle = () => {
       pwdToggle.classList.toggle('active', pwdEnabled);
       pwdToggle.setAttribute('aria-checked', String(pwdEnabled));
-      document.getElementById('pwdToggleText').textContent = pwdEnabled ? '已启用访问密码' : '无需密码 (仅凭提取码)';
       pwdRow.style.display = pwdEnabled ? 'flex' : 'none';
     };
     const togglePwd = () => {
@@ -373,6 +360,40 @@
         if (burnToggle) {
           burnToggle.classList.toggle('active', burnEnabled);
           burnToggle.setAttribute('aria-checked', String(burnEnabled));
+        }
+      });
+    }
+
+    function canEncryptUpload() {
+      if (!e2eeEnabled || window.ViE2EE) return true;
+      ViApp.toast('加密模块不可用，已停止上传', 'error');
+      return false;
+    }
+
+    const e2eeToggle = document.getElementById('e2eeTogglePill');
+    if (e2eeToggle) {
+      const syncE2eeToggle = () => {
+        e2eeToggle.classList.toggle('active', e2eeEnabled);
+        e2eeToggle.setAttribute('aria-checked', String(e2eeEnabled));
+        document.getElementById('e2eeKeyWarning').hidden = !e2eeEnabled;
+      };
+      const toggleE2ee = () => {
+        if (activeUploadCtrl) {
+          ViApp.toast('上传进行中，请先取消当前上传再切换加密模式', 'info');
+          return;
+        }
+        e2eeEnabled = !e2eeEnabled;
+        syncE2eeToggle();
+        if (kind === 'pan' || kind === 'img') {
+          renderSelectedFiles();
+        }
+      };
+      syncE2eeToggle();
+      e2eeToggle.addEventListener('click', toggleE2ee);
+      e2eeToggle.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleE2ee();
         }
       });
     }
@@ -522,7 +543,7 @@
           hintEl.innerHTML = '';
           return;
         }
-        const curFp = selectedFiles.length ? computeQueueFingerprint(kind, selectedFiles) : '';
+        const curFp = selectedFiles.length ? computeQueueFingerprint(kind, selectedFiles, e2eeEnabled) : '';
         if (curFp && curFp === pendingResumeSession.fingerprint) {
           hintEl.innerHTML = '';
           return;
@@ -531,13 +552,13 @@
         hintEl.innerHTML = `
           <div class="resume-hint-banner">
             <div class="resume-hint-main">
-              <div class="resume-hint-title">${viIcon('bolt', 15)}<span>检测到未完成的分片上传任务</span></div>
+              <div class="resume-hint-title">${viIcon('bolt', 15)}<span>未完成的上传</span></div>
               <div class="resume-hint-sub">
                 <strong data-no-i18n="1" style="color:var(--text-main);">${ViApp.escapeHtml(pendingResumeSession.label)}</strong>
                 <span> · </span>
                 <span>已保存进度 ${ViApp.formatBytes(pendingResumeSession.receivedBytes)} / ${ViApp.formatBytes(pendingResumeSession.totalSize)} (${pct}%)</span>
               </div>
-              <div class="resume-hint-sub" style="margin-top:2px;">重新选择或拖入原文件即可从已保存断点继续续传，无需重头上传</div>
+              <div class="resume-hint-sub" style="margin-top:2px;">重新选择原文件即可续传。</div>
             </div>
             <div class="resume-hint-actions">
               <button type="button" class="chip-btn" id="btnPickResumeFiles">
@@ -605,7 +626,7 @@
           return;
         }
         const totalBytes = selectedFiles.reduce((acc, f) => acc + f.size, 0);
-        const curFp = computeQueueFingerprint(kind, selectedFiles);
+        const curFp = computeQueueFingerprint(kind, selectedFiles, e2eeEnabled);
         const matchedResume = findSavedSessionByFingerprint(curFp);
         let resumeMatchHtml = '';
         if (matchedResume && matchedResume.receivedBytes > 0 && matchedResume.receivedBytes < totalBytes) {
@@ -716,15 +737,7 @@
       }
 
       dropZone.addEventListener('click', (e) => {
-        if (e.target && (e.target.closest('#btnPickFolder') || e.target.closest('#btnPickFiles'))) return;
-        fileInput.click();
-      });
-      dropZone.addEventListener('keydown', (e) => {
-        if (e.target !== dropZone) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          fileInput.click();
-        }
+        if (!e.target.closest('button, input')) fileInput.click();
       });
       const pickFilesBtn = document.getElementById('btnPickFiles');
       if (pickFilesBtn) {
@@ -822,6 +835,7 @@
       probePendingResumeSessions();
 
       document.getElementById('submitUploadBtn').addEventListener('click', () => {
+        if (!canEncryptUpload()) return;
         if (activeUploadCtrl) {
           if (activeUploadCtrl.paused && typeof activeUploadCtrl.resumeFn === 'function') {
             activeUploadCtrl.resumeFn();
@@ -838,7 +852,7 @@
           return;
         }
         const totalBytes = selectedFiles.reduce((a, b) => a + b.size, 0);
-        const fp = computeQueueFingerprint(kind, selectedFiles);
+        const fp = computeQueueFingerprint(kind, selectedFiles, e2eeEnabled);
         const hasSavedResume = Boolean(findSavedSessionByFingerprint(fp));
         if (totalBytes >= CHUNK_UPLOAD_THRESHOLD || hasSavedResume) {
           doChunkedResumableUpload();
@@ -847,7 +861,7 @@
         }
       });
 
-      function finalizeUploadSuccessUI(item, manageToken) {
+      function finalizeUploadSuccessUI(item, manageToken, e2eeKey = '') {
         const titleEl = document.getElementById('batchTitleInput');
         const label = selectedFiles.length === 1
           ? selectedFiles[0].name
@@ -855,11 +869,10 @@
         selectedFiles = [];
         renderSelectedFiles();
         if (titleEl) titleEl.value = '';
-        ViApp.saveRecentUpload(item, manageToken, label);
-        renderUploadSuccess(item);
+        ViApp.saveRecentUpload(item, manageToken, label, e2eeKey);
+        renderUploadSuccess(item, e2eeKey);
         renderRecentSection();
         ViApp.refreshStats();
-        ViApp.toast('上传成功，已生成 4 位提取码与二维码！', 'success');
       }
 
       async function doChunkedResumableUpload() {
@@ -870,11 +883,15 @@
         renderInlineApiError('createErrorMount', null);
 
         const filesSnapshot = selectedFiles.slice();
-        const totalBytes = filesSnapshot.reduce((a, b) => a + b.size, 0);
-        const fp = computeQueueFingerprint(kind, filesSnapshot);
+        const isE2eeSession = e2eeEnabled;
+        const wireFileSizes = filesSnapshot.map((f) => (isE2eeSession ? window.ViE2EE.encryptedFileSize(f.size) : f.size));
+        const totalBytes = wireFileSizes.reduce((a, b) => a + b, 0);
+        const fp = computeQueueFingerprint(kind, filesSnapshot, isE2eeSession);
         const batchLabel = filesSnapshot.length === 1
           ? filesSnapshot[0].name
           : `${filesSnapshot[0].name} 等 ${filesSnapshot.length} 个文件`;
+        let sessionE2eeKeyObj = null;
+        let sessionFileNonces = null;
 
         const ctrl = {
           paused: false,
@@ -971,7 +988,7 @@
         };
 
         const computeChunkCounters = (chunkSize, currentUploaded) => {
-          const totalChunks = filesSnapshot.reduce((sum, f) => sum + Math.max(1, Math.ceil(f.size / chunkSize)), 0);
+          const totalChunks = wireFileSizes.reduce((sum, sz) => sum + Math.max(1, Math.ceil(sz / chunkSize)), 0);
           const doneChunks = Math.min(totalChunks, Math.max(1, Math.ceil(Math.max(1, currentUploaded) / chunkSize)));
           return { doneChunks, totalChunks };
         };
@@ -1149,22 +1166,28 @@
         try {
           // 1. Check if we already have an active resumable session for this exact file queue
           const saved = findSavedSessionByFingerprint(fp);
-          if (saved) {
+          if (saved && (!isE2eeSession || (saved.e2eeKey && Array.isArray(saved.fileNonces) && saved.fileNonces.length === filesSnapshot.length))) {
             try {
               const sRes = await fetch(`/api/upload/${encodeURIComponent(saved.uploadId)}`, {
                 headers: { 'X-Upload-Token': saved.uploadToken }
               });
               const sData = await sRes.json().catch(() => null);
               if (sRes.ok && sData && sData.ok && !sData.committed && Array.isArray(sData.files) && sData.files.length === filesSnapshot.length) {
-                session = {
-                  uploadId: saved.uploadId,
-                  uploadToken: saved.uploadToken,
-                  chunkSize: Number(sData.chunk_size || DEFAULT_CLIENT_CHUNK_SIZE),
-                  totalSize: Number(sData.total_size || totalBytes),
-                  receivedBytes: Number(sData.received_bytes || 0),
-                  expiresAt: sData.expires_at,
-                  files: sData.files
-                };
+                if (isE2eeSession) {
+                  sessionE2eeKeyObj = window.ViE2EE.parseKey(saved.e2eeKey);
+                  sessionFileNonces = saved.fileNonces;
+                }
+                if (!isE2eeSession || sessionE2eeKeyObj) {
+                  session = {
+                    uploadId: saved.uploadId,
+                    uploadToken: saved.uploadToken,
+                    chunkSize: Number(sData.chunk_size || DEFAULT_CLIENT_CHUNK_SIZE),
+                    totalSize: Number(sData.total_size || totalBytes),
+                    receivedBytes: Number(sData.received_bytes || 0),
+                    expiresAt: sData.expires_at,
+                    files: sData.files
+                  };
+                }
               } else {
                 removeSavedUploadSession(saved.uploadId);
               }
@@ -1176,24 +1199,45 @@
           // 2. Initialize a new resumable session if none matched
           if (!session) {
             const titleEl = document.getElementById('batchTitleInput');
+            const rawTitle = titleEl ? titleEl.value.trim() : '';
             const maxDl = document.getElementById('maxDlSelect')
               ? Number(document.getElementById('maxDlSelect').value || 0)
               : (burnEnabled ? 1 : 0);
+
+            let e2eeMetaStr = '';
+            if (isE2eeSession) {
+              sessionE2eeKeyObj = window.ViE2EE.generateKey();
+              sessionFileNonces = filesSnapshot.map(() => window.ViE2EE.generateFileNonceHex());
+              e2eeMetaStr = await window.ViE2EE.encryptMeta(sessionE2eeKeyObj.keyBytes, {
+                v: 1,
+                kind,
+                title: rawTitle,
+                files: filesSnapshot.map((f, idx) => ({
+                  id: String(idx),
+                  name: getFileUploadName(f),
+                  mime: f.type || 'application/octet-stream',
+                  size: f.size
+                }))
+              });
+            }
+
             const initRes = await fetch('/api/upload/init', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 kind,
-                title: titleEl ? titleEl.value.trim() : '',
+                title: isE2eeSession ? '' : rawTitle,
                 ttl: Number(document.getElementById('ttlSelect').value || cfg.defaultTTL),
                 max_downloads: maxDl,
                 burn: burnEnabled,
                 password: pwdEnabled ? pwdInput.value.trim() : '',
-                files: filesSnapshot.map((f) => ({
-                  name: getFileUploadName(f),
-                  size: f.size,
-                  mime_type: f.type || 'application/octet-stream',
-                  last_modified: Number(f.lastModified || 0)
+                e2ee: isE2eeSession,
+                e2ee_meta: e2eeMetaStr,
+                files: filesSnapshot.map((f, idx) => ({
+                  name: isE2eeSession ? `encrypted_${idx + 1}.drvault` : getFileUploadName(f),
+                  size: wireFileSizes[idx],
+                  mime_type: isE2eeSession ? 'application/octet-stream' : (f.type || 'application/octet-stream'),
+                  last_modified: isE2eeSession ? 0 : Number(f.lastModified || 0)
                 }))
               })
             });
@@ -1229,6 +1273,9 @@
             totalSize,
             receivedBytes: computeConfirmedBytes(),
             fileCount: filesSnapshot.length,
+            e2ee: isE2eeSession,
+            e2eeKey: sessionE2eeKeyObj ? sessionE2eeKeyObj.keyString : '',
+            fileNonces: sessionFileNonces || null,
             expiresAtMs: Date.parse(session.expiresAt) || (Date.now() + 2 * 3600 * 1000)
           });
 
@@ -1240,46 +1287,64 @@
           renderProgressState(computeConfirmedBytes(), session.chunkSize, 'uploading');
 
           // 3. Stream chunks sequentially with instant mid-chunk resume & exponential backoff retry
-          const uploadSingleChunk = (fileIdx, fileObj, offset, end) => new Promise((resolve) => {
-            const slice = fileObj.slice(offset, end);
-            const xhr = new XMLHttpRequest();
-            ctrl.activeXhr = xhr;
-            xhr.open('POST', `/api/upload/${encodeURIComponent(session.uploadId)}/chunk?file=${fileIdx}&offset=${offset}`, true);
-            xhr.setRequestHeader('X-Upload-Token', session.uploadToken);
-            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          const uploadSingleChunk = async (fileIdx, fileObj, offset, end) => {
+            let payloadSlice;
+            if (isE2eeSession) {
+              const encBytes = await window.ViE2EE.readEncryptedRange(
+                sessionE2eeKeyObj.keyBytes,
+                fileObj,
+                sessionFileNonces[fileIdx],
+                offset,
+                end
+              );
+              payloadSlice = new Blob([encBytes], { type: 'application/octet-stream' });
+            } else {
+              payloadSlice = fileObj.slice(offset, end);
+            }
+            if (ctrl.cancelled || ctrl.disposed) {
+              return { status: 0, body: null, networkErr: false, aborted: true };
+            }
+            return new Promise((resolve) => {
+              const xhr = new XMLHttpRequest();
+              ctrl.activeXhr = xhr;
+              xhr.open('POST', `/api/upload/${encodeURIComponent(session.uploadId)}/chunk?file=${fileIdx}&offset=${offset}`, true);
+              xhr.setRequestHeader('X-Upload-Token', session.uploadToken);
+              xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 
-            xhr.upload.onprogress = (e) => {
-              if (!e.lengthComputable || ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
-              const liveTotal = computeConfirmedBytes(fileIdx, offset + e.loaded);
-              renderProgressState(liveTotal, session.chunkSize, 'uploading');
-            };
+              xhr.upload.onprogress = (e) => {
+                if (!e.lengthComputable || ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
+                const liveTotal = computeConfirmedBytes(fileIdx, offset + e.loaded);
+                renderProgressState(liveTotal, session.chunkSize, 'uploading');
+              };
 
-            xhr.onload = () => {
-              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
-              let body = null;
-              try { body = JSON.parse(xhr.responseText); } catch (_) {}
-              resolve({ status: xhr.status, body, networkErr: false, aborted: false });
-            };
-            xhr.onerror = () => {
-              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
-              resolve({ status: 0, body: null, networkErr: true, aborted: false });
-            };
-            xhr.onabort = () => {
-              if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
-              resolve({ status: 0, body: null, networkErr: false, aborted: true });
-            };
-            xhr.send(slice);
-          });
+              xhr.onload = () => {
+                if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+                let body = null;
+                try { body = JSON.parse(xhr.responseText); } catch (_) {}
+                resolve({ status: xhr.status, body, networkErr: false, aborted: false });
+              };
+              xhr.onerror = () => {
+                if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+                resolve({ status: 0, body: null, networkErr: true, aborted: false });
+              };
+              xhr.onabort = () => {
+                if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
+                resolve({ status: 0, body: null, networkErr: false, aborted: true });
+              };
+              xhr.send(payloadSlice);
+            });
+          };
 
           const uploadAllMissingChunks = async () => {
             let retryAttempt = 0;
             for (let fileIdx = 0; fileIdx < filesSnapshot.length; fileIdx++) {
               const fileObj = filesSnapshot[fileIdx];
+              const targetSize = wireFileSizes[fileIdx];
               if (!session.files[fileIdx]) {
-                session.files[fileIdx] = { index: fileIdx, size: fileObj.size, received_bytes: 0 };
+                session.files[fileIdx] = { index: fileIdx, size: targetSize, received_bytes: 0 };
               }
 
-              while (Number(session.files[fileIdx].received_bytes || 0) < fileObj.size) {
+              while (Number(session.files[fileIdx].received_bytes || 0) < targetSize) {
                 if (ctrl.cancelled || ctrl.disposed) return false;
                 if (ctrl.paused) {
                   await waitUntilUnpausedOrDelay(0);
@@ -1290,8 +1355,8 @@
                 }
 
                 const offset = Number(session.files[fileIdx].received_bytes || 0);
-                if (offset >= fileObj.size) break;
-                const end = Math.min(fileObj.size, offset + session.chunkSize);
+                if (offset >= targetSize) break;
+                const end = Math.min(targetSize, offset + session.chunkSize);
 
                 const res = await uploadSingleChunk(fileIdx, fileObj, offset, end);
                 if (ctrl.cancelled || ctrl.disposed) return false;
@@ -1314,7 +1379,7 @@
                 // Server already has a different offset (e.g. previous chunk succeeded before response dropped)
                 if (res.status === 409 && res.body && res.body.error_code === 'UPLOAD_OFFSET_MISMATCH') {
                   const expected = Number(res.body.details?.expected_offset ?? res.body.details?.received_bytes ?? -1);
-                  if (expected >= 0 && expected <= fileObj.size) {
+                  if (expected >= 0 && expected <= targetSize) {
                     retryAttempt = 0;
                     session.files[fileIdx].received_bytes = expected;
                     session.receivedBytes = computeConfirmedBytes();
@@ -1326,7 +1391,7 @@
                 // Partial bytes saved by server before mid-chunk TCP reset
                 if (res.body && res.body.error_code === 'UPLOAD_INTERRUPTED') {
                   const savedOffset = Number(res.body.details?.received_bytes ?? -1);
-                  if (savedOffset > offset && savedOffset <= fileObj.size) {
+                  if (savedOffset > offset && savedOffset <= targetSize) {
                     session.files[fileIdx].received_bytes = savedOffset;
                     session.receivedBytes = computeConfirmedBytes();
                     updateSavedUploadProgress(session.uploadId, session.receivedBytes);
@@ -1402,7 +1467,11 @@
                   pendingResumeSession = null;
                 }
                 cleanupController(true);
-                finalizeUploadSuccessUI(compData.item, compData.manage_token);
+                finalizeUploadSuccessUI(
+                  compData.item,
+                  compData.manage_token,
+                  sessionE2eeKeyObj ? sessionE2eeKeyObj.keyString : ''
+                );
                 return;
               }
 
@@ -1458,44 +1527,79 @@
         }
       }
 
-      function doMultipartUpload() {
+      async function doMultipartUpload() {
         const btn = document.getElementById('submitUploadBtn');
         const progMount = document.getElementById('uploadProgressMount');
         const resMount = document.getElementById('createResultMount');
         resMount.innerHTML = '';
         renderInlineApiError('createErrorMount', null);
 
-        const fd = new FormData();
-        fd.append('kind', kind);
-        fd.append('ttl', document.getElementById('ttlSelect').value);
-        const maxDl = document.getElementById('maxDlSelect') ? document.getElementById('maxDlSelect').value : (burnEnabled ? '1' : '0');
-        fd.append('max_downloads', maxDl);
-        fd.append('burn', burnEnabled ? '1' : '0');
-        if (pwdEnabled) fd.append('password', pwdInput.value.trim());
+        const isE2ee = e2eeEnabled;
         const titleEl = document.getElementById('batchTitleInput');
-        if (titleEl && titleEl.value.trim()) fd.append('title', titleEl.value.trim());
+        const rawTitle = titleEl ? titleEl.value.trim() : '';
 
-        selectedFiles.forEach((f) => {
-          const uploadName = f.customDisplayName || (f.webkitRelativePath ? f.webkitRelativePath.replace(/\//g, '_') : f.name);
-          fd.append('files', f, uploadName);
-        });
-
-        const totalBytes = selectedFiles.reduce((a, b) => a + b.size, 0);
-        const startedAt = Date.now();
         btn.disabled = true;
-
         progMount.innerHTML = `
           <div class="progress-box">
             <div class="progress-meta">
-              <span id="upPctTxt">正在流式上传... 0%</span>
-              <span id="upBytesTxt">0 B / ${ViApp.formatBytes(totalBytes)}</span>
+              <span id="upPctTxt">${isE2ee ? '正在本地执行 AES-256-GCM 端到端加密...' : '正在流式上传... 0%'}</span>
+              <span id="upBytesTxt">...</span>
             </div>
             <div class="cap-track" style="height: 8px;"><div class="cap-fill" id="upFillBar" style="width: 0%"></div></div>
           </div>
         `;
 
+        let e2eeKeyObj = null;
+        const fd = new FormData();
+        try {
+          fd.append('kind', kind);
+          fd.append('ttl', document.getElementById('ttlSelect').value);
+          const maxDl = document.getElementById('maxDlSelect') ? document.getElementById('maxDlSelect').value : (burnEnabled ? '1' : '0');
+          fd.append('max_downloads', maxDl);
+          fd.append('burn', burnEnabled ? '1' : '0');
+          if (pwdEnabled) fd.append('password', pwdInput.value.trim());
+
+          if (isE2ee) {
+            e2eeKeyObj = window.ViE2EE.generateKey();
+            const encMeta = await window.ViE2EE.encryptMeta(e2eeKeyObj.keyBytes, {
+              v: 1,
+              kind,
+              title: rawTitle,
+              files: selectedFiles.map((f, idx) => ({
+                id: String(idx),
+                name: getFileUploadName(f),
+                mime: f.type || 'application/octet-stream',
+                size: f.size
+              }))
+            });
+            fd.append('e2ee', '1');
+            fd.append('e2ee_meta', encMeta);
+            for (let idx = 0; idx < selectedFiles.length; idx++) {
+              const f = selectedFiles[idx];
+              const encBlob = await window.ViE2EE.encryptSmallFileToBlob(e2eeKeyObj.keyBytes, f);
+              fd.append('files', encBlob, `encrypted_${idx + 1}.drvault`);
+            }
+          } else {
+            if (rawTitle) fd.append('title', rawTitle);
+            selectedFiles.forEach((f) => {
+              const uploadName = getFileUploadName(f);
+              fd.append('files', f, uploadName);
+            });
+          }
+        } catch (encErr) {
+          btn.disabled = false;
+          progMount.innerHTML = '';
+          ViApp.toast(encErr?.message || '浏览器本地加密失败', 'error');
+          return;
+        }
+
+        const totalBytes = selectedFiles.reduce((a, b) => a + (isE2ee ? window.ViE2EE.encryptedFileSize(b.size) : b.size), 0);
+        const bytesInitEl = document.getElementById('upBytesTxt');
+        if (bytesInitEl) bytesInitEl.textContent = `0 B / ${ViApp.formatBytes(totalBytes)}`;
+        const startedAt = Date.now();
+
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `/api/relay/upload?kind=${kind}`, true);
+        xhr.open('POST', `/api/relay/upload?kind=${kind}${isE2ee ? '&e2ee=1' : ''}`, true);
 
         xhr.upload.onprogress = (e) => {
           if (!e.lengthComputable) return;
@@ -1516,7 +1620,7 @@
           let resp = null;
           try { resp = JSON.parse(xhr.responseText); } catch (_) {}
           if (xhr.status >= 200 && xhr.status < 300 && resp && resp.ok) {
-            finalizeUploadSuccessUI(resp.item, resp.manage_token);
+            finalizeUploadSuccessUI(resp.item, resp.manage_token, e2eeKeyObj ? e2eeKeyObj.keyString : '');
           } else {
             const errPayload = resp || {
               error_code: xhr.status === 413 ? 'BATCH_TOO_LARGE' : xhr.status === 429 ? 'RATE_LIMITED' : 'UPLOAD_FAILED',
@@ -1573,6 +1677,7 @@
       });
 
       document.getElementById('submitTxtBtn').addEventListener('click', async () => {
+        if (!canEncryptUpload()) return;
         const content = ta.value;
         if (!content) {
           const errObj = { error_code: 'EMPTY_CONTENT', error: '文本内容不能为空', hint: '请输入或粘贴需要暂存的文本、代码或凭据' };
@@ -1604,27 +1709,44 @@
         const btn = document.getElementById('submitTxtBtn');
         btn.disabled = true;
         try {
+          const isE2ee = e2eeEnabled;
+          let payloadContent = content;
+          let e2eeMetaStr = '';
+          let e2eeKeyStr = '';
+          if (isE2ee) {
+            const keyObj = window.ViE2EE.generateKey();
+            e2eeKeyStr = keyObj.keyString;
+            payloadContent = await window.ViE2EE.encryptText(keyObj.keyBytes, content);
+            e2eeMetaStr = await window.ViE2EE.encryptMeta(keyObj.keyBytes, {
+              v: 1,
+              kind: 'txt',
+              plainSize: byteLen
+            });
+          }
           const res = await fetch('/api/relay/text', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              content,
+              content: payloadContent,
               ttl: Number(document.getElementById('ttlSelect').value),
               burn: burnEnabled,
               max_downloads: burnEnabled ? 1 : Number(document.getElementById('maxDlSelect')?.value || 0),
-              password: pwdEnabled ? pwdInput.value.trim() : ''
+              password: pwdEnabled ? pwdInput.value.trim() : '',
+              e2ee: isE2ee,
+              e2ee_meta: e2eeMetaStr
             })
           });
           const data = await res.json();
           if (res.ok && data.ok) {
-            const snippet = content.trim().slice(0, 22).replace(/\s+/g, ' ') || '纯文本便签';
+            const snippet = isE2ee
+              ? '端到端加密便签'
+              : (content.trim().slice(0, 22).replace(/\s+/g, ' ') || '纯文本便签');
             ta.value = '';
             updateCounter();
-            ViApp.saveRecentUpload(data.item, data.manage_token, snippet);
-            renderUploadSuccess(data.item);
+            ViApp.saveRecentUpload(data.item, data.manage_token, snippet, e2eeKeyStr);
+            renderUploadSuccess(data.item, e2eeKeyStr);
             renderRecentSection();
             ViApp.refreshStats();
-            ViApp.toast('文本暂存成功，已生成 4 位提取码！', 'success');
           } else {
             renderInlineApiError('createErrorMount', data, '暂存失败');
             ViApp.toastApiError(data, '暂存失败');
@@ -1637,36 +1759,54 @@
       });
     }
 
-    function renderUploadSuccess(item) {
-      const shareUrl = ViApp.shareUrlFor(item.kind, item.code);
-      const qrSrc = ViApp.qrImageUrl(shareUrl, 220);
+    function renderUploadSuccess(item, e2eeKey = '') {
+      const shareUrl = ViApp.shareUrlFor(item.kind, item.code, e2eeKey);
       const mountEl = document.getElementById('createResultMount');
       const policyTags = [];
       policyTags.push(`${ViApp.formatDuration(item.ttl_seconds)}后自动物理销毁`);
       if (item.burn_after_read) policyTags.push('阅后即焚 (1次)');
       else if (item.max_downloads > 0) policyTags.push(`限提取 ${item.max_downloads} 次`);
       if (item.has_password) policyTags.push('已设密码保护');
+      if (item.e2ee) policyTags.push('AES-256-GCM 零知识加密');
+
+      const e2eeBoxHtml = (item.e2ee && e2eeKey) ? `
+        <div class="e2ee-key-box">
+          <div class="e2ee-key-head">
+            ${viIcon('shield', 15)}<span>已启用端到端加密</span>
+          </div>
+          <div class="e2ee-key-note">
+            链接和二维码含密钥。只分享提取码时，请另发密钥。
+          </div>
+          <div class="e2ee-key-row">
+            <code class="e2ee-key-code" data-no-i18n="1">${ViApp.escapeHtml(e2eeKey)}</code>
+            <button type="button" class="chip-btn" id="resCopyE2eeKeyBtn">
+              ${viIcon('key', 13)}<span>复制解密密钥</span>
+            </button>
+          </div>
+        </div>
+      ` : '';
 
       mountEl.innerHTML = `
         <div class="result-card" id="latestResultCard">
           <div style="color:var(--text-main);font-weight:700;display:inline-flex;align-items:center;gap:6px;">
-            ${viIcon('checkCircle', 18)}<span>暂存就绪！接收方凭此 4 位提取码或扫码即可提取：</span>
+            ${viIcon('checkCircle', 18)}<span>已生成提取码</span>
           </div>
           <div class="result-layout">
             <div class="result-code-block">
-              <div class="code-hero">${ViApp.escapeHtml(item.code)}</div>
+              <div class="code-hero" data-no-i18n="1">${ViApp.escapeHtml(item.code)}</div>
               <div style="font-size:0.8rem;color:var(--text-secondary);">${ViApp.escapeHtml(policyTags.join(' · '))}</div>
             </div>
             <div class="qr-thumb-box" id="resQrThumb" role="button" tabindex="0" title="点击放大二维码" aria-label="点击放大二维码">
-              <img src="${qrSrc}" alt="扫码提取二维码">
+              <img alt="扫码提取二维码">
             </div>
           </div>
+          ${e2eeBoxHtml}
           <div class="action-row">
             <button type="button" class="btn-outline" id="resCopyCodeBtn">
               ${viIcon('copy', 16)}<span>复制提取码</span>
             </button>
             <button type="button" class="btn-outline" id="resCopyLinkBtn">
-              ${viIcon('link', 16)}<span>复制一键提取链接</span>
+              ${viIcon('link', 16)}<span>${item.e2ee ? '复制含密钥链接' : '复制链接'}</span>
             </button>
             <button type="button" class="btn-outline" id="resZoomQrBtn">
               ${viIcon('qr', 16)}<span>放大扫码</span>
@@ -1676,7 +1816,14 @@
       `;
 
       document.getElementById('resCopyCodeBtn').onclick = () => ViApp.copyText(item.code, `提取码 ${item.code} 已复制`);
-      document.getElementById('resCopyLinkBtn').onclick = () => ViApp.copyText(shareUrl, '专属一键提取链接已复制');
+      document.getElementById('resCopyLinkBtn').onclick = () => ViApp.copyText(
+        shareUrl,
+        item.e2ee ? '含端到端密钥的一键解密链接已复制' : '专属一键提取链接已复制'
+      );
+      const copyKeyBtn = document.getElementById('resCopyE2eeKeyBtn');
+      if (copyKeyBtn) {
+        copyKeyBtn.onclick = () => ViApp.copyText(e2eeKey, '端到端解密密钥已复制');
+      }
       const openQr = () => ViApp.showQRModal({
         title: '手机扫码一键提取',
         subtitle: policyTags.join(' · '),
@@ -1691,7 +1838,13 @@
           openQr();
         }
       };
-      document.getElementById('resZoomQrBtn').onclick = openQr;
+      const zoomBtn = document.getElementById('resZoomQrBtn');
+      if (ViApp.renderQR(qrThumb.querySelector('img'), shareUrl, 150)) {
+        zoomBtn.onclick = openQr;
+      } else {
+        zoomBtn.remove();
+        ViApp.toast('二维码不可用，请复制链接');
+      }
       const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       document.getElementById('latestResultCard').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
     }
@@ -1699,84 +1852,150 @@
     // ================= Extract & Destroy Logic =================
     const pinInput = document.getElementById('extractPinInput');
     pinInput.addEventListener('input', () => {
-      pinInput.value = ViApp.parsePinInput(pinInput.value, 4);
+      const parsed = ViApp.parseRelayPinAndKey(pinInput.value);
+      if (parsed.e2eeKey) pastedExtractE2eeKey = parsed.e2eeKey;
+      else if (!parsed.code) pastedExtractE2eeKey = '';
+      pinInput.value = parsed.code;
     });
+
+    function resolveCandidateE2eeKey(code, explicitKey = '') {
+      if (explicitKey) return explicitKey;
+      if (window.ViE2EE) {
+        const fromHash = window.ViE2EE.extractKeyStringFromHash(window.location.hash || '');
+        if (fromHash) return fromHash;
+      }
+      if (pastedExtractE2eeKey) return pastedExtractE2eeKey;
+      const localRec = ViApp.getRecentUploads().find((x) => x.code === code);
+      return localRec?.e2eeKey || '';
+    }
 
     document.getElementById('extractPinForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const code = ViApp.parsePinInput(pinInput.value, 4);
-      if (code.length !== 4) {
-        ViApp.toast('请输入完整的 4 位数字提取码', 'error');
+      const parsed = ViApp.parseRelayPinAndKey(pinInput.value);
+      const code = parsed.code;
+      if (parsed.e2eeKey) pastedExtractE2eeKey = parsed.e2eeKey;
+      if (!ViApp.isValidRelayCode(code)) {
+        ViApp.toast('请输入完整的 4 位或 6 位提取码', 'error');
         pinInput.focus();
         return;
       }
-      inspectAndExtract(code, { autoClicked: true });
+      inspectAndExtract(code, { autoClicked: true, e2eeKey: resolveCandidateE2eeKey(code, parsed.e2eeKey) });
     });
 
     document.getElementById('quickDestroyBtn').addEventListener('click', async () => {
-      const code = ViApp.parsePinInput(pinInput.value, 4);
-      if (code.length !== 4) {
-        ViApp.toast('请先输入需要销毁的 4 位提取码', 'error');
+      const parsed = ViApp.parseRelayPinAndKey(pinInput.value);
+      const code = parsed.code;
+      if (!ViApp.isValidRelayCode(code)) {
+        ViApp.toast('请先输入需要销毁的提取码', 'error');
         pinInput.focus();
         return;
       }
       await triggerDestroy(code, currentExtracted?.token || '');
     });
 
-    async function inspectAndExtract(code, { autoClicked = false, password = '', token = '' } = {}) {
+    async function inspectAndExtract(code, { autoClicked = false, password = '', token = '', e2eeKey = '', cachedExtData = null } = {}) {
       const resMount = document.getElementById('extractResultMount');
+      revokeDecryptedUrls();
+      const candidateKeyStr = resolveCandidateE2eeKey(code, e2eeKey);
+
       try {
-        // Step 1: Peek metadata without consuming burn quota
-        const peekRes = await fetch(`/api/relay/${code}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
-        const peekData = await peekRes.json();
-        if (!peekRes.ok || !peekData.ok) {
-          resMount.innerHTML = '';
-          renderInlineApiError('extractResultMount', peekData, '提取码不存在或已过期销毁');
-          ViApp.toastApiError(peekData, '提取码不存在或已过期销毁');
-          return;
-        }
+        let extData = cachedExtData;
+        let peekItem = cachedExtData?.item || null;
 
-        const peekItem = peekData.item;
-        // Cross-module smart routing!
-        if (peekItem.kind !== kind) {
-          const targetRoute = peekItem.kind === 'img' ? '/img' : peekItem.kind === 'txt' ? '/txt' : '/pan';
-          ViApp.navigate(`${targetRoute}?code=${code}`, true);
-          return;
-        }
-
-        // Password prompt if locked and no password/token supplied yet
-        if (peekItem.has_password && !password && !token) {
-          renderPasswordPrompt(code, peekItem);
-          return;
-        }
-
-        // Protect burn-after-read links opened via URL query (?code=xxxx) from chat link-preview bots!
-        if (peekItem.burn_after_read && !autoClicked && !token) {
-          renderBurnConfirmGate(code, peekItem);
-          return;
-        }
-
-        // Step 2: Execute actual extraction
-        const extRes = await fetch(`/api/relay/${code}/extract`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password, token })
-        });
-        const extData = await extRes.json();
-        if (!extRes.ok || !extData.ok) {
-          if (extData.error_code === 'PASSWORD_REQUIRED' || extData.error_code === 'INVALID_PASSWORD') {
-            renderPasswordPrompt(code, peekItem, ViApp.formatApiError(extData, '访问密码错误'));
-          } else {
-            renderInlineApiError('extractResultMount', extData, '提取失败');
+        if (!extData) {
+          // Step 1: Peek metadata without consuming burn quota
+          const peekRes = await fetch(`/api/relay/${encodeURIComponent(code)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+          const peekData = await peekRes.json();
+          if (!peekRes.ok || !peekData.ok) {
+            resMount.innerHTML = '';
+            renderInlineApiError('extractResultMount', peekData, '提取码不存在或已过期销毁');
+            ViApp.toastApiError(peekData, '提取码不存在或已过期销毁');
+            return;
           }
-          ViApp.toastApiError(extData, '提取失败');
-          return;
+
+          peekItem = peekData.item;
+          // Cross-module smart routing (preserves #key=... zero-knowledge fragment!)
+          if (peekItem.kind !== kind) {
+            const targetRoute = peekItem.kind === 'img' ? '/img' : peekItem.kind === 'txt' ? '/txt' : '/pan';
+            const keyHash = candidateKeyStr
+              ? `#key=${encodeURIComponent(candidateKeyStr)}`
+              : (window.location.hash || '');
+            ViApp.navigate(`${targetRoute}?code=${encodeURIComponent(code)}${keyHash}`, true);
+            return;
+          }
+
+          // Password prompt if locked and no password/token supplied yet
+          if (peekItem.has_password && !password && !token) {
+            renderPasswordPrompt(code, peekItem, '', candidateKeyStr);
+            return;
+          }
+
+          // Zero-knowledge E2EE key pre-gate: ask for key BEFORE consuming burn-after-read quota!
+          if (peekItem.e2ee && (!window.ViE2EE || !window.ViE2EE.parseKey(candidateKeyStr))) {
+            renderE2eeKeyPrompt(code, peekItem, { password, token, errMsg: '' });
+            return;
+          }
+
+          // Protect burn-after-read links opened via URL query (?code=xxxx) from chat link-preview bots!
+          if (peekItem.burn_after_read && !autoClicked && !token) {
+            renderBurnConfirmGate(code, peekItem, candidateKeyStr);
+            return;
+          }
+
+          // Step 2: Execute actual extraction
+          const extRes = await fetch(`/api/relay/${encodeURIComponent(code)}/extract`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, token })
+          });
+          extData = await extRes.json();
+          if (!extRes.ok || !extData.ok) {
+            if (extData.error_code === 'PASSWORD_REQUIRED' || extData.error_code === 'INVALID_PASSWORD') {
+              renderPasswordPrompt(code, peekItem, ViApp.formatApiError(extData, '访问密码错误'), candidateKeyStr);
+            } else {
+              renderInlineApiError('extractResultMount', extData, '提取失败');
+            }
+            ViApp.toastApiError(extData, '提取失败');
+            return;
+          }
+        }
+
+        let e2eeKeyObj = null;
+        let decryptedMeta = null;
+        let finalContent = extData.content ?? '';
+
+        if (extData.item.e2ee) {
+          e2eeKeyObj = window.ViE2EE ? window.ViE2EE.parseKey(candidateKeyStr) : null;
+          if (!e2eeKeyObj) {
+            renderE2eeKeyPrompt(code, extData.item, { password, token, cachedExtData: extData });
+            return;
+          }
+          try {
+            if (extData.item.e2ee_meta) {
+              decryptedMeta = await window.ViE2EE.decryptMeta(e2eeKeyObj.keyBytes, extData.item.e2ee_meta);
+            }
+            if (extData.item.kind === 'txt') {
+              finalContent = await window.ViE2EE.decryptText(e2eeKeyObj.keyBytes, extData.content ?? '');
+            }
+          } catch (_) {
+            // Keep extData cached in memory so even a 1-time burn-after-read note can still be decrypted after fixing a key typo!
+            renderE2eeKeyPrompt(code, extData.item, {
+              password,
+              token: extData.token || token || '',
+              cachedExtData: extData,
+              errMsg: '端到端解密密钥不正确，无法通过 AES-256-GCM 完整性校验，请核对后重新输入'
+            });
+            ViApp.toast('端到端解密密钥不正确', 'error');
+            return;
+          }
         }
 
         currentExtracted = {
           item: extData.item,
           token: extData.token || token || '',
-          content: extData.content ?? ''
+          content: finalContent,
+          e2eeKeyObj,
+          decryptedMeta
         };
         if (extData.item.burned_now && extData.item.kind === 'txt') {
           ViApp.removeRecentUpload(code);
@@ -1789,7 +2008,7 @@
       }
     }
 
-    function renderPasswordPrompt(code, item, errMsg = '') {
+    function renderPasswordPrompt(code, item, errMsg = '', e2eeKey = '') {
       const resMount = document.getElementById('extractResultMount');
       resMount.innerHTML = `
         <div class="extracted-panel" style="text-align: center;">
@@ -1811,33 +2030,99 @@
       setTimeout(() => inp.focus(), 30);
       document.getElementById('unlockPwdForm').onsubmit = (e) => {
         e.preventDefault();
-        inspectAndExtract(code, { autoClicked: true, password: inp.value.trim() });
+        inspectAndExtract(code, { autoClicked: true, password: inp.value.trim(), e2eeKey });
       };
     }
 
-    function renderBurnConfirmGate(code, item) {
+    function renderE2eeKeyPrompt(code, item, { password = '', token = '', cachedExtData = null, errMsg = '' } = {}) {
+      const resMount = document.getElementById('extractResultMount');
+      resMount.innerHTML = `
+        <div class="extracted-panel" style="text-align: center; border-color: rgba(16, 185, 129, 0.42);">
+          <div style="color: #10b981; margin-bottom: 8px;">${viIcon('shield', 28)}</div>
+          <div style="font-weight: 700; font-size: 1rem; margin-bottom: 6px;">提取码 ${ViApp.escapeHtml(code)} 启用了零知识端到端加密</div>
+          <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 14px;">
+            粘贴密钥或完整分享链接，在本机解密。
+          </p>
+          ${errMsg ? `<div role="alert" style="color:var(--danger);font-size:0.84rem;margin-bottom:10px;">${ViApp.escapeHtml(errMsg)}</div>` : ''}
+          <form id="unlockE2eeForm" class="unlock-pwd-form">
+            <input type="text" id="unlockE2eeInput" class="vi-input" placeholder="解密密钥或链接" aria-label="输入端到端解密密钥" required autocomplete="off">
+            <button type="submit" class="btn-outline unlock-pwd-btn">
+              本地解密
+            </button>
+          </form>
+        </div>
+      `;
+      const inp = document.getElementById('unlockE2eeInput');
+      setTimeout(() => inp.focus(), 30);
+      document.getElementById('unlockE2eeForm').onsubmit = (e) => {
+        e.preventDefault();
+        const parsed = window.ViE2EE ? window.ViE2EE.parseKey(inp.value.trim()) : null;
+        if (!parsed) {
+          ViApp.toast('解密密钥格式不正确，请核对后重新粘贴', 'error');
+          inp.focus();
+          return;
+        }
+        pastedExtractE2eeKey = parsed.keyString;
+        inspectAndExtract(code, {
+          autoClicked: true,
+          password,
+          token,
+          e2eeKey: parsed.keyString,
+          cachedExtData
+        });
+      };
+    }
+
+    function renderBurnConfirmGate(code, item, e2eeKey = '') {
       const resMount = document.getElementById('extractResultMount');
       resMount.innerHTML = `
         <div class="extracted-panel" style="text-align: center; border-color: rgba(249, 115, 22, 0.45);">
           <div style="color: var(--orange); margin-bottom: 8px;">${viIcon('flame', 30)}</div>
-          <div style="font-weight: 700; font-size: 1.02rem; color: var(--orange); margin-bottom: 6px;">检测到「阅后即焚」保护内容</div>
+          <div style="font-weight: 700; font-size: 1.02rem; color: var(--orange); margin-bottom: 6px;">阅后即焚</div>
           <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 14px;">
-            为防止聊天软件链接预览自动消耗次数，请手动点击下方按钮提取（提取后云端将自动物理销毁）。
+            仅可提取一次，提取后将自动销毁。
           </p>
           <button type="button" class="btn-primary-wide" id="confirmBurnExtractBtn" style="max-width: 260px; margin: 0 auto;">
-            ${viIcon('flame', 18)}<span>确认并立即提取</span>
+            ${viIcon('flame', 18)}<span>确认提取</span>
           </button>
         </div>
       `;
       document.getElementById('confirmBurnExtractBtn').onclick = () => {
-        inspectAndExtract(code, { autoClicked: true });
+        inspectAndExtract(code, { autoClicked: true, e2eeKey });
       };
     }
 
-    function renderExtractedContent({ item, token, content }) {
+    function triggerBlobDownload(blob, filename) {
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = filename || 'download';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 5000);
+    }
+
+    function renderExtractedContent({ item, token, content, e2eeKeyObj = null, decryptedMeta = null }) {
+      revokeDecryptedUrls();
       const resMount = document.getElementById('extractResultMount');
       const tokParam = token ? `token=${encodeURIComponent(token)}` : '';
       const qJoin = (base) => (tokParam ? `${base}${base.includes('?') ? '&' : '?'}${tokParam}` : base);
+
+      const isE2ee = Boolean(item.e2ee && e2eeKeyObj && window.ViE2EE);
+      const e2eeBadge = isE2ee
+        ? `<span class="vi-badge e2ee">${viIcon('shield', 13)} 零知识端到端解密</span>`
+        : '';
+
+      const metaFilesById = new Map();
+      if (decryptedMeta && Array.isArray(decryptedMeta.files)) {
+        decryptedMeta.files.forEach((mf, idx) => {
+          metaFilesById.set(String(mf.id ?? idx), mf);
+        });
+      }
+      const displayTitle = (decryptedMeta && typeof decryptedMeta.title === 'string' && decryptedMeta.title)
+        ? decryptedMeta.title
+        : item.title;
 
       const dlBadge = item.burned_now
         ? `<span class="vi-badge warn">${viIcon('flame', 13)} 已触发阅后即焚 · 云端已锁定销毁</span>`
@@ -1851,9 +2136,10 @@
           <div class="extracted-panel">
             <div class="extracted-badges">
               <span class="vi-badge">${viIcon('terminal', 13)} 提取码 ${ViApp.escapeHtml(item.code)} · ${ViApp.formatBytes(byteLen)}</span>
+              ${e2eeBadge}
               ${dlBadge}
             </div>
-            <div class="text-viewer-box" id="extractedTextBox">${ViApp.escapeHtml(content)}</div>
+            <div class="text-viewer-box" id="extractedTextBox" data-no-i18n="1">${ViApp.escapeHtml(content)}</div>
             <div class="action-row">
               <button type="button" class="btn-primary-wide extract-primary-action" id="copyFullTxtBtn">
                 ${viIcon('copy', 17)}<span>一键复制全文</span>
@@ -1872,12 +2158,7 @@
         document.getElementById('copyFullTxtBtn').onclick = () => ViApp.copyText(content, '文本内容已完整复制');
         document.getElementById('dlTxtFileBtn').onclick = () => {
           const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-          const u = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = u;
-          a.download = `DropRelay_${item.code}.txt`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(u), 2000);
+          triggerBlobDownload(blob, `DropRelay_${item.code}.txt`);
         };
         const dBtn = document.getElementById('destroyExtractedBtn');
         if (dBtn) dBtn.onclick = () => triggerDestroy(item.code, token);
@@ -1885,21 +2166,33 @@
       }
 
       if (item.kind === 'img') {
-        const files = item.files || [];
+        const rawFiles = item.files || [];
+        const files = rawFiles.map((f, idx) => {
+          const mf = metaFilesById.get(String(f.id ?? idx));
+          return {
+            ...f,
+            displayName: mf?.name || f.name,
+            displayMime: mf?.mime || f.mime_type || 'image/png',
+            displaySize: Number(mf?.size || f.size || 0)
+          };
+        });
+        const totalDisplayBytes = files.reduce((s, f) => s + f.displaySize, 0) || item.total_size;
+
         const lbItems = files.map((f) => ({
-          name: f.name,
-          inlineUrl: qJoin(`/api/relay/${item.code}/file/${f.id}?inline=1`),
-          downloadUrl: qJoin(`/api/relay/${item.code}/file/${f.id}`)
+          name: f.displayName,
+          inlineUrl: isE2ee ? '' : qJoin(`/api/relay/${item.code}/file/${f.id}?inline=1`),
+          downloadUrl: isE2ee ? '#' : qJoin(`/api/relay/${item.code}/file/${f.id}`),
+          blob: null
         }));
 
         const cardsHtml = files.map((f, idx) => `
           <div class="gallery-card">
             <div class="gallery-img-wrap" data-lb="${idx}" role="button" tabindex="0" title="点击放大查看原图">
-              <img src="${lbItems[idx].inlineUrl}" alt="${ViApp.escapeHtml(f.name)}" loading="lazy">
+              <img id="galImg_${idx}" ${isE2ee ? '' : `src="${lbItems[idx].inlineUrl}"`} alt="${ViApp.escapeHtml(f.displayName)}" loading="lazy">
             </div>
             <div class="gallery-foot">
-              <span class="gallery-foot-name" title="${ViApp.escapeHtml(f.name)}">${ViApp.escapeHtml(f.name)}</span>
-              <a href="${lbItems[idx].downloadUrl}" download="${ViApp.escapeHtml(f.name)}" class="gallery-foot-dl">原图</a>
+              <span class="gallery-foot-name" data-no-i18n="1" title="${ViApp.escapeHtml(f.displayName)}">${ViApp.escapeHtml(f.displayName)}</span>
+              <a id="galDl_${idx}" href="${lbItems[idx].downloadUrl}" download="${ViApp.escapeHtml(f.displayName)}" class="gallery-foot-dl">原图</a>
             </div>
           </div>
         `).join('');
@@ -1907,22 +2200,82 @@
         resMount.innerHTML = `
           <div class="extracted-panel">
             <div class="extracted-badges">
-              <span class="vi-badge">${viIcon('images', 13)} 共 ${files.length} 张原图 · ${ViApp.formatBytes(item.total_size)}</span>
+              <span class="vi-badge">${viIcon('images', 13)} 共 ${files.length} 张原图 · ${ViApp.formatBytes(totalDisplayBytes)}</span>
+              ${e2eeBadge}
               ${dlBadge}
             </div>
             <div class="gallery-grid">${cardsHtml}</div>
             <div class="action-row">
-              <a href="${qJoin(`/api/relay/${item.code}/zip`)}" class="btn-primary-wide emerald extract-primary-action">
-                ${viIcon('zip', 18)}<span>打包下载全部原图 (ZIP)</span>
-              </a>
+              ${isE2ee ? `
+                <button type="button" id="btnE2eeImgZip" class="btn-primary-wide emerald extract-primary-action">
+                  ${viIcon('zip', 18)}<span>本地解密并打包全部原图 (ZIP)</span>
+                </button>
+              ` : `
+                <a href="${qJoin(`/api/relay/${item.code}/zip`)}" class="btn-primary-wide emerald extract-primary-action">
+                  ${viIcon('zip', 18)}<span>打包下载全部原图 (ZIP)</span>
+                </a>
+              `}
               <button type="button" class="btn-outline danger" id="destroyExtractedBtn">
                 ${viIcon('trash', 16)}<span>立即物理销毁</span>
               </button>
             </div>
           </div>
         `;
+
+        if (isE2ee) {
+          files.forEach(async (f, idx) => {
+            try {
+              const encUrl = qJoin(`/api/relay/${item.code}/file/${f.id}?inline=1`);
+              const blob = await window.ViE2EE.fetchAndDecryptToBlob(encUrl, e2eeKeyObj.keyBytes, f.displayMime);
+              const objUrl = URL.createObjectURL(blob);
+              decryptedBlobUrls.push(objUrl);
+              lbItems[idx].inlineUrl = objUrl;
+              lbItems[idx].downloadUrl = objUrl;
+              lbItems[idx].blob = blob;
+              const imgEl = document.getElementById(`galImg_${idx}`);
+              const dlEl = document.getElementById(`galDl_${idx}`);
+              if (imgEl) imgEl.src = objUrl;
+              if (dlEl) dlEl.href = objUrl;
+            } catch (_) {
+              ViApp.toast(`图片 ${f.displayName} 本地解密失败`, 'error');
+            }
+          });
+
+          const zipBtn = document.getElementById('btnE2eeImgZip');
+          if (zipBtn) {
+            zipBtn.onclick = async () => {
+              zipBtn.disabled = true;
+              try {
+                const entries = [];
+                for (let idx = 0; idx < files.length; idx++) {
+                  const f = files[idx];
+                  let blob = lbItems[idx].blob;
+                  if (!blob) {
+                    const encUrl = qJoin(`/api/relay/${item.code}/file/${f.id}?inline=1`);
+                    blob = await window.ViE2EE.fetchAndDecryptToBlob(encUrl, e2eeKeyObj.keyBytes, f.displayMime);
+                  }
+                  entries.push({ name: f.displayName, blob });
+                }
+                const zipBlob = await window.ViE2EE.buildZipBlobFromBlobs(entries);
+                triggerBlobDownload(zipBlob, `DropRelay_${item.code}.zip`);
+              } catch (_) {
+                ViApp.toast('图片解密打包失败', 'error');
+              } finally {
+                zipBtn.disabled = false;
+              }
+            };
+          }
+        }
+
         resMount.querySelectorAll('[data-lb]').forEach((el) => {
-          const openSlide = () => ViApp.openLightbox(lbItems, Number(el.getAttribute('data-lb')));
+          const openSlide = () => {
+            const slideIdx = Number(el.getAttribute('data-lb'));
+            if (isE2ee && !lbItems[slideIdx]?.inlineUrl) {
+              ViApp.toast('正在本地解密原图，请稍候...', 'info');
+              return;
+            }
+            ViApp.openLightbox(lbItems, slideIdx);
+          };
           el.onclick = openSlide;
           el.onkeydown = (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -1936,21 +2289,37 @@
       }
 
       // Pan (File Relay) — supports single-file download, selective batch checkbox ZIP, and 1-click full ZIP
-      const files = item.files || [];
+      const rawFiles = item.files || [];
+      const files = rawFiles.map((f, idx) => {
+        const mf = metaFilesById.get(String(f.id ?? idx));
+        return {
+          ...f,
+          displayName: mf?.name || f.name,
+          displayMime: mf?.mime || f.mime_type || 'application/octet-stream',
+          displaySize: Number(mf?.size || f.size || 0)
+        };
+      });
+      const totalDisplayBytes = files.reduce((s, f) => s + f.displaySize, 0) || item.total_size;
       const multiMode = files.length > 1;
-      const rowsHtml = files.map((f) => {
+      const rowsHtml = files.map((f, idx) => {
         const dlUrl = qJoin(`/api/relay/${item.code}/file/${f.id}`);
-        const shortHash = f.sha256 ? f.sha256.slice(0, 12) : '';
+        const shortHash = (!isE2ee && f.sha256) ? f.sha256.slice(0, 12) : '';
         return `
           <div class="dl-file-row">
-            ${multiMode ? `<input type="checkbox" class="pan-file-check" data-file-id="${ViApp.escapeHtml(f.id)}" data-file-size="${Number(f.size || 0)}" checked aria-label="勾选文件">` : ''}
+            ${multiMode ? `<input type="checkbox" class="pan-file-check" data-file-id="${ViApp.escapeHtml(f.id)}" data-file-idx="${idx}" data-file-size="${Number(f.displaySize || 0)}" checked aria-label="勾选文件">` : ''}
             <div class="dl-file-meta">
-              <div class="dl-file-name">${ViApp.escapeHtml(f.name)}</div>
-              <div class="dl-file-sub">${ViApp.formatBytes(f.size)}${shortHash ? ` · SHA256: ${shortHash}...` : ''}</div>
+              <div class="dl-file-name" data-no-i18n="1">${ViApp.escapeHtml(f.displayName)}</div>
+              <div class="dl-file-sub">${ViApp.formatBytes(f.displaySize)}${isE2ee ? ' · AES-256-GCM 端到端加密' : (shortHash ? ` · SHA256: ${shortHash}...` : '')}</div>
             </div>
-            <a href="${dlUrl}" class="btn-outline pan-dl-trigger" style="padding: 0.5rem 0.95rem; font-size: 0.84rem; flex-shrink: 0;">
-              ${viIcon('download', 15)}<span>下载</span>
-            </a>
+            ${isE2ee ? `
+              <button type="button" class="btn-outline pan-e2ee-single-btn" data-e2ee-idx="${idx}" style="padding: 0.5rem 0.95rem; font-size: 0.84rem; flex-shrink: 0;">
+                ${viIcon('download', 15)}<span>解密下载</span>
+              </button>
+            ` : `
+              <a href="${dlUrl}" class="btn-outline pan-dl-trigger" style="padding: 0.5rem 0.95rem; font-size: 0.84rem; flex-shrink: 0;">
+                ${viIcon('download', 15)}<span>下载</span>
+              </a>
+            `}
           </div>
         `;
       }).join('');
@@ -1958,43 +2327,137 @@
       const zipUrl = qJoin(`/api/relay/${item.code}/zip`);
       const singlePrimaryUrl = files.length === 1 ? qJoin(`/api/relay/${item.code}/file/${files[0].id}`) : zipUrl;
       const primaryLabel = files.length === 1
-        ? `立即下载 (${files[0].name})`
-        : `一键打包下载全部 (${files.length} 个文件 · ZIP)`;
+        ? `${isE2ee ? '解密并下载' : '立即下载'} (${files[0].displayName})`
+        : `${isE2ee ? '一键本地解密打包全部' : '一键打包下载全部'} (${files.length} 个文件 · ZIP)`;
 
       resMount.innerHTML = `
         <div class="extracted-panel">
           <div class="extracted-badges">
-            <span class="vi-badge">${viIcon('folder', 13)} ${files.length} 个文件 · 共 ${ViApp.formatBytes(item.total_size)}</span>
+            <span class="vi-badge">${viIcon('folder', 13)} ${files.length} 个文件 · 共 ${ViApp.formatBytes(totalDisplayBytes)}</span>
+            ${e2eeBadge}
             ${dlBadge}
           </div>
-          ${item.title ? `<div style="font-size:0.86rem;color:var(--text-main);margin-bottom:10px;padding:7px 10px;background:rgba(56,189,248,0.09);border-radius:7px;">备注：${ViApp.escapeHtml(item.title)}</div>` : ''}
+          ${displayTitle ? `<div style="font-size:0.86rem;color:var(--text-main);margin-bottom:10px;padding:7px 10px;background:rgba(56,189,248,0.09);border-radius:7px;">备注：<span data-no-i18n="1">${ViApp.escapeHtml(displayTitle)}</span></div>` : ''}
           ${multiMode ? `
             <div class="batch-select-bar">
               <label class="batch-select-label">
                 <input type="checkbox" id="panSelectAllCheck" checked>
                 <span id="panSelectedSummary">已全选 ${files.length} 个文件</span>
               </label>
-              <a href="${zipUrl}" id="btnDownloadSelectedZip" class="chip-btn pan-dl-trigger" style="text-decoration:none;">
-                ${viIcon('zip', 13)}<span>批量打包下载所选 (ZIP)</span>
-              </a>
+              ${isE2ee ? `
+                <button type="button" id="btnDownloadSelectedZip" class="chip-btn">
+                  ${viIcon('zip', 13)}<span>解密打包所选 (ZIP)</span>
+                </button>
+              ` : `
+                <a href="${zipUrl}" id="btnDownloadSelectedZip" class="chip-btn pan-dl-trigger" style="text-decoration:none;">
+                  ${viIcon('zip', 13)}<span>批量打包下载所选 (ZIP)</span>
+                </a>
+              `}
             </div>
           ` : ''}
           <div>${rowsHtml}</div>
           <div class="action-row">
-            <a href="${singlePrimaryUrl}" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} pan-dl-trigger extract-primary-action">
-              ${viIcon(files.length > 1 ? 'zip' : 'download', 18)}<span>${ViApp.escapeHtml(primaryLabel)}</span>
-            </a>
-            ${files.length === 1 ? `
-              <a href="${zipUrl}" class="btn-outline pan-dl-trigger">
-                ${viIcon('zip', 16)}<span>ZIP 打包</span>
+            ${isE2ee ? `
+              <button type="button" id="btnE2eePrimaryDl" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} extract-primary-action">
+                ${viIcon(files.length > 1 ? 'zip' : 'download', 18)}<span>${ViApp.escapeHtml(primaryLabel)}</span>
+              </button>
+            ` : `
+              <a href="${singlePrimaryUrl}" class="btn-primary-wide ${files.length > 1 ? 'emerald' : ''} pan-dl-trigger extract-primary-action">
+                ${viIcon(files.length > 1 ? 'zip' : 'download', 18)}<span>${ViApp.escapeHtml(primaryLabel)}</span>
               </a>
-            ` : ''}
+              ${files.length === 1 ? `
+                <a href="${zipUrl}" class="btn-outline pan-dl-trigger">
+                  ${viIcon('zip', 16)}<span>ZIP 打包</span>
+                </a>
+              ` : ''}
+            `}
             <button type="button" class="btn-outline danger" id="destroyExtractedBtn">
               ${viIcon('trash', 16)}<span>彻底销毁云端文件</span>
             </button>
           </div>
         </div>
       `;
+
+      const notifyPostDownloadCleanup = () => {
+        setTimeout(() => {
+          ViApp.refreshStats();
+          if (item.remaining_downloads === 1) {
+            ViApp.removeRecentUpload(item.code);
+            renderRecentSection();
+            ViApp.toast('已触发最后一次提取，下载完成后云端文件自动物理擦除', 'info');
+          }
+        }, 900);
+      };
+
+      const runE2eeSingleDownload = async (idx, triggerBtn) => {
+        const f = files[idx];
+        if (!f || !triggerBtn) return;
+        const origHtml = triggerBtn.innerHTML;
+        triggerBtn.disabled = true;
+        try {
+          const dlUrl = qJoin(`/api/relay/${item.code}/file/${f.id}`);
+          const blob = await window.ViE2EE.fetchAndDecryptToBlob(
+            dlUrl,
+            e2eeKeyObj.keyBytes,
+            f.displayMime,
+            (loaded, total) => {
+              const pct = Math.min(99, Math.round((loaded / Math.max(1, total)) * 100));
+              const sp = triggerBtn.querySelector('span');
+              if (sp) sp.textContent = `解密中 ${pct}%`;
+            }
+          );
+          triggerBlobDownload(blob, f.displayName);
+          notifyPostDownloadCleanup();
+        } catch (err) {
+          if (err?.apiError) ViApp.toastApiError(err.apiError, '下载解密失败');
+          else ViApp.toast('文件下载或 AES-256-GCM 校验失败', 'error');
+        } finally {
+          triggerBtn.disabled = false;
+          triggerBtn.innerHTML = origHtml;
+        }
+      };
+
+      const runE2eeBatchZipDownload = async (indices, triggerBtn) => {
+        if (!indices.length || !triggerBtn) return;
+        const origHtml = triggerBtn.innerHTML;
+        triggerBtn.disabled = true;
+        try {
+          const entries = [];
+          for (let k = 0; k < indices.length; k++) {
+            const f = files[indices[k]];
+            const sp = triggerBtn.querySelector('span');
+            if (sp) sp.textContent = `正在解密 (${k + 1}/${indices.length})...`;
+            const dlUrl = qJoin(`/api/relay/${item.code}/file/${f.id}`);
+            const blob = await window.ViE2EE.fetchAndDecryptToBlob(dlUrl, e2eeKeyObj.keyBytes, f.displayMime);
+            entries.push({ name: f.displayName, blob });
+          }
+          const zipBlob = await window.ViE2EE.buildZipBlobFromBlobs(entries);
+          triggerBlobDownload(zipBlob, `DropRelay_${item.code}.zip`);
+          notifyPostDownloadCleanup();
+        } catch (err) {
+          if (err?.apiError) ViApp.toastApiError(err.apiError, '打包解密失败');
+          else ViApp.toast('批量下载或本地解密失败', 'error');
+        } finally {
+          triggerBtn.disabled = false;
+          triggerBtn.innerHTML = origHtml;
+        }
+      };
+
+      if (isE2ee) {
+        resMount.querySelectorAll('.pan-e2ee-single-btn').forEach((btn) => {
+          btn.onclick = () => runE2eeSingleDownload(Number(btn.getAttribute('data-e2ee-idx')), btn);
+        });
+        const primBtn = document.getElementById('btnE2eePrimaryDl');
+        if (primBtn) {
+          primBtn.onclick = () => {
+            if (files.length === 1) {
+              runE2eeSingleDownload(0, primBtn);
+            } else {
+              runE2eeBatchZipDownload(files.map((_, idx) => idx), primBtn);
+            }
+          };
+        }
+      }
 
       if (multiMode) {
         const allCheck = document.getElementById('panSelectAllCheck');
@@ -2014,15 +2477,29 @@
           if (picked.length === 0) {
             selZipBtn.style.pointerEvents = 'none';
             selZipBtn.style.opacity = '0.45';
-            selZipBtn.removeAttribute('href');
+            if (!isE2ee) selZipBtn.removeAttribute('href');
+            else selZipBtn.disabled = true;
           } else {
             selZipBtn.style.pointerEvents = '';
             selZipBtn.style.opacity = '1';
-            selZipBtn.href = picked.length === itemChecks.length
-              ? zipUrl
-              : qJoin(`/api/relay/${item.code}/zip?files=${encodeURIComponent(pickedIds.join(','))}`);
+            if (!isE2ee) {
+              selZipBtn.href = picked.length === itemChecks.length
+                ? zipUrl
+                : qJoin(`/api/relay/${item.code}/zip?files=${encodeURIComponent(pickedIds.join(','))}`);
+            } else {
+              selZipBtn.disabled = false;
+            }
           }
         };
+
+        if (isE2ee && selZipBtn) {
+          selZipBtn.onclick = () => {
+            const pickedIndices = itemChecks
+              .filter((c) => c.checked)
+              .map((c) => Number(c.getAttribute('data-file-idx')));
+            runE2eeBatchZipDownload(pickedIndices, selZipBtn);
+          };
+        }
 
         allCheck.addEventListener('change', () => {
           itemChecks.forEach((c) => { c.checked = allCheck.checked; });
@@ -2033,16 +2510,7 @@
       }
 
       resMount.querySelectorAll('.pan-dl-trigger').forEach((a) => {
-        a.addEventListener('click', () => {
-          setTimeout(() => {
-            ViApp.refreshStats();
-            if (item.remaining_downloads === 1) {
-              ViApp.removeRecentUpload(item.code);
-              renderRecentSection();
-              ViApp.toast('已触发最后一次提取，下载完成后云端文件自动物理擦除', 'info');
-            }
-          }, 1200);
-        });
+        a.addEventListener('click', notifyPostDownloadCleanup);
       });
       document.getElementById('destroyExtractedBtn').onclick = () => triggerDestroy(item.code, token);
     }
@@ -2121,9 +2589,10 @@
         return `
           <div class="recent-row">
             <div class="recent-row-main">
-              <span class="recent-code">${ViApp.escapeHtml(r.code)}</span>
+              <span class="recent-code" data-no-i18n="1">${ViApp.escapeHtml(r.code)}</span>
               <span class="recent-kind-tag">${kindTag}</span>
-              <span class="recent-label">${ViApp.escapeHtml(r.label)}</span>
+              ${r.e2ee ? '<span class="recent-kind-tag" style="color:#10b981;">E2EE</span>' : ''}
+              <span class="recent-label" data-no-i18n="1">${ViApp.escapeHtml(r.label)}</span>
             </div>
             <div class="recent-row-actions">
               <span class="recent-exp" data-exp="${r.expiresAtMs}">${ViApp.formatDuration(remSec)}</span>
@@ -2138,7 +2607,7 @@
       mountEl.innerHTML = `
         <div class="recent-card">
           <div class="recent-header">
-            <span>${viIcon('clock', 14)} 本机最近创建的中转记录 (仅保存在您的浏览器本地)</span>
+            <span>${viIcon('clock', 14)} 本机记录</span>
             <button type="button" class="link-danger" id="clearLocalHistoryBtn">清除本机列表</button>
           </div>
           <div class="recent-list">${rows}</div>
@@ -2153,10 +2622,11 @@
         b.onclick = () => {
           const c = b.getAttribute('data-rec-qr');
           const k = b.getAttribute('data-rec-kind');
+          const rec = list.find((x) => x.code === c);
           ViApp.showQRModal({
             title: '手机扫码提取',
             code: c,
-            url: ViApp.shareUrlFor(k, c)
+            url: ViApp.shareUrlFor(k, c, rec?.e2eeKey || '')
           });
         };
       });
@@ -2164,8 +2634,10 @@
         b.onclick = () => {
           const c = b.getAttribute('data-rec-open');
           const k = b.getAttribute('data-rec-kind');
+          const rec = list.find((x) => x.code === c);
           const path = k === 'img' ? '/img' : k === 'txt' ? '/txt' : '/pan';
-          ViApp.navigate(`${path}?code=${c}`);
+          const hash = rec?.e2eeKey ? `#key=${encodeURIComponent(rec.e2eeKey)}` : '';
+          ViApp.navigate(`${path}?code=${encodeURIComponent(c)}${hash}`);
         };
       });
       mountEl.querySelectorAll('[data-rec-del]').forEach((b) => {
@@ -2186,12 +2658,15 @@
       if (expiredAny) renderRecentSection();
     }, 1000);
 
-    // Auto-handle ?code=XXXX in URL query
-    const urlCode = ViApp.parsePinInput(new URLSearchParams(window.location.search).get('code') || '', 4);
-    if (urlCode.length === 4) {
+    // Auto-handle ?code=XXXX in URL query (supports 4d, 6d, 6a & #key=... E2EE fragment)
+    const urlParsed = ViApp.parseRelayPinAndKey(new URLSearchParams(window.location.search).get('code') || '');
+    if (ViApp.isValidRelayCode(urlParsed.code)) {
       switchTab('extract');
-      pinInput.value = urlCode;
-      inspectAndExtract(urlCode, { autoClicked: false });
+      pinInput.value = urlParsed.code;
+      inspectAndExtract(urlParsed.code, {
+        autoClicked: false,
+        e2eeKey: resolveCandidateE2eeKey(urlParsed.code, urlParsed.e2eeKey)
+      });
     }
 
     return function cleanup() {
@@ -2209,6 +2684,7 @@
         activeUploadCtrl = null;
       }
       revokeThumbs();
+      revokeDecryptedUrls();
       window.removeEventListener('vi-stats-updated', onStatsEvent);
       if (countdownTimer) clearInterval(countdownTimer);
       if (kind === 'pan' || kind === 'img') {
@@ -2223,181 +2699,99 @@
   }
 
   function renderCreateBody(kind) {
-    if (kind === 'txt') {
-      return `
+    const isImg = kind === 'img';
+    const isText = kind === 'txt';
+    const ttlLabels = {
+      300: '5 分钟', 1800: '30 分钟', 3600: '1 小时', 7200: '2 小时',
+      21600: '6 小时', 86400: '24 小时', 259200: '3 天', 604800: '7 天'
+    };
+    const ttlOptions = Object.keys(ttlLabels).map(Number)
+      .filter(value => !isText || (value !== 3600 && value !== 21600));
+
+    return `
+      ${isText ? `
         <div class="editor-toolbar">
           <span id="txtByteCounter">0 字符 · 0 B</span>
           <div class="editor-toolbar-btns">
-            <button type="button" class="chip-btn" id="btnPasteClipboard">${viIcon('copy', 13)}<span>粘贴剪贴板</span></button>
+            <button type="button" class="chip-btn" id="btnPasteClipboard">${viIcon('copy', 13)}<span>粘贴</span></button>
             <button type="button" class="chip-btn" id="btnClearTxt">${viIcon('x', 13)}<span>清空</span></button>
           </div>
         </div>
-        <textarea
-          id="txtContentInput"
-          class="vi-textarea"
-          placeholder="在此输入或粘贴纯文本、密码凭据、API Token、代码片段或配置内容（底层字节级原样保存）..."
-          aria-label="在此输入或粘贴纯文本、密码凭据、API Token、代码片段或配置内容（底层字节级原样保存）..."
-        ></textarea>
-
-        <div class="settings-grid settings-grid--tri">
-          <div class="field-block">
-            <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>自动物理销毁时间</span></label>
-            <select id="ttlSelect" class="vi-select">
-              <option value="300">5 分钟后销毁</option>
-              <option value="1800" selected>30 分钟后销毁</option>
-              <option value="7200">2 小时后销毁</option>
-              <option value="86400">24 小时后销毁</option>
-              <option value="259200">3 天后销毁</option>
-              <option value="604800">7 天后销毁</option>
-            </select>
-          </div>
-
-          <div class="field-block">
-            <span class="field-label">${viIcon('flame', 15)}<span>阅后即焚模式</span></span>
-            <div class="toggle-pill burn" id="burnTogglePill" role="switch" aria-checked="false" tabindex="0">
-              <span class="toggle-pill-label">${viIcon('flame', 15)}<span>首次提取后立即销毁</span></span>
-              <span class="toggle-switch"></span>
-            </div>
-          </div>
-
-          <div class="field-block">
-            <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护 (可选)</span></span>
-            <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
-              <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
-              <span class="toggle-switch"></span>
-            </div>
-          </div>
-
-          <div class="field-block full" id="pwdInputBlock" style="display: none;">
-            <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取时需验证)" aria-label="设置访问密码 (至少 4 位，提取时需验证)">
+        <textarea id="txtContentInput" class="vi-textarea" placeholder="输入或粘贴文本" aria-label="输入或粘贴文本"></textarea>
+      ` : `
+        <div class="drop-zone" id="relayDropZone">
+          <input type="file" id="relayFileInput" hidden multiple
+            ${isImg ? 'accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,image/svg+xml,image/avif"' : ''}>
+          ${isImg ? '' : '<input type="file" id="relayFolderInput" hidden webkitdirectory directory multiple>'}
+          <div class="drop-icon-circle">${viIcon(isImg ? 'images' : 'cloudUpload', 28)}</div>
+          <div class="drop-main-text">${isImg ? '拖放或粘贴图片' : '拖放文件或文件夹'}</div>
+          <div class="drop-batch-actions">
+            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon(isImg ? 'images' : 'file', 14)}<span>${isImg ? '选择图片' : '选择文件'}</span></button>
+            ${isImg ? '' : `<button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 14)}<span>选择文件夹</span></button>`}
           </div>
         </div>
+        <div id="selectedQueueMount"></div>
+      `}
 
-        <button type="button" class="btn-primary-wide" id="submitTxtBtn">
-          ${viIcon('send', 18)}<span>暂存文本并生成 4 位提取码</span>
-        </button>
-      `;
-    }
-
-    const isImg = kind === 'img';
-    return `
-      <div class="drop-zone" id="relayDropZone" role="button" tabindex="0" aria-label="${isImg ? '点击选择或将图片拖拽至此处' : '点击选择或将文件 / 文件夹全屏拖拽至此处'}">
-        <input
-          type="file"
-          id="relayFileInput"
-          style="display: none;"
-          multiple
-          ${isImg ? 'accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,image/svg+xml,image/avif"' : ''}
-        >
-        ${!isImg ? '<input type="file" id="relayFolderInput" style="display: none;" webkitdirectory directory multiple>' : ''}
-        <div class="drop-icon-circle">${viIcon(isImg ? 'images' : 'cloudUpload', 28)}</div>
-        <div class="drop-main-text">${isImg ? '点击选择或将图片拖拽至此处' : '点击选择或将文件 / 文件夹全屏拖拽至此处'}</div>
-        <div class="drop-sub-text">
-          ${isImg
-            ? '支持多图批量上传 · 支持直接按 Ctrl + V 粘贴剪贴板截图 · 原画无损存储'
-            : '不限制任何文件格式类型（安装包、镜像、压缩包、音视频、工程文件均可）· 支持多文件与整个文件夹批量上传打包'}
+      <details class="relay-limits" id="relayStatusBar" hidden>
+        <summary>
+          <span id="relayLimitSummary"></span>
+          <span class="relay-limits-action">上传限制 ${viIcon('chevronDown', 14)}</span>
+        </summary>
+        <div class="quota-specs-bar" id="relayQuotaSpecsBar"></div>
+        <div class="status-bar-top">
+          <span class="status-label">存储用量</span>
+          <span id="statusFiguresTxt"></span>
         </div>
-        ${!isImg ? `
-          <div class="drop-batch-actions">
-            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('file', 14)}<span>批量选择文件</span></button>
-            <button type="button" class="chip-btn" id="btnPickFolder">${viIcon('folder', 14)}<span>选择整个文件夹批量添加</span></button>
-          </div>
-        ` : `
-          <div class="drop-batch-actions">
-            <button type="button" class="chip-btn" id="btnPickFiles">${viIcon('images', 14)}<span>选择图片文件</span></button>
-          </div>
-        `}
-      </div>
+        <div class="cap-track"><div class="cap-fill" id="statusCapBar"></div></div>
+      </details>
 
-      <div id="selectedQueueMount"></div>
-
-      <div class="settings-grid ${isImg ? 'settings-grid--tri' : ''}">
+      <div class="settings-grid relay-settings">
         <div class="field-block">
-          <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>自动物理销毁时间</span></label>
+          <label class="field-label" for="ttlSelect">${viIcon('clock', 15)}<span>有效期</span></label>
           <select id="ttlSelect" class="vi-select">
-            <option value="300">5 分钟</option>
-            <option value="1800" ${!isImg ? 'selected' : ''}>30 分钟</option>
-            <option value="3600" ${isImg ? 'selected' : ''}>1 小时</option>
-            <option value="7200">2 小时</option>
-            <option value="21600">6 小时</option>
-            <option value="86400">24 小时</option>
-            <option value="259200">3 天</option>
-            <option value="604800">7 天</option>
+            ${ttlOptions.map(value => `<option value="${value}" ${value === META[kind].defaultTTL ? 'selected' : ''}>${ttlLabels[value]}</option>`).join('')}
           </select>
         </div>
-
-        ${isImg ? `
+        ${kind === 'pan' ? `
           <div class="field-block">
-            <span class="field-label">${viIcon('flame', 15)}<span>阅后自毁保护</span></span>
-            <div class="toggle-pill burn" id="burnTogglePill" role="switch" aria-checked="false" tabindex="0">
-              <span class="toggle-pill-label">${viIcon('flame', 15)}<span>查看一次即锁定自毁</span></span>
-              <span class="toggle-switch"></span>
-            </div>
-          </div>
-        ` : `
-          <div class="field-block">
-            <label class="field-label" for="maxDlSelect">${viIcon('flame', 15)}<span>提取次数限制 / 阅后即焚</span></label>
+            <label class="field-label" for="maxDlSelect">${viIcon('flame', 15)}<span>提取次数</span></label>
             <select id="maxDlSelect" class="vi-select">
-              <option value="0" selected>不限次数 (到期自动销毁)</option>
+              <option value="0" selected>不限次数</option>
               <option value="1">1 次 (阅后即焚)</option>
-              <option value="3">限下载 3 次</option>
-              <option value="5">限下载 5 次</option>
-              <option value="10">限下载 10 次</option>
+              <option value="3">3 次</option>
+              <option value="5">5 次</option>
+              <option value="10">10 次</option>
             </select>
           </div>
-        `}
-
-        <div class="field-block">
-          <span class="field-label">${viIcon('shield', 15)}<span>访问密码保护</span></span>
-          <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
-            <span class="toggle-pill-label" id="pwdToggleText">无需密码 (仅凭提取码)</span>
+        ` : `
+          <div class="toggle-pill burn" id="burnTogglePill" role="switch" aria-checked="false" tabindex="0">
+            <span class="toggle-pill-label">${viIcon('flame', 15)}<span>阅后即焚</span></span>
             <span class="toggle-switch"></span>
           </div>
+        `}
+        <div class="toggle-pill" id="pwdTogglePill" role="switch" aria-checked="false" tabindex="0">
+          <span class="toggle-pill-label">${viIcon('lock', 15)}<span>访问密码</span></span>
+          <span class="toggle-switch"></span>
         </div>
-
-        ${!isImg ? `
-          <div class="field-block">
-            <label class="field-label" for="batchTitleInput">${viIcon('fileText', 15)}<span>文件备注 (可选)</span></label>
-            <input type="text" id="batchTitleInput" class="vi-input" maxlength="80" placeholder="例如：项目构建包 v1.2">
+        <div class="toggle-pill e2ee" id="e2eeTogglePill" role="switch" aria-checked="false" tabindex="0">
+          <span class="toggle-pill-label">${viIcon('shield', 15)}<span>端到端加密</span></span>
+          <span class="toggle-switch"></span>
+        </div>
+        <div class="field-block full" id="pwdInputBlock" style="display: none;">
+          <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="访问密码（至少 4 位）" aria-label="访问密码（至少 4 位）">
+        </div>
+        <div id="e2eeKeyWarning" class="relay-key-warning" hidden>请保存含密钥的链接，密钥丢失后无法解密。</div>
+        ${kind === 'pan' ? `
+          <div class="field-block full">
+            <input type="text" id="batchTitleInput" class="vi-input" maxlength="80" placeholder="文件备注 (可选)" aria-label="文件备注 (可选)">
           </div>
         ` : ''}
-
-        <div class="field-block full" id="pwdInputBlock" style="display: none;">
-          <input type="password" id="relayPwdInput" class="vi-input" minlength="4" maxlength="64" placeholder="设置访问密码 (至少 4 位，提取者需输入密码解锁)" aria-label="设置访问密码 (至少 4 位，提取者需输入密码解锁)">
-        </div>
       </div>
 
-      <button type="button" class="btn-primary-wide" id="submitUploadBtn">
-        ${viIcon('send', 18)}<span>上传并生成 4 位提取码与二维码</span>
+      <button type="button" class="btn-primary-wide" id="${isText ? 'submitTxtBtn' : 'submitUploadBtn'}">
+        ${viIcon('send', 18)}<span>${isText ? '生成提取码' : '上传并生成提取码'}</span>
       </button>
-    `;
-  }
-
-  function renderNoticeBox(kind) {
-    if (kind === 'txt') {
-      return `
-        <div class="alert-box">
-          <strong>${viIcon('shield', 15)} 安全与保真说明：</strong><br>
-          1. 底层采用原始字节存储，长密码、特殊转义字符、代码缩进与多语言字符均 100% 原样还原。<br>
-          2. 开启「阅后即焚」或到达销毁时间后，服务端执行<strong>零字节覆写并彻底物理擦除</strong>，绝不留存历史。
-        </div>
-      `;
-    }
-    if (kind === 'img') {
-      return `
-        <div class="alert-box">
-          <strong>${viIcon('shield', 15)} 图片中转与隐私规范：</strong><br>
-          1. 电脑端截图后可直接在本页按 <strong>Ctrl + V</strong> 快速粘贴图片，支持多图一键打包 ZIP 原图下载。<br>
-          2. 到期或触发阅后自毁后，服务端自动对图像文件执行<strong>零覆写物理销毁</strong>。
-        </div>
-      `;
-    }
-    return `
-      <div class="alert-box">
-        <strong>${viIcon('alert', 15)} 资源与清理机制声明：</strong><br>
-        1. 支持任意页面位置拖拽单个或多个文件上传，多文件支持提取端<strong>单文件下载或一键 ZIP 打包下载</strong>。<br>
-        2. 上传自动生成 <strong>4 位数字提取码 + 手机扫码二维码</strong>；到期或达到提取次数上限后立即自动物理清理。
-      </div>
     `;
   }
 

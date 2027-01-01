@@ -67,6 +67,9 @@ jobs:
             node --check "${f}"
           done
 
+      - name: Test local QR generation and key privacy
+        run: node --test web/qr.test.cjs
+
   release-binaries:
     name: Build 6-Platform Static Binaries & Publish Release
     needs: test

@@ -27,12 +27,15 @@ const (
 	ErrCodeInternalError           = "INTERNAL_ERROR"
 
 	// Relay extraction & lifecycle errors
-	ErrCodeInvalidPinCode   = "INVALID_PIN_CODE"
-	ErrCodeNotFound         = "NOT_FOUND"
-	ErrCodeBurned           = "BURNED"
-	ErrCodePasswordRequired = "PASSWORD_REQUIRED"
-	ErrCodeInvalidPassword  = "INVALID_PASSWORD"
-	ErrCodePasswordTooLong  = "PASSWORD_TOO_LONG"
+	ErrCodeInvalidPinCode         = "INVALID_PIN_CODE"
+	ErrCodeNotFound               = "NOT_FOUND"
+	ErrCodeBurned                 = "BURNED"
+	ErrCodePasswordRequired       = "PASSWORD_REQUIRED"
+	ErrCodeInvalidPassword        = "INVALID_PASSWORD"
+	ErrCodePasswordTooLong        = "PASSWORD_TOO_LONG"
+	ErrCodeExtractRateLimited     = "EXTRACT_RATE_LIMITED"
+	ErrCodePasswordAttemptsLocked = "PASSWORD_ATTEMPTS_LOCKED"
+	ErrCodeE2EEClientDecrypt      = "E2EE_CLIENT_DECRYPT_REQUIRED"
 
 	// Payload size, count & media type limits
 	ErrCodeEmptyFile            = "EMPTY_FILE"
@@ -123,11 +126,14 @@ func ErrorCodeCatalog() []ErrorCodeSpec {
 		{Code: ErrCodeTotalStorageExceeded, HTTPStatus: http.StatusInsufficientStorage, Category: "node_quota", Summary: "节点全局总存储空间配额已满", Hint: "请稍后重试或联系管理员扩容存储配额"},
 		{Code: ErrCodeCodePoolExhausted, HTTPStatus: http.StatusInsufficientStorage, Category: "node_quota", Summary: "4 位数字提取码池已全部分配满载", Hint: "请等待旧提取码过期释放后再试"},
 		{Code: ErrCodeMaintenanceMode, HTTPStatus: http.StatusServiceUnavailable, Category: "service", Summary: "系统处于维护模式，暂停新内容上传", Hint: "已有 4 位提取码仍可正常提取下载"},
-		{Code: ErrCodeInvalidPinCode, HTTPStatus: http.StatusBadRequest, Category: "relay", Summary: "提取码格式无效（需为 4 位数字）", Hint: "请输入 0000~9999 的 4 位数字提取码或粘贴完整分享链接"},
-		{Code: ErrCodeNotFound, HTTPStatus: http.StatusNotFound, Category: "relay", Summary: "提取码不存在、已到期或已物理销毁", Hint: "请核对 4 位提取码是否输入正确，或请发送方重新分享"},
+		{Code: ErrCodeInvalidPinCode, HTTPStatus: http.StatusBadRequest, Category: "relay", Summary: "提取码格式无效（支持 4 位数字、6 位数字或 6 位字母数字提取码）", Hint: "请输入正确的 4 位或 6 位提取码，或直接粘贴完整分享链接"},
+		{Code: ErrCodeNotFound, HTTPStatus: http.StatusNotFound, Category: "relay", Summary: "提取码不存在、已到期或已物理销毁", Hint: "请核对提取码是否输入正确，或请发送方重新分享"},
 		{Code: ErrCodeBurned, HTTPStatus: http.StatusGone, Category: "relay", Summary: "该内容已触发阅后即焚或达到最大提取次数，已自动销毁", Hint: "阅后即焚数据已被零覆写物理擦除，无法再次恢复"},
 		{Code: ErrCodePasswordRequired, HTTPStatus: http.StatusUnauthorized, Category: "relay", Summary: "该提取码受访问密码保护", Hint: "请输入发送方设置的访问密码解锁提取"},
 		{Code: ErrCodeInvalidPassword, HTTPStatus: http.StatusForbidden, Category: "relay", Summary: "访问密码错误", Hint: "请确认密码大小写及首尾空格后重试"},
+		{Code: ErrCodeExtractRateLimited, HTTPStatus: http.StatusTooManyRequests, Category: "security", Summary: "单 IP 提取码探测或密码尝试失败次数过多，已触发防扫指数退避封禁", Hint: "请按 Retry-After 秒数等待封禁解除，并核对提取码与访问密码后再试"},
+		{Code: ErrCodePasswordAttemptsLocked, HTTPStatus: http.StatusTooManyRequests, Category: "security", Summary: "该提取码连续密码验证失败次数过多，已触发临时防爆破冷却锁定", Hint: "请按 Retry-After 秒数等待冷却结束后再输入正确密码（持有创建者凭证不受影响）"},
+		{Code: ErrCodeE2EEClientDecrypt, HTTPStatus: http.StatusConflict, Category: "security", Summary: "该内容采用浏览器零知识端到端加密（E2EE），服务端不持有解密密钥", Hint: "请在浏览器中打开包含 #key=... 的分享链接完成本地零知识解密"},
 		{Code: ErrCodePasswordTooLong, HTTPStatus: http.StatusBadRequest, Category: "validation", Summary: "访问密码长度超过 64 位上限", Hint: "请设置 4~64 位以内的访问密码"},
 		{Code: ErrCodeFeedbackDisabled, HTTPStatus: http.StatusServiceUnavailable, Category: "feedback", Summary: "游客反馈建议栏目当前已关闭", Hint: "管理员已暂停接收新反馈"},
 		{Code: ErrCodeFeedbackTooLong, HTTPStatus: http.StatusRequestEntityTooLarge, Category: "feedback", Summary: "反馈标题或正文超过字符数上限", Hint: "请精简反馈描述至允许字数范围内"},
@@ -244,7 +250,7 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 
 	case errors.Is(err, store.ErrNotFound):
 		writeAPIError(w, http.StatusNotFound, ErrCodeNotFound, err.Error(),
-			"请核对 4 位数字提取码是否正确，或联系发送方确认是否已过期销毁", nil)
+			"请核对提取码是否正确，或联系发送方确认是否已过期销毁", nil)
 
 	case errors.Is(err, store.ErrBurned):
 		writeAPIError(w, http.StatusGone, ErrCodeBurned, err.Error(),
@@ -325,6 +331,10 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 				hint = "当前 IP 同时在存中转项数量已达上限，提前销毁旧提取码可立即释放名额"
 			case store.RateLimitReasonConcurrentSessions:
 				hint = "当前 IP 同时存在过多未完成的分片上传任务，请继续完成或取消旧任务后再试"
+			case store.RateLimitReasonExtractBruteForce:
+				hint = "检测到高频错误提取码或密码尝试，请等待封禁倒计时结束后核对提取码再试"
+			case store.RateLimitReasonItemPasswordLocked:
+				hint = "该提取码连续输错密码已进入防爆破冷却期，请稍候再输入正确访问密码"
 			}
 		}
 		writeJSON(w, http.StatusTooManyRequests, apiError{

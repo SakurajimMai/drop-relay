@@ -37,7 +37,7 @@ type seoRouteCopy struct {
 	Breadcrumb  string
 }
 
-var seoCanonicalRoutes = []string{"/", "/pan", "/img", "/txt", "/p2p", "/mcp-hub", "/feedback"}
+var seoCanonicalRoutes = []string{"/", "/pan", "/img", "/txt", "/p2p", "/mcp-hub", "/feedback", "/docs"}
 
 func normalizeSEOLang(raw string) string {
 	s := strings.TrimSpace(strings.ReplaceAll(raw, "_", "-"))
@@ -167,6 +167,8 @@ func canonicalRouteForPath(urlPath string) string {
 		return "/mcp-hub"
 	case "/feedback":
 		return "/feedback"
+	case "/docs":
+		return "/docs"
 	default:
 		return "/"
 	}
@@ -207,6 +209,10 @@ func seoNavLabel(route, lang string) string {
 			"zh-CN": "AI 智能体 MCP 接入中心", "en": "AI Agent MCP Hub", "ja": "AI MCP 連携ハブ", "ko": "AI 에이전트 MCP 허브",
 			"zh-TW": "AI 智慧體 MCP 接入中心", "es": "Centro MCP para IA", "fr": "Hub MCP Agents IA", "de": "KI-Agenten MCP-Hub",
 		},
+		"/docs": {
+			"zh-CN": "使用文档", "en": "User guide", "ja": "使い方", "ko": "사용 가이드",
+			"zh-TW": "使用文件", "es": "Guía de uso", "fr": "Guide d’utilisation", "de": "Anleitung",
+		},
 		"/feedback": {
 			"zh-CN": "游客反馈与功能建议", "en": "Community Feedback", "ja": "フィードバック＆提案", "ko": "커뮤니티 피드백",
 			"zh-TW": "遊客回饋與功能建議", "es": "Sugerencias y Feedback", "fr": "Retours & Suggestions", "de": "Community-Feedback",
@@ -232,6 +238,29 @@ func buildSEORouteCopy(route, lang, brand string) seoRouteCopy {
 	}
 
 	switch route {
+	case "/docs":
+		label := seoNavLabel(route, lang)
+		summary := map[string]string{
+			"zh-CN": "文件、图片与文本中转、加密提取、设备互传和 MCP 接入指南。",
+			"en":    "Learn how to share files, images and text, open encrypted links, pair devices and set up MCP.",
+			"ja":    "ファイル・画像・テキストの共有、暗号化したデータの受け取り、端末のペアリングと MCP 接続の手順。",
+			"ko":    "파일, 이미지, 텍스트 공유와 암호화된 데이터 받기, 기기 연결 및 MCP 설정 방법을 안내합니다.",
+			"zh-TW": "檔案、圖片與文字中轉、加密提取、裝置互傳和 MCP 接入指南。",
+			"es":    "Cómo compartir archivos, imágenes y texto, abrir enlaces cifrados, conectar dispositivos y configurar MCP.",
+			"fr":    "Partage de fichiers, d’images et de texte, ouverture de liens chiffrés, association d’appareils et configuration de MCP.",
+			"de":    "Dateien, Bilder und Texte teilen, verschlüsselte Links öffnen, Geräte koppeln und MCP einrichten.",
+		}
+		if summary[lang] == "" {
+			lang = "en"
+		}
+		return seoRouteCopy{
+			Title:       label + " | " + brandSuffix,
+			H1:          label,
+			Breadcrumb:  label,
+			Description: summary[lang],
+			Summary:     summary[lang],
+			Keywords:    label + ", DropRelay, MCP, P2P, ZIP",
+		}
 	case "/pan":
 		return localizeRouteCopy(lang, map[string]seoRouteCopy{
 			"zh-CN": {
@@ -1183,12 +1212,12 @@ func (s *Server) buildSEOHeadTags(r *http.Request, lang, explicitLang, brand str
 	return b.String(), robotsDirective
 }
 
-// buildSEOSSRMainArticle renders visible, semantic progressive-enhancement content inside <main id="mainStage">
-// so search engines, non-JS crawlers, and AI answer engines index rich route-specific copy before JS hydration.
+// Keep the route heading visible while the app loads. The extended overview is a fallback for non-JS visitors.
 func buildSEOSSRMainArticle(canonicalPath, lang string, copyData seoRouteCopy) string {
 	var b strings.Builder
 	b.WriteString(`<article class="card seo-ssr-shell" id="seoSsrContent" data-no-i18n="1">`)
 	fmt.Fprintf(&b, `<h1 class="seo-ssr-title">%s</h1>`, html.EscapeString(copyData.H1))
+	b.WriteString(`<noscript>`)
 	fmt.Fprintf(&b, `<p class="seo-ssr-summary">%s</p>`, html.EscapeString(copyData.Summary))
 	if len(copyData.Bullets) > 0 {
 		fmt.Fprintf(&b, `<h2 class="seo-ssr-h2">%s</h2><ul class="seo-ssr-list">`, html.EscapeString(copyData.SectionH2))
@@ -1209,7 +1238,7 @@ func buildSEOSSRMainArticle(canonicalPath, lang string, copyData seoRouteCopy) s
 		}
 		fmt.Fprintf(&b, `<a href="%s"%s>%s</a>`, html.EscapeString(href), activeAttr, html.EscapeString(seoNavLabel(rt, lang)))
 	}
-	b.WriteString(`</nav></article>`)
+	b.WriteString(`</nav></noscript></article>`)
 	return b.String()
 }
 
@@ -1227,6 +1256,7 @@ func (s *Server) handleRobotsTxt(w http.ResponseWriter, r *http.Request) {
 	b.WriteString("Allow: /p2p\n")
 	b.WriteString("Allow: /mcp-hub\n")
 	b.WriteString("Allow: /feedback\n")
+	b.WriteString("Allow: /docs\n")
 	b.WriteString("Allow: /llms.txt\n")
 	b.WriteString("Allow: /llms-full.txt\n")
 	b.WriteString("Allow: /og-image.png\n")
@@ -1374,6 +1404,7 @@ func (s *Server) handleLLMsTxt(full bool) http.HandlerFunc {
 		fmt.Fprintf(&b, "- [Screenshot & Burn-After-View Gallery](%s/img): Ctrl+V clipboard screenshot upload, HD lightbox gallery, original ZIP download, and one-time viewing lease protection.\n", origin)
 		fmt.Fprintf(&b, "- [Burn-After-Read Secret Notes](%s/txt): 100%% byte-exact temporary text scratchpad for credentials, API keys, and code snippets with anti-crawler Peek -> Extract burn protection.\n", origin)
 		fmt.Fprintf(&b, "- [AI Agent MCP Integration Hub](%s/mcp-hub): 1-click JSON configuration generator for Kettu, Cursor, Claude Desktop, Cherry Studio, and Cline.\n", origin)
+		fmt.Fprintf(&b, "- [User guide](%s/docs): Sharing, access controls, device pairing and MCP tools.\n", origin)
 		fmt.Fprintf(&b, "- [Community Feedback & Roadmap](%s/feedback): Public privacy-redacted feature request and bug report board with official replies and adopted badges.\n\n", origin)
 
 		b.WriteString("## Native AI Agent MCP Endpoints\n\n")

@@ -7,7 +7,7 @@
   <meta name="description" content="DropRelay 临时中转站管理后台：多云存储后端热切换（Local/S3/R2/OSS/COS/SFTP）、SQLite/MySQL 数据库引擎、操作审计日志与全局配额安全策略管理。">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/app.css?v=1.2.7">
+  <link rel="stylesheet" href="/css/app.css?v=1.2.8">
   <link rel="stylesheet" href="/css/admin.css">
   <link rel="stylesheet" href="/css/admin-extra.css">
 </head>
@@ -1101,6 +1101,30 @@
                   <label class="field-label" for="polIpUploadMaxMB">单 IP 窗口累计上传流量上限 (MB)</label>
                   <input type="number" id="polIpUploadMaxMB" class="vi-input" min="0" max="1048576" required>
                   <span class="field-hint" id="polIpUploadMaxMBHint">约束统计窗口内累计上传总体积防恶意刷流；填 0 表示不限制（默认 10240 MB = 10 GB）</span>
+                </div>
+              </div>
+
+              <!-- 提取码高熵模式与防遍历 / 密码防爆破策略 -->
+              <div class="policy-section-label">提取码模式与防遍历 / 密码防爆破策略</div>
+              <div class="settings-grid admin-grid-3">
+                <div class="field-block">
+                  <label class="field-label" for="polPinCodeMode">新生成提取码模式 (pin_code_mode)</label>
+                  <select id="polPinCodeMode" class="vi-select">
+                    <option value="4d">4 位纯数字（默认 · 极简跨屏体验）</option>
+                    <option value="6d">6 位纯数字（公网防扫推荐 · 100 万空间）</option>
+                    <option value="6a">6 位高熵字母数字（最高安全 · 10 亿空间）</option>
+                  </select>
+                  <span class="field-hint">切换后新上传立即采用新模式，历史未过期的 4 位 / 6 位提取码仍可正常提取</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpExtractFailLimit">单 IP 窗口提取失败封禁阈值 (次)</label>
+                  <input type="number" id="polIpExtractFailLimit" class="vi-input" min="0" max="10000" required>
+                  <span class="field-hint">探测无效提取码或输错密码达阈值即触发指数退避封禁；填 0 不限制（默认 15 次）</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="polIpExtractWindowSeconds">提取防扫统计时间窗口 (秒)</label>
+                  <input type="number" id="polIpExtractWindowSeconds" class="vi-input" min="10" max="86400" required>
+                  <span class="field-hint">默认 60 秒滑动窗口，同时防护网页接口与免密 MCP 探测</span>
                 </div>
               </div>
 

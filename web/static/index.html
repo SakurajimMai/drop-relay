@@ -18,7 +18,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/app.css?v=1.2.7">
+  <link rel="stylesheet" href="/css/app.css?v=1.2.8">
 </head>
 <body>
   <!-- 全屏拖拽上传遮罩 -->
@@ -49,10 +49,7 @@
     <div class="sidebar-header">
       <a href="/pan" class="site-brand" data-nav="/pan">
         <div class="brand-icon-box" id="desktopBrandIcon"></div>
-        <div>
-          <span class="domain-primary">Drop<span class="domain-tld">Relay</span></span>
-          <span class="domain-desc">极简安全临时中转与跨屏飞传</span>
-        </div>
+        <span class="domain-primary">Drop<span class="domain-tld">Relay</span></span>
       </a>
       <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="关闭菜单">✕</button>
     </div>
@@ -66,7 +63,7 @@
       </div>
     </div>
 
-    <!-- 全局 4 位提取码直达框 -->
+    <!-- 全局提取码直达框 -->
     <div class="sidebar-quick-extract">
       <form class="quick-extract-form" id="quickExtractForm">
         <input
@@ -74,92 +71,68 @@
           id="quickExtractInput"
           class="quick-extract-input"
           inputmode="numeric"
-          maxlength="64"
-          placeholder="输入 4 位提取码直达..."
+          maxlength="160"
+          placeholder="提取码或链接"
           autocomplete="off"
-          aria-label="全局 4 位提取码"
+          aria-label="全局提取码"
         >
         <button type="submit" class="quick-extract-btn">提取</button>
       </form>
     </div>
 
     <nav class="sidebar-menu" aria-label="中转模块导航">
-      <div class="menu-group-title" id="menuGroupTitle">临时中转与跨屏传输</div>
-
       <a href="/pan" class="nav-item active" data-nav="/pan" data-route="pan">
         <span class="nav-icon-badge" data-icon="cloudUpload"></span>
-        <span class="nav-item-meta">
-          <span>文件中转站</span>
-          <span class="nav-item-sub">不限格式 · 单文件2GB · 批量打包</span>
-        </span>
+        <span>文件中转</span>
       </a>
-
       <a href="/img" class="nav-item" data-nav="/img" data-route="img">
         <span class="nav-icon-badge" data-icon="images"></span>
-        <span class="nav-item-meta">
-          <span>图片临时中转</span>
-          <span class="nav-item-sub">Ctrl+V贴图 · 在线画廊 · 阅后自毁</span>
-        </span>
+        <span>图片中转</span>
       </a>
-
       <a href="/txt" class="nav-item" data-nav="/txt" data-route="txt">
         <span class="nav-icon-badge" data-icon="terminal"></span>
-        <span class="nav-item-meta">
-          <span>文本临时中转</span>
-          <span class="nav-item-sub">密码凭据 · 字节保真 · 阅后即焚</span>
-        </span>
+        <span>文本中转</span>
       </a>
-
       <a href="/p2p" class="nav-item" data-nav="/p2p" data-route="p2p">
         <span class="nav-icon-badge" data-icon="bolt"></span>
-        <span class="nav-item-meta">
-          <span>局域网飞传</span>
-          <span class="nav-item-sub">P2P直连 · 同网发现 · 跨屏互传</span>
-        </span>
+        <span>设备互传</span>
       </a>
-
-      <div class="menu-group-title">AI 智能体与开发者生态</div>
-
       <a href="/mcp-hub" class="nav-item" data-nav="/mcp-hub" data-route="mcp-hub">
         <span class="nav-icon-badge" data-icon="plug"></span>
-        <span class="nav-item-meta">
-          <span>MCP 智能接入</span>
-        </span>
+        <span>MCP 接入</span>
       </a>
-
-      <div class="menu-group-title">社区共建与意见反馈</div>
-
       <a href="/feedback" class="nav-item" data-nav="/feedback" data-route="feedback">
         <span class="nav-icon-badge" data-icon="messageSquare"></span>
-        <span class="nav-item-meta">
-          <span>游客反馈建议</span>
-          <span class="nav-item-sub">功能许愿 · 问题反馈 · 官方采纳</span>
-        </span>
+        <span>意见反馈</span>
+      </a>
+      <a href="/docs" class="nav-item" data-nav="/docs" data-route="docs">
+        <span class="nav-icon-badge" data-icon="bookOpen"></span>
+        <span>使用文档</span>
       </a>
     </nav>
 
     <div class="sidebar-footer">
-      <div class="telemetry-card" aria-live="polite">
-        <div class="telemetry-row">
-          <span>文件中转池</span>
-          <span class="telemetry-val" id="telPan">- / -</span>
+      <details class="sidebar-stats">
+        <summary><span data-icon="activity"></span><span>站点状态</span><span data-icon="chevronDown"></span></summary>
+        <div class="telemetry-card" aria-live="polite">
+          <div class="telemetry-row">
+            <span>文件中转池</span>
+            <span class="telemetry-val" id="telPan">- / -</span>
+          </div>
+          <div class="telemetry-row">
+            <span>图片 / 文本暂存</span>
+            <span class="telemetry-val" id="telImgTxt">- 张 / - 条</span>
+          </div>
+          <div class="telemetry-row">
+            <span>飞传在线设备</span>
+            <span class="telemetry-val" id="telP2P">0 台</span>
+          </div>
+          <div class="telemetry-row">
+            <span>累计完成中转</span>
+            <span class="telemetry-val" id="telTotal">0 次</span>
+          </div>
         </div>
-        <div class="telemetry-row">
-          <span>图片 / 文本暂存</span>
-          <span class="telemetry-val" id="telImgTxt">- 张 / - 条</span>
-        </div>
-        <div class="telemetry-row">
-          <span>飞传在线设备</span>
-          <span class="telemetry-val" id="telP2P">0 台</span>
-        </div>
-        <div class="telemetry-row">
-          <span>累计完成中转</span>
-          <span class="telemetry-val" id="telTotal">0 次</span>
-        </div>
-      </div>
-      <div class="sidebar-footer-bottom">
-        <span class="site-footer-note">© DropRelay · 到期物理擦除</span>
-      </div>
+      </details>
     </div>
   </aside>
 
@@ -175,7 +148,7 @@
       <h3 id="qrModalTitle" style="margin: 0 0 6px; color: var(--text-main); font-size: 1.15rem;">手机扫码提取</h3>
       <p id="qrModalSub" style="margin: 0 0 14px; font-size: 0.84rem; color: var(--text-secondary);"></p>
       <div class="qr-modal-frame">
-        <img id="qrModalImg" alt="提取二维码" style="width: 100%; height: 100%; display: block;">
+        <img id="qrModalImg" alt="提取二维码">
       </div>
       <div id="qrModalCodeBadge" style="font-family: var(--font-mono); font-size: 1.5rem; font-weight: 800; color: var(--primary); letter-spacing: 5px; margin-bottom: 12px;"></div>
       <div class="action-row" style="margin-top: 0;">
@@ -225,13 +198,16 @@
   <!-- 全局轻提示 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="/js/icons.js?v=1.2.7"></script>
-  <script src="/js/i18n-dict-ui.js?v=1.2.7"></script>
-  <script src="/js/i18n.js?v=1.2.7"></script>
-  <script src="/js/app.js?v=1.2.7"></script>
-  <script src="/js/relay.js?v=1.2.7"></script>
-  <script src="/js/p2p.js?v=1.2.7"></script>
-  <script src="/js/mcp.js?v=1.2.7"></script>
-  <script src="/js/feedback.js?v=1.2.7"></script>
+  <script src="/js/icons.js?v=1.2.8"></script>
+  <script src="/js/i18n-dict-ui.js?v=1.2.8"></script>
+  <script src="/js/i18n.js?v=1.2.8"></script>
+  <script src="/js/e2ee.js?v=1.2.8"></script>
+  <script src="/js/qrcode.js?v=1.2.8"></script>
+  <script src="/js/app.js?v=1.2.8"></script>
+  <script src="/js/relay.js?v=1.2.8"></script>
+  <script src="/js/p2p.js?v=1.2.8"></script>
+  <script src="/js/mcp.js?v=1.2.8"></script>
+  <script src="/js/feedback.js?v=1.2.8"></script>
+  <script src="/js/docs.js?v=1.2.8"></script>
 </body>
 </html>

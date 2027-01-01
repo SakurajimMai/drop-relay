@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.7-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.7"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.8-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.8"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -35,7 +35,7 @@
 
 DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / 文本即焚中转站与局域网跨屏飞传中心**：它把流式临时网盘、剪贴板截图画廊、字节级保真阅后即焚便签、同网段 WebRTC 点对点直传、六合一多云对象存储、SQLite / MySQL 在线热切换数据库以及全链路脱敏审计统一封装进单个纯静态 Go 程序，并原生提供 Streamable HTTP、SSE 与 CLI Stdio 三种 **MCP（Model Context Protocol）** 接入端点，让浏览器、跨屏手机与 AI 智能体共用同一套 **4 位提取码** 工作流。
 
-- **七页前后台一体（默认浅色 / 深色双主题 + 隐身后台 + 8 语种自动跟随）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）、游客反馈建议墙（`/feedback`）六页工作台，默认采用清爽浅色模式并配备 SVG 深浅主题即时切换图标，自动销毁时长最高支持 **3 天 / 7 天**；管理控制台默认禁用固定 `/admin`（防扫描统一返回 `404`），采用首次启动自动生成或 `ADMIN_PATH` 自定义的**专属隐藏安全入口**（如 `/panel-k8m4x7p2q9w5`），前后台默认自动跟随浏览器语言并原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
+- **多语言工作台（默认浅色 / 深色双主题 + 隐身后台 + 8 语种自动跟随）**：前台提供文件（`/pan`）、图片（`/img`）、文本（`/txt`）、局域网飞传（`/p2p`）、MCP 接入向导（`/mcp-hub`）、游客反馈（`/feedback`）和使用文档（`/docs`），默认采用清爽浅色模式并配备 SVG 深浅主题即时切换图标，自动销毁时长最高支持 **3 天 / 7 天**；管理控制台默认禁用固定 `/admin`（防扫描统一返回 `404`），采用首次启动自动生成或 `ADMIN_PATH` 自定义的**专属隐藏安全入口**（如 `/panel-k8m4x7p2q9w5`），前后台默认自动跟随浏览器语言并原生支持 **简体中文、English、日本語、한국어、繁體中文、Español、Français、Deutsch** 8 种语言即时无刷新切换。
 - **零依赖单二进制**：基于 `CGO_ENABLED=0` 纯 Go SQLite 驱动（`modernc.org/sqlite`）与 `go:embed` 静态打包，无外部 CDN 与动态库依赖，内网离线环境解压即跑。
 - **防爆破与多云主权**：首次启动若未指定 `ADMIN_PASSWORD` 将自动生成 16 位随机强密码输出至启动日志（杜绝默认弱口令），并内置指数退避 IP 登录封禁；请妥善保护 `DATA_DIR`（默认 `./data`）下的 `drop-relay.db` 与存储目录。
 
@@ -63,7 +63,7 @@ DropRelay 是一个面向自托管与内网协同的 **临时文件 / 图片 / �
 ```mermaid
 flowchart LR
     subgraph Clients["入口与客户端"]
-        A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback"]
+        A["Web 前台中转站<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback · /docs"]
         B["AI 智能体（三模式 MCP）<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
         C["隐身管理控制台 /panel-&lt;随机码&gt;<br/>配额 · 存储 · 数据库 · 令牌 · 审计"]
     end
@@ -97,18 +97,19 @@ flowchart LR
 
 | 模块 | 能力 |
 | --- | --- |
-| **文件中转站 (`/pan`)** | **不限制任何文件格式类型**（安装包、系统镜像、压缩包、音视频、设计工程文件均可），**默认单文件上限 2 GB（`2048 MB`）**、单批总上限 **6 GB（`6144 MB`）**（管理员可在后台最高调整至 100 GB）；内置 **8 MB 分片断点续传引擎**（弱网断线指数退避自动重连、中途已落盘字节零浪费保留、手动暂停 / 继续、跨刷新与服务端重启后原文件断点秒级匹配续传，且可无感穿透 Cloudflare 100 MB 单请求限制）；支持多文件与**整个文件夹全屏拖拽递归批量流式直传**、**多文件勾选批量 ZIP 打包**及一键全量流式 ZIP 下载，内置增量 SHA-256 校验、自定义 TTL、次数限制、阅后即焚与密码保护。 |
-| **贴图画廊 (`/img`)** | 支持多图拖拽上传与 **`Ctrl + V` 直接粘贴剪贴板截图**，实时网格缩略图预览；内置高清在线画廊、全屏灯箱缩放切换与原图 ZIP 一键打包；开启**阅后自毁**后自动签发**一次性浏览租约令牌**，保证当前提取者完整加载全部缩略图与灯箱大图，同时立即阻断后续任何二次提取。 |
-| **即焚文本 (`/txt`)** | 面向临时代码片段、长密码、API Key 与配置文件的纯文本暂存区；底层按**原始字节流原样存取**，多语言字符、缩进、特殊转义符与换行符 100% 零损还原；支持阅后即焚与独立访问密码保护。 |
+| **文件中转站 (`/pan`)** | **不限制任何文件格式类型**（安装包、系统镜像、压缩包、音视频、设计工程文件均可），**默认单文件上限 2 GB（`2048 MB`）**、单批总上限 **6 GB（`6144 MB`）**（管理员可在后台最高调整至 100 GB）；内置 **8 MB 分片断点续传引擎**（弱网断线指数退避自动重连、中途已落盘字节零浪费保留、手动暂停 / 继续、跨刷新与服务端重启后原文件断点秒级匹配续传，且可无感穿透 Cloudflare 100 MB 单请求限制）；支持多文件与**整个文件夹全屏拖拽递归批量流式直传**、**多文件勾选批量 ZIP 打包**及一键全量流式 ZIP 下载，内置增量 SHA-256 校验、自定义 TTL、次数限制、阅后即焚、密码保护与**可选浏览器零知识端到端加密（`AES-256-GCM` E2EE，密钥随 `#key=` 链接片段分享，网页二维码在浏览器内生成。完整链接和二维码均含密钥，请仅发给接收人）**。 |
+| **贴图画廊 (`/img`)** | 支持多图拖拽上传与 **`Ctrl + V` 直接粘贴剪贴板截图**，实时网格缩略图预览；内置高清在线画廊、全屏灯箱缩放切换与原图 ZIP 一键打包；支持**零知识端到端加密画廊与本地解密 ZIP**，开启**阅后自毁**后自动签发**一次性浏览租约令牌**，保证当前提取者完整加载全部缩略图与灯箱大图，同时立即阻断后续任何二次提取。 |
+| **即焚文本 (`/txt`)** | 面向临时代码片段、长密码、API Key 与配置文件的纯文本暂存区；底层按**原始字节流原样存取**，多语言字符、缩进、特殊转义符与换行符 100% 零损还原；支持阅后即焚、独立访问密码保护与**可选 `AES-256-GCM` 零知识端到端加密**。 |
 | **局域网飞传 (`/p2p`)** | 内置轻量 WebSocket 信令与**按需勾选同网自动发现与免扫码自动直连**（同网勾选设备自动互相发现并建立 P2P 直连，未勾选设备互相隐身防打扰），不依赖外网第三方 PeerJS 服务，纯内网离线环境开箱可用；支持 **6 位数字配对码**、直连链接与手机扫码配对；采用 **原生二进制 `ArrayBuffer` 满速 WebRTC `RTCDataChannel` 引擎 + W3C Perfect Negotiation 防冲突握手**，受限网段自动无缝回退内存极速流通道，并支持 **手机熄屏 Screen Wake Lock 防休眠与亮屏精确分片断点续传**、接收前确认开关、群发广播 / 单独发送、大文件拖拽与剪贴板贴图，**文件全程零落盘服务器**。 |
 | **六合一多云存储** | 内置 `local`（本地磁盘零字节覆写物理擦除）、`s3`（AWS S3 / MinIO / 自建对象存储，支持 Path-Style 与 Virtual-Hosted）、`r2`（Cloudflare R2，填 Account ID 自动推导端点）、`oss`（阿里云 OSS 地域自动拼装）、`cos`（腾讯云 COS `BucketName-AppID` 推导）与 `sftp`（SSH 密码 / PEM 私钥双认证、连接复用与递归建目录）；后台支持**一键真实读写探针测试与在线热切换**。 |
 | **双数据库热切换** | 默认启用纯 Go 内嵌 **SQLite WAL 引擎**（`<DataDir>/drop-relay.db`，`busy_timeout=5000ms`、外键约束与连接池调优，零外部依赖）；可选切换 **MySQL 8.0+**（自动补齐 `parseTime=true&charset=utf8mb4&loc=Local` 与 `25/10/30m` 连接池）；启动自动建表迁移，支持在管理后台测试连接、持久化引导配置（`db_config.json`）并**运行时热切换**。 |
 | **三模式原生 MCP** | 同时支持现代 **Streamable HTTP**（`POST/GET/DELETE /mcp`，自动协商 `2025-03-26` / `2024-11-05` 协议与 `Mcp-Session-Id`）、传统 **HTTP + SSE**（`/mcp/sse` + `/mcp/messages`）以及 **本地 CLI Stdio 代理**（`./drop-relay -mcp-stdio`，`stdout` 严格隔离为纯 JSON-RPC 行帧）；内置 7 大工具、2 项资源与 2 套提示词模板。 |
 | **MCP 接入向导 (`/mcp-hub`)** | 前台可视化实时展示节点 MCP 开关与鉴权状态，填入可选 `vtk_` 令牌即可**一键生成并复制** Kettu、Cursor、Claude Desktop（HTTP 与 Stdio 双模式）、Cherry Studio 及 Cline 的标准配置 JSON。 |
+| **使用文档 (`/docs`)** | 按主题查看中转、提取、端到端加密、设备配对与 MCP 使用说明。操作页的帮助图标在新标签页中打开对应章节，保留正在编辑的内容。 |
 | **游客反馈建议墙 (`/feedback`)** | 面向公益站点共建的游客功能许愿、问题反馈与体验优化留言板；自动脱敏隔离游客 IP 与选填私密联系方式（**仅后台管理员可见，绝不公开泄露**），内置本机回执进度追踪与单 IP 防灌水频率限制；管理员可在后台进行**官方回复、一键标记「已采纳」**，并支持一键热切换「**直接公开上墙**」与「**先审后发**」模式。 |
 | **结构化错误码与体积校验** | 前后端与 MCP 全链路对齐单文件、单图、多文件批次、纯文本字节及单 IP 配额实时拦截；所有失败响应统一返回机器可读 `error_code`（如 `FILE_TOO_LARGE`、`BATCH_TOO_LARGE`、`TEXT_TOO_LARGE`、`IP_ACTIVE_STORAGE_EXCEEDED`、`IP_UPLOAD_TRAFFIC_EXCEEDED`）、操作修复提示 `hint` 与阈值 `details`，并提供公开规范字典端点 `GET /api/error-codes`。 |
 | **脱敏操作审计** | 全链路记录管理员登录 / 失败 / 限流、密码修改、策略 / 存储 / 数据库变更、强制销毁、清理任务、反馈回复与采纳，以及前台和 MCP 的创建、提取、下载、阅后即焚、密码校验失败等事件；所有密码、DSN 与云存储 SecretKey **自动掩码脱敏**，支持分类 / 状态 / 关键词检索、CSV / JSON 导出及按保留天数与最大条数自动裁剪。 |
-| **热策略与防扫描防爆破** | 彻底禁用固定 `/admin` 与 `/api/admin/*`（统一伪装返回 `404` 并移除前台入口链接），支持 `ADMIN_PATH` 自定义或首次启动自动生成随机安全入口并在后台随时热更换；内置**公益场景单 IP 四维防刷与容量配额**（滑动窗口上传频次 + 窗口累计上传流量 MB + 同时在存项数 + 同时在存总空间 MB，Web 与免密 MCP 共享计数并防审计放大）；首次启动未设 `ADMIN_PASSWORD` 时自动生成 16 位随机强密码，内置 **5 次失败指数退避 IP 封禁**、密码修改全会话吊销与 `vtk_` 令牌 SHA-256 单向存储。 |
+| **热策略与防扫描防爆破** | 彻底禁用固定 `/admin` 与 `/api/admin/*`（统一伪装返回 `404` 并移除前台入口链接），支持 `ADMIN_PATH` 自定义或首次启动自动生成随机安全入口并在后台随时热更换；支持**提取码模式在线热切换**（`4d` 默认 4 位数字、`6d` 6 位数字 100 万空间、`6a` 6 位高熵字母数字 10 亿空间，旧码平滑兼容）与**提取端防遍历扫描 + 单码密码连续失败防爆破锁定**；内置**公益场景单 IP 四维防刷与容量配额**（滑动窗口上传频次 + 窗口累计上传流量 MB + 同时在存项数 + 同时在存总空间 MB，Web 与免密 MCP 共享计数并防审计放大）、**P2P WebSocket `Origin` 同源防劫持校验与单 IP 并发连接保护**、**5 次登录失败指数退避 IP 封禁**、密码修改全会话吊销与 `vtk_` 令牌 SHA-256 单向存储。 |
 | **八语种无刷新国际化** | 前台六页工作台与隐身管理控制台全量内置 **简体中文 (`zh-CN`)、English (`en`)、日本語 (`ja`)、한국어 (`ko`)、繁體中文 (`zh-TW`)、Español (`es`)、Français (`fr`)、Deutsch (`de`)** 8 种语言包；支持浏览器语言自动识别、`?lang=` 参数直达与本地记忆，**切换语言零页面刷新**（不中断待上传队列与正在进行的 WebRTC P2P 会话），并严格隔离保护用户文件名与便签原文不被误译。 |
 
 ## 中转生命周期与安全销毁
@@ -145,7 +146,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.7）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.8）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -161,6 +162,7 @@ docker run -d --name drop-relay \
 
 启动后即可访问：
 - **前台中转站与局域网飞传**：`http://localhost:8090`
+- [使用文档](http://localhost:8090/docs)
 - **MCP 可视化接入向导**：`http://localhost:8090/mcp-hub`
 - **隐身管理控制台**：通过 `docker logs drop-relay` 查看启动日志打印的专属随机入口（如 `http://localhost:8090/panel-k8m4x7p2q9w5`，也可通过 `-e ADMIN_PATH=/my-secret-8899` 自定义；未传 `ADMIN_PASSWORD` 时首次启动日志同时输出一次性 16 位随机强密码；访问 `/admin` 固定返回 `404`）
 
@@ -171,7 +173,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.2.7"
+VERSION="v1.2.8"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +188,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.2.7"
+VERSION="v1.2.8"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +204,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.2.7"
+$Version = "v1.2.8"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +264,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.7"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.8"}}}'
 ```
 
 ## 客户端接入
@@ -373,7 +375,8 @@ DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台�
 | 图片画廊 Img | `/img` | 拖拽选图与 `Ctrl + V` 剪贴板截图直贴、高清缩略图网格、全屏灯箱预览、一次性租约阅后自毁 |
 | 文本暂存 Txt | `/txt` | 代码 / 密钥 / 配置原始字节保真暂存、一键复制、阅后即焚与密码保护 |
 | 局域网飞传 P2P | `/p2p`、`/qq` | 同网在线设备自动发现、6 位设备码 / 扫码配对、接收前确认开关、实时传输速率、WebRTC 直连与内存流自动回退 |
-| MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Kettu / Cursor / Claude / Cherry Studio / Cline 接入配置、工具字典速查 |
+| MCP 智能接入 | `/mcp-hub` | 实时检测站点 MCP 状态、填入 `vtk_` 令牌可视化生成 Kettu / Cursor / Claude / Cherry Studio / Cline 接入配置 |
+| 使用文档 | `/docs` | 文件、图片、文本、提取与安全、设备互传、反馈和 [MCP 工具与示例](http://localhost:8090/docs#mcp-hub) |
 | 游客反馈建议 | `/feedback` | 提交功能许愿 / 问题反馈（选填私密联系方式仅管理员可见）、本机回执进度追踪、查看「已采纳」榜单与管理员官方回复 |
 | 后台 · 运行总览 | `<ADMIN_PATH>` | 实时监控文件 / 图片 / 文本三池水位、总存储占用、P2P 在线设备数、各存储驱动分布，一键巡检过期项或清空全部在存数据 |
 | 后台 · 在存项管理 | `<ADMIN_PATH>` | 按模块与关键词检索全部在存提取码，查看下载进度、所属存储后端与到期时间，支持管理员一键强制物理销毁 |
@@ -399,6 +402,9 @@ DropRelay 的前端界面全部内嵌于 `web/static/`，分为免登录前台�
 | `-ip-max-active` | `IP_MAX_ACTIVE_ITEMS` | `30` | 单 IP 允许同时在存的未过期中转项数量上限（旧项到期或销毁后立即释放，`0` 为不限制，支持后台热调整） |
 | `-ip-max-active-mb` | `IP_MAX_ACTIVE_MB` | `6144` | 单 IP 允许同时占用的在存总空间上限（MB，默认 **6 GB**，旧项到期或销毁后立即释放，`0` 为不限制，支持后台热调整） |
 | `-ip-upload-max-mb` | `IP_UPLOAD_MAX_MB` | `10240` | 单 IP 在统计时间窗口内允许累计上传的总流量上限（MB，默认 **10 GB**，防传完即删刷带宽，`0` 为不限制，支持后台热调整） |
+| `-pin-mode` | `PIN_MODE` | `4d` | 新中转项提取码生成模式：`4d`（4 位数字默认）、`6d`（6 位数字）或 `6a`（6 位高熵字母数字），支持后台热切换且历史提取码平滑兼容 |
+| `-ip-extract-fail-limit` | `IP_EXTRACT_FAIL_LIMIT` | `15` | 单 IP 在统计窗口内探测无效提取码或输错密码的最大失败次数，超限触发指数退避封禁（跨网页与 MCP 生效，`0` 为不限制） |
+| `-ip-extract-window` | `IP_EXTRACT_WINDOW_SEC` | `60` | 单 IP 提取防遍历与密码防爆破滑动时间窗口秒数（`10 ~ 86400`，支持后台热调整） |
 | `-admin-path` | `ADMIN_PATH` | 自动生成 `/panel-<随机码>` | 管理控制台专属隐藏入口路径（8~64 位，禁止设为 `/admin`；首次生成后自动持久化并支持后台在线热切换） |
 | `-admin-password` | `ADMIN_PASSWORD` | 首次启动自动生成 16 位强密码 | 管理控制台初始密码（未传时首次启动随机生成并打印至日志；一旦落库或后台修改则以数据库哈希为准） |
 | — | `SECRET` | 自动随机生成 | 提取租约与后台管理会话的 HMAC 签名密钥（生产多实例或固定会话建议显式配置） |

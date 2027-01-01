@@ -37,7 +37,7 @@ func TestSEO_RoutesMultilingualMetaSSRAndSchema(t *testing.T) {
 	reH1 := regexp.MustCompile(`<h1\s+class="seo-ssr-title">([^<]+)</h1>`)
 	reJsonLD := regexp.MustCompile(`<script\s+type="application/ld\+json"\s+id="viSeoJsonLd">([^<]+)</script>`)
 
-	routes := []string{"/", "/pan", "/img", "/txt", "/p2p", "/mcp-hub", "/feedback"}
+	routes := []string{"/", "/pan", "/img", "/txt", "/p2p", "/mcp-hub", "/feedback", "/docs"}
 
 	for _, lang := range seoSupportedLangs {
 		seenTitles := make(map[string]string)
@@ -60,6 +60,10 @@ func TestSEO_RoutesMultilingualMetaSSRAndSchema(t *testing.T) {
 			}
 
 			body := string(raw)
+
+			if !strings.Contains(body, `data-nav="/docs"`) || !strings.Contains(body, `src="/js/docs.js`) {
+				t.Fatalf("GET %s missing guide navigation or script", reqURL)
+			}
 
 			// Stealth security invariant: never leak /admin or secret adminPath
 			if strings.Contains(body, `"/admin`) || strings.Contains(body, adminPath) {
@@ -280,7 +284,7 @@ func TestSEO_RobotsSitemapLLMsManifestAndPNGImages(t *testing.T) {
 	if resRob.StatusCode != http.StatusOK || !strings.HasPrefix(resRob.Header.Get("Content-Type"), "text/plain") {
 		t.Fatalf("/robots.txt status=%d ct=%q", resRob.StatusCode, resRob.Header.Get("Content-Type"))
 	}
-	for _, want := range []string{"User-agent: *", "Allow: /p2p", "Disallow: /api/", "Disallow: /*?code=*", "User-agent: GPTBot", "User-agent: ClaudeBot", "User-agent: PerplexityBot", "Sitemap: " + ts.URL + "/sitemap.xml"} {
+	for _, want := range []string{"User-agent: *", "Allow: /p2p", "Allow: /docs", "Disallow: /api/", "Disallow: /*?code=*", "User-agent: GPTBot", "User-agent: ClaudeBot", "User-agent: PerplexityBot", "Sitemap: " + ts.URL + "/sitemap.xml"} {
 		if !strings.Contains(robTxt, want) {
 			t.Fatalf("/robots.txt missing %q:\n%s", want, robTxt)
 		}
@@ -303,7 +307,10 @@ func TestSEO_RobotsSitemapLLMsManifestAndPNGImages(t *testing.T) {
 	if strings.Contains(strings.ToLower(mapStr), "/admin") || strings.Contains(mapStr, adminPath) {
 		t.Fatalf("/sitemap.xml leaked admin path!")
 	}
-	// Verify well-formed XML with 7 routes * (1 x-default + 8 locales) = 63 <url> nodes
+	if !strings.Contains(mapStr, "<loc>"+ts.URL+"/docs</loc>") {
+		t.Fatal("sitemap missing user guide")
+	}
+	// Verify well-formed XML with 8 routes * (1 x-default + 8 locales) = 72 <url> nodes
 	dec := xml.NewDecoder(bytes.NewReader(rawMap))
 	urlCount := 0
 	xhtmlLinkCount := 0
@@ -350,8 +357,8 @@ func TestSEO_RobotsSitemapLLMsManifestAndPNGImages(t *testing.T) {
 		if resLLM.StatusCode != http.StatusOK || !strings.HasPrefix(resLLM.Header.Get("Content-Type"), "text/markdown") {
 			t.Fatalf("%s status=%d ct=%q", ep.path, resLLM.StatusCode, resLLM.Header.Get("Content-Type"))
 		}
-		if !strings.Contains(llmStr, "# DropRelay") || !strings.Contains(llmStr, ts.URL+"/mcp") {
-			t.Fatalf("%s missing heading or MCP endpoint:\n%s", ep.path, llmStr)
+		if !strings.Contains(llmStr, "# DropRelay") || !strings.Contains(llmStr, ts.URL+"/mcp") || !strings.Contains(llmStr, ts.URL+"/docs") {
+			t.Fatalf("%s missing heading, MCP endpoint or guide:\n%s", ep.path, llmStr)
 		}
 		if ep.expectTech && !strings.Contains(llmStr, "Two-Phase Anti-Crawler Peek -> Extract") {
 			t.Fatalf("/llms-full.txt missing technical architecture section")

@@ -48,6 +48,9 @@ jobs:
           done
           echo "Verified ${#js_files[@]} frontend scripts in web/static/js/."
 
+      - name: Test local QR generation and key privacy
+        run: node --test web/qr.test.cjs
+
       - name: Validate web/static embedded assets integrity
         shell: bash
         run: |

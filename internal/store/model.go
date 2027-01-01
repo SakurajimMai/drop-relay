@@ -58,10 +58,15 @@ type RelayItem struct {
 	Burned         bool                `json:"burned,omitempty"`
 	ViewerToken    string              `json:"viewer_token,omitempty"`
 	LeaseExpiresAt time.Time           `json:"lease_expires_at,omitempty"`
+	E2EE           bool                `json:"e2ee,omitempty"`
+	E2EEMeta       string              `json:"e2ee_meta,omitempty"`
 
 	// Runtime-only count of in-flight file streams so janitor never deletes mid-download.
-	activeStreams int    `json:"-"`
-	creatorIP     string `json:"-"`
+	activeStreams  int       `json:"-"`
+	creatorIP      string    `json:"-"`
+	pwdFailures    int       `json:"-"`
+	pwdLockedUntil time.Time `json:"-"`
+	pwdStrikes     int       `json:"-"`
 }
 
 // ItemView is the safe public representation of a RelayItem.
@@ -78,6 +83,8 @@ type ItemView struct {
 	RemainingDownloads int             `json:"remaining_downloads"` // -1 when unlimited
 	BurnAfterRead      bool            `json:"burn_after_read"`
 	HasPassword        bool            `json:"has_password"`
+	E2EE               bool            `json:"e2ee,omitempty"`
+	E2EEMeta           string          `json:"e2ee_meta,omitempty"`
 	TotalSize          int64           `json:"total_size"`
 	FileCount          int             `json:"file_count"`
 	Files              []FileEntryView `json:"files,omitempty"`
@@ -99,6 +106,7 @@ type AdminItemView struct {
 	RemainingDownloads int                 `json:"remaining_downloads"`
 	BurnAfterRead      bool                `json:"burn_after_read"`
 	HasPassword        bool                `json:"has_password"`
+	E2EE               bool                `json:"e2ee,omitempty"`
 	Burned             bool                `json:"burned"`
 	TotalSize          int64               `json:"total_size"`
 	FileCount          int                 `json:"file_count"`
@@ -132,9 +140,13 @@ func (it *RelayItem) ToView(now time.Time, includeFiles bool, burnedNow bool) It
 		RemainingDownloads: remDL,
 		BurnAfterRead:      it.BurnAfterRead,
 		HasPassword:        it.HasPassword,
+		E2EE:               it.E2EE,
 		TotalSize:          it.TotalSize,
 		FileCount:          len(it.Files),
 		BurnedNow:          burnedNow,
+	}
+	if includeFiles && it.E2EEMeta != "" {
+		v.E2EEMeta = it.E2EEMeta
 	}
 	if it.Kind == KindTxt {
 		v.FileCount = 1
@@ -200,6 +212,7 @@ func (it *RelayItem) ToAdminView(now time.Time) AdminItemView {
 		RemainingDownloads: remDL,
 		BurnAfterRead:      it.BurnAfterRead,
 		HasPassword:        it.HasPassword,
+		E2EE:               it.E2EE,
 		Burned:             it.Burned,
 		TotalSize:          it.TotalSize,
 		FileCount:          fileCount,
@@ -215,6 +228,8 @@ type CreateOptions struct {
 	MaxDownloads  int
 	BurnAfterRead bool
 	Password      string
+	E2EE          bool
+	E2EEMeta      string
 	ClientIP      string
 }
 

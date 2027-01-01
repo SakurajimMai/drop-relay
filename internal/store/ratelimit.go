@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ const (
 	RateLimitReasonActiveItemsCap     = "ip_active_cap"
 	RateLimitReasonActiveBytesCap     = "ip_active_bytes"
 	RateLimitReasonConcurrentSessions = "ip_upload_sessions"
+	RateLimitReasonExtractBruteForce  = "ip_extract_brute_force"
+	RateLimitReasonItemPasswordLocked = "item_password_locked"
 )
 
 // QuotaReason classifies why a node-wide capacity check rejected a creation request.
@@ -86,7 +89,18 @@ type ipAuditDebounceState struct {
 	suppressed int
 }
 
-const rateLimitAuditDebounceWindow = 10 * time.Second
+type ipExtractState struct {
+	failures      []time.Time
+	lockedUntil   time.Time
+	strikes       int
+	strikeUpdated time.Time
+}
+
+const (
+	rateLimitAuditDebounceWindow = 10 * time.Second
+	maxExtractLockoutCap         = 24 * time.Hour
+	itemMaxPasswordFailures      = 8
+)
 
 func normalizeClientIP(ip string) string {
 	s := strings.TrimSpace(ip)
@@ -376,6 +390,24 @@ func (s *Store) gcIPRateStateLocked(now time.Time, windowDur time.Duration) {
 			delete(s.ipRateAudit, ip)
 		}
 	}
+	for ip, st := range s.ipExtractAudit {
+		if st.lastLogged.Before(auditCutoff) {
+			delete(s.ipExtractAudit, ip)
+		}
+	}
+	extractWinSec := s.Policy().IPExtractWindowSeconds
+	if extractWinSec < 10 {
+		extractWinSec = 60
+	}
+	extractWinDur := time.Duration(extractWinSec) * time.Second
+	for ip, st := range s.ipExtract {
+		s.pruneIPExtractLocked(st, now, extractWinDur)
+		locked := !st.lockedUntil.IsZero() && now.Before(st.lockedUntil)
+		strikeFresh := st.strikes > 0 && now.Sub(st.strikeUpdated) <= maxExtractLockoutCap
+		if len(st.failures) == 0 && !locked && !strikeFresh {
+			delete(s.ipExtract, ip)
+		}
+	}
 }
 
 // ShouldAuditRateLimit debounces per-IP rate-limit audit writes so high-rate flood attacks
@@ -410,5 +442,244 @@ func (s *Store) ShouldAuditRateLimit(clientIP string) (shouldLog bool, suppresse
 
 	st.suppressed++
 	s.ipRateAudit[ip] = st
+	return false, 0
+}
+
+func extractLockoutMultiplier(strike int) time.Duration {
+	switch {
+	case strike <= 1:
+		return 1
+	case strike == 2:
+		return 3
+	case strike == 3:
+		return 10
+	case strike == 4:
+		return 30
+	case strike == 5:
+		return 120
+	default:
+		return 360
+	}
+}
+
+func calcExtractLockoutDuration(window time.Duration, strike int) time.Duration {
+	dur := window * extractLockoutMultiplier(strike)
+	if dur > maxExtractLockoutCap {
+		return maxExtractLockoutCap
+	}
+	return dur
+}
+
+func calcItemPasswordCooldown(strike int) time.Duration {
+	switch {
+	case strike <= 1:
+		return 30 * time.Second
+	case strike == 2:
+		return 2 * time.Minute
+	case strike == 3:
+		return 5 * time.Minute
+	default:
+		return 15 * time.Minute
+	}
+}
+
+func (s *Store) pruneIPExtractLocked(st *ipExtractState, now time.Time, windowDur time.Duration) []time.Time {
+	if st == nil || len(st.failures) == 0 {
+		return nil
+	}
+	cutoff := now.Add(-windowDur)
+	keep := st.failures[:0]
+	for _, ts := range st.failures {
+		if ts.After(cutoff) {
+			keep = append(keep, ts)
+		}
+	}
+	if len(keep) == 0 {
+		st.failures = nil
+		return nil
+	}
+	st.failures = keep
+	return keep
+}
+
+// CheckIPExtractAllowed verifies that clientIP is not currently locked out from PIN enumeration
+// or password brute-force attempts.
+func (s *Store) CheckIPExtractAllowed(clientIP string) error {
+	ip := normalizeClientIP(clientIP)
+	if ip == "" {
+		return nil
+	}
+	pol := s.Policy()
+	if pol.IPExtractFailLimit <= 0 {
+		return nil
+	}
+	winSec := pol.IPExtractWindowSeconds
+	if winSec < 10 {
+		winSec = 60
+	}
+	windowDur := time.Duration(winSec) * time.Second
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	st, ok := s.ipExtract[ip]
+	if !ok || st == nil {
+		return nil
+	}
+	now := s.nowFn()
+	if !st.lockedUntil.IsZero() {
+		if now.Before(st.lockedUntil) {
+			retrySec := int((st.lockedUntil.Sub(now) + 999*time.Millisecond) / time.Second)
+			if retrySec < 1 {
+				retrySec = 1
+			}
+			return &RateLimitError{
+				Reason:        RateLimitReasonExtractBruteForce,
+				ErrorCode:     "EXTRACT_RATE_LIMITED",
+				RetryAfterSec: retrySec,
+				Limit:         pol.IPExtractFailLimit,
+				WindowSec:     winSec,
+				Message:       fmt.Sprintf("当前 IP 提取码或密码尝试失败次数过多，已触发防扫封禁，请 %d 秒后再试", retrySec),
+			}
+		}
+		st.lockedUntil = time.Time{}
+	}
+
+	recent := s.pruneIPExtractLocked(st, now, windowDur)
+	if len(recent) >= pol.IPExtractFailLimit {
+		retrySec := winSec
+		if len(recent) > 0 {
+			rem := recent[0].Add(windowDur).Sub(now)
+			retrySec = int((rem + 999*time.Millisecond) / time.Second)
+		}
+		if retrySec < 1 {
+			retrySec = 1
+		}
+		return &RateLimitError{
+			Reason:        RateLimitReasonExtractBruteForce,
+			ErrorCode:     "EXTRACT_RATE_LIMITED",
+			RetryAfterSec: retrySec,
+			Limit:         pol.IPExtractFailLimit,
+			WindowSec:     winSec,
+			Message:       fmt.Sprintf("当前 IP 提取码或密码尝试失败次数过多，已触发防扫封禁，请 %d 秒后再试", retrySec),
+		}
+	}
+	return nil
+}
+
+// RecordIPExtractFailure records a failed PIN probe (404 NotFound) or failed password attempt
+// for clientIP and applies progressive exponential lockout once IPExtractFailLimit is reached.
+// Note: successful extractions deliberately do NOT reset this counter, preventing attackers from
+// creating one self-owned PIN to reset their failure count while scanning the PIN space.
+func (s *Store) RecordIPExtractFailure(clientIP string) {
+	ip := normalizeClientIP(clientIP)
+	if ip == "" {
+		return
+	}
+	pol := s.Policy()
+	if pol.IPExtractFailLimit <= 0 {
+		return
+	}
+	winSec := pol.IPExtractWindowSeconds
+	if winSec < 10 {
+		winSec = 60
+	}
+	windowDur := time.Duration(winSec) * time.Second
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.nowFn()
+	if len(s.ipExtract) > 1024 {
+		s.gcIPRateStateLocked(now, windowDur)
+	}
+
+	st, ok := s.ipExtract[ip]
+	if !ok || st == nil {
+		st = &ipExtractState{}
+		s.ipExtract[ip] = st
+	}
+
+	if st.strikes > 0 && now.Sub(st.strikeUpdated) > maxExtractLockoutCap {
+		st.strikes = 0
+		st.strikeUpdated = time.Time{}
+	}
+
+	if !st.lockedUntil.IsZero() && now.Before(st.lockedUntil) {
+		st.strikes++
+		if st.strikes > 6 {
+			st.strikes = 6
+		}
+		st.strikeUpdated = now
+		nextUntil := now.Add(calcExtractLockoutDuration(windowDur, st.strikes))
+		if nextUntil.After(st.lockedUntil) {
+			st.lockedUntil = nextUntil
+		}
+		return
+	}
+
+	recent := s.pruneIPExtractLocked(st, now, windowDur)
+	recent = append(recent, now)
+	st.failures = recent
+
+	if len(recent) >= pol.IPExtractFailLimit {
+		st.strikes++
+		if st.strikes > 6 {
+			st.strikes = 6
+		}
+		st.strikeUpdated = now
+		st.lockedUntil = now.Add(calcExtractLockoutDuration(windowDur, st.strikes))
+		st.failures = nil
+	}
+}
+
+// IsExtractBruteForceFailure reports whether err represents a failed PIN lookup or wrong password
+// that should count toward per-IP anti-enumeration lockout.
+func IsExtractBruteForceFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalidPassword) {
+		return true
+	}
+	var rlErr *RateLimitError
+	if errors.As(err, &rlErr) && rlErr.Reason == RateLimitReasonItemPasswordLocked {
+		return true
+	}
+	return false
+}
+
+// ShouldAuditExtractRateLimit debounces per-IP extraction brute-force audit logs so high-rate
+// PIN scanning attacks cannot amplify database writes.
+func (s *Store) ShouldAuditExtractRateLimit(clientIP string) (shouldLog bool, suppressed int) {
+	ip := normalizeClientIP(clientIP)
+	if ip == "" {
+		return true, 0
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.nowFn()
+	if len(s.ipExtractAudit) > 1024 {
+		winSec := s.Policy().IPUploadWindowSeconds
+		if winSec < 10 {
+			winSec = 60
+		}
+		s.gcIPRateStateLocked(now, time.Duration(winSec)*time.Second)
+	}
+
+	st, exists := s.ipExtractAudit[ip]
+	if !exists || now.Sub(st.lastLogged) >= rateLimitAuditDebounceWindow {
+		prevSuppressed := st.suppressed
+		s.ipExtractAudit[ip] = ipAuditDebounceState{
+			lastLogged: now,
+			suppressed: 0,
+		}
+		return true, prevSuppressed
+	}
+
+	st.suppressed++
+	s.ipExtractAudit[ip] = st
 	return false, 0
 }

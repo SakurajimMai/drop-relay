@@ -124,7 +124,7 @@ func TestAdminPathValidationAndRandomGenerators(t *testing.T) {
 	for _, bad := range []string{
 		"", "/", "/admin", "admin", "/ADMIN/", "/administrator", "/wp-admin",
 		"/login", "/panel", "/console", "/dashboard", "/manage",
-		"/api", "/pan", "/img", "/txt", "/p2p", "/mcp", "/mcp-hub", "/js", "/css",
+		"/api", "/pan", "/img", "/txt", "/p2p", "/mcp", "/mcp-hub", "/docs", "/js", "/css",
 		"/short7", "/nested/secret-path", "/bad$char123",
 	} {
 		if got, err := NormalizeAndValidateAdminPath(bad); err == nil {

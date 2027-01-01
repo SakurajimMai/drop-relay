@@ -65,6 +65,8 @@ type Store struct {
 	uploadSessions  map[string]*chunkedUploadSession
 	ipCreateHistory map[string][]ipCreateEvent
 	ipRateAudit     map[string]ipAuditDebounceState
+	ipExtract       map[string]*ipExtractState
+	ipExtractAudit  map[string]ipAuditDebounceState
 	totalProcessed  int64
 	secret         []byte
 	itemsDir       string
@@ -147,6 +149,8 @@ func New(cfg config.Config) (*Store, error) {
 		uploadSessions:     make(map[string]*chunkedUploadSession),
 		ipCreateHistory:    make(map[string][]ipCreateEvent),
 		ipRateAudit:        make(map[string]ipAuditDebounceState),
+		ipExtract:          make(map[string]*ipExtractState),
+		ipExtractAudit:     make(map[string]ipAuditDebounceState),
 		secret:             secret,
 		itemsDir:           itemsDir,
 		tmpDir:             tmpDir,
@@ -817,16 +821,85 @@ func (s *Store) normalizeTTL(ttl int, pol admin.PolicyConfig) int {
 	return ttl
 }
 
-func (s *Store) allocateCodeLocked() (string, error) {
-	if len(s.items)+len(s.reserved) >= 9999 {
-		return "", &QuotaError{
-			Reason:    QuotaReasonCodePool,
-			ErrorCode: "CODE_POOL_EXHAUSTED",
-			UsedItems: len(s.items) + len(s.reserved),
-			MaxItems:  9999,
-			Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+// MaxE2EEMetaBytes bounds the encrypted client-side metadata envelope size per item.
+const MaxE2EEMetaBytes = 128 * 1024
+
+// E2EECipherOverheadForFile returns the maximum framing/tag overhead added by client-side E2EE
+// (32-byte header + 16-byte GCM auth tag per 4 MiB plaintext segment, plus safety margin).
+func E2EECipherOverheadForFile(maxPlainBytes int64) int64 {
+	const segBytes = 4 * 1024 * 1024
+	segs := (maxPlainBytes + segBytes - 1) / segBytes
+	if segs < 1 {
+		segs = 1
+	}
+	return 64 + segs*16 + 4096
+}
+
+// ValidatePinCode normalizes and validates an incoming extraction PIN across all supported modes:
+//   - 4-digit numeric ("0000".."9999")
+//   - 6-digit numeric ("000000".."999999")
+//   - 6-char uppercase alphanumeric ("A2B3C4", case-insensitive input normalized to uppercase)
+func ValidatePinCode(raw string) (string, bool) {
+	c := strings.ToUpper(strings.TrimSpace(raw))
+	switch len(c) {
+	case 4:
+		for i := 0; i < 4; i++ {
+			if c[i] < '0' || c[i] > '9' {
+				return "", false
+			}
+		}
+		return c, true
+	case 6:
+		for i := 0; i < 6; i++ {
+			ch := c[i]
+			isDigit := ch >= '0' && ch <= '9'
+			isUpper := ch >= 'A' && ch <= 'Z'
+			if !isDigit && !isUpper {
+				return "", false
+			}
+		}
+		return c, true
+	default:
+		return "", false
+	}
+}
+
+const (
+	pinAlnumAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	pinAlphaOnly     = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+)
+
+func generateSixCharAlnumPin() (string, error) {
+	var out [6]byte
+	for i := 0; i < 6; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(pinAlnumAlphabet))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = pinAlnumAlphabet[n.Int64()]
+	}
+	hasAlpha := false
+	for i := 0; i < 6; i++ {
+		if out[i] >= 'A' && out[i] <= 'Z' {
+			hasAlpha = true
+			break
 		}
 	}
+	if !hasAlpha {
+		pos, err := rand.Int(rand.Reader, big.NewInt(6))
+		if err != nil {
+			return "", err
+		}
+		chIdx, err := rand.Int(rand.Reader, big.NewInt(int64(len(pinAlphaOnly))))
+		if err != nil {
+			return "", err
+		}
+		out[pos.Int64()] = pinAlphaOnly[chIdx.Int64()]
+	}
+	return string(out[:]), nil
+}
+
+func (s *Store) allocateCodeLocked() (string, error) {
 	isTaken := func(c string) bool {
 		if _, ok := s.items[c]; ok {
 			return true
@@ -834,35 +907,107 @@ func (s *Store) allocateCodeLocked() (string, error) {
 		_, res := s.reserved[c]
 		return res
 	}
-	// Prefer 1000..9999 (4 digits without leading zero), fallback to 0001..0999.
-	for attempt := 0; attempt < 60; attempt++ {
-		n, err := rand.Int(rand.Reader, big.NewInt(9000))
-		if err != nil {
-			return "", err
+
+	mode, _ := config.NormalizePinCodeMode(s.Policy().PinCodeMode)
+	switch mode {
+	case "6a":
+		for attempt := 0; attempt < 120; attempt++ {
+			code, err := generateSixCharAlnumPin()
+			if err != nil {
+				return "", err
+			}
+			if !isTaken(code) {
+				return code, nil
+			}
 		}
-		code := fmt.Sprintf("%04d", 1000+n.Int64())
-		if !isTaken(code) {
-			return code, nil
+		return "", &QuotaError{
+			Reason:    QuotaReasonCodePool,
+			ErrorCode: "CODE_POOL_EXHAUSTED",
+			UsedItems: len(s.items) + len(s.reserved),
+			MaxItems:  1000000000,
+			Message:   "当前提取码池分配冲突过多，请稍后再试",
 		}
-	}
-	for i := 1000; i <= 9999; i++ {
-		code := fmt.Sprintf("%04d", i)
-		if !isTaken(code) {
-			return code, nil
+
+	case "6d":
+		if len(s.items)+len(s.reserved) >= 999999 {
+			return "", &QuotaError{
+				Reason:    QuotaReasonCodePool,
+				ErrorCode: "CODE_POOL_EXHAUSTED",
+				UsedItems: len(s.items) + len(s.reserved),
+				MaxItems:  999999,
+				Message:   "当前 6 位数字提取码池已全部分配满载，请稍后再试",
+			}
 		}
-	}
-	for i := 1; i < 1000; i++ {
-		code := fmt.Sprintf("%04d", i)
-		if !isTaken(code) {
-			return code, nil
+		for attempt := 0; attempt < 80; attempt++ {
+			n, err := rand.Int(rand.Reader, big.NewInt(900000))
+			if err != nil {
+				return "", err
+			}
+			code := fmt.Sprintf("%06d", 100000+n.Int64())
+			if !isTaken(code) {
+				return code, nil
+			}
 		}
-	}
-	return "", &QuotaError{
-		Reason:    QuotaReasonCodePool,
-		ErrorCode: "CODE_POOL_EXHAUSTED",
-		UsedItems: len(s.items) + len(s.reserved),
-		MaxItems:  9999,
-		Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+		for i := 100000; i <= 999999; i++ {
+			code := fmt.Sprintf("%06d", i)
+			if !isTaken(code) {
+				return code, nil
+			}
+		}
+		for i := 1; i < 100000; i++ {
+			code := fmt.Sprintf("%06d", i)
+			if !isTaken(code) {
+				return code, nil
+			}
+		}
+		return "", &QuotaError{
+			Reason:    QuotaReasonCodePool,
+			ErrorCode: "CODE_POOL_EXHAUSTED",
+			UsedItems: len(s.items) + len(s.reserved),
+			MaxItems:  999999,
+			Message:   "当前 6 位数字提取码池已全部分配满载，请稍后再试",
+		}
+
+	default:
+		if len(s.items)+len(s.reserved) >= 9999 {
+			return "", &QuotaError{
+				Reason:    QuotaReasonCodePool,
+				ErrorCode: "CODE_POOL_EXHAUSTED",
+				UsedItems: len(s.items) + len(s.reserved),
+				MaxItems:  9999,
+				Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+			}
+		}
+		// Prefer 1000..9999 (4 digits without leading zero), fallback to 0001..0999.
+		for attempt := 0; attempt < 60; attempt++ {
+			n, err := rand.Int(rand.Reader, big.NewInt(9000))
+			if err != nil {
+				return "", err
+			}
+			code := fmt.Sprintf("%04d", 1000+n.Int64())
+			if !isTaken(code) {
+				return code, nil
+			}
+		}
+		for i := 1000; i <= 9999; i++ {
+			code := fmt.Sprintf("%04d", i)
+			if !isTaken(code) {
+				return code, nil
+			}
+		}
+		for i := 1; i < 1000; i++ {
+			code := fmt.Sprintf("%04d", i)
+			if !isTaken(code) {
+				return code, nil
+			}
+		}
+		return "", &QuotaError{
+			Reason:    QuotaReasonCodePool,
+			ErrorCode: "CODE_POOL_EXHAUSTED",
+			UsedItems: len(s.items) + len(s.reserved),
+			MaxItems:  9999,
+			Message:   "当前 4 位提取码池已全部分配满载，请稍后再试",
+		}
 	}
 }
 
@@ -947,6 +1092,9 @@ func (s *Store) createFilesItemInternal(
 		return ItemView{}, "", ErrInvalidInput
 	}
 	if len(incoming) == 0 {
+		return ItemView{}, "", ErrInvalidInput
+	}
+	if len(opts.E2EEMeta) > MaxE2EEMetaBytes {
 		return ItemView{}, "", ErrInvalidInput
 	}
 
@@ -1107,6 +1255,8 @@ func (s *Store) createFilesItemInternal(
 		ManageToken:   manageToken,
 		TotalSize:     totalSize,
 		Files:         entries,
+		E2EE:          opts.E2EE,
+		E2EEMeta:      strings.TrimSpace(opts.E2EEMeta),
 		creatorIP:     clientIP,
 	}
 	s.items[code] = item
@@ -1127,7 +1277,12 @@ func (s *Store) CreateTextItem(opts CreateOptions, content []byte) (ItemView, st
 // CreateTextItemWithContext stores a byte-accurate temporary text note using ctx for driver operations.
 func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOptions, content []byte) (ItemView, string, error) {
 	pol := s.Policy()
-	if len(content) == 0 || int64(len(content)) > pol.MaxTextKB*1024 {
+	maxAllowed := pol.MaxTextKB * 1024
+	if opts.E2EE {
+		// Allow Base64 + AES-256-GCM header/tag envelope overhead for zero-knowledge encrypted text notes.
+		maxAllowed = (maxAllowed*4)/3 + 1024
+	}
+	if len(content) == 0 || int64(len(content)) > maxAllowed || len(opts.E2EEMeta) > MaxE2EEMetaBytes {
 		return ItemView{}, "", ErrInvalidInput
 	}
 
@@ -1233,13 +1388,15 @@ func (s *Store) CreateTextItemWithContext(ctx context.Context, opts CreateOption
 		ManageToken:   manageToken,
 		TotalSize:     int64(len(content)),
 		TextDiskName:  diskName,
+		E2EE:          opts.E2EE,
+		E2EEMeta:      strings.TrimSpace(opts.E2EEMeta),
 		creatorIP:     clientIP,
 	}
 	s.items[code] = item
 	s.recordIPCreateLocked(clientIP, contentSize, commitNow, pol)
 	s.totalProcessed++
 	s.saveSnapshotLocked()
-	view := item.ToView(commitNow, false, false)
+	view := item.ToView(commitNow, true, false)
 	s.mu.Unlock()
 
 	return view, manageToken, nil
@@ -1281,11 +1438,8 @@ func (s *Store) InspectFiles(code, password, token string) (ItemView, string, er
 	if err != nil {
 		return ItemView{}, "", err
 	}
-	if !s.verifyAccessLocked(it, password, token, now) {
-		if password == "" && token == "" {
-			return ItemView{}, "", ErrPasswordRequired
-		}
-		return ItemView{}, "", ErrInvalidPassword
+	if err := s.checkAndVerifyAccessLocked(it, password, token, now); err != nil {
+		return ItemView{}, "", err
 	}
 
 	outToken := token
@@ -1316,12 +1470,9 @@ func (s *Store) ExtractTextWithContext(ctx context.Context, code, password, toke
 		s.mu.Unlock()
 		return ItemView{}, nil, ErrInvalidInput
 	}
-	if !s.verifyAccessLocked(it, password, token, now) {
+	if err := s.checkAndVerifyAccessLocked(it, password, token, now); err != nil {
 		s.mu.Unlock()
-		if password == "" && token == "" {
-			return ItemView{}, nil, ErrPasswordRequired
-		}
-		return ItemView{}, nil, ErrInvalidPassword
+		return ItemView{}, nil, err
 	}
 
 	stType := it.StorageType
@@ -1380,7 +1531,7 @@ func (s *Store) ExtractTextWithContext(ctx context.Context, code, password, toke
 
 	cur.DownloadCount++
 	burnedNow := cur.MaxDownloads > 0 && cur.DownloadCount >= cur.MaxDownloads
-	view := cur.ToView(nowDone, false, burnedNow)
+	view := cur.ToView(nowDone, true, burnedNow)
 	if burnedNow {
 		cur.Burned = true
 		cur.LeaseExpiresAt = time.Time{}
@@ -1443,11 +1594,8 @@ func (s *Store) ExtractImages(code, password, token string) (ItemView, string, e
 		return it.ToView(now, true, it.Burned), it.ViewerToken, nil
 	}
 
-	if !s.verifyAccessLocked(it, password, token, now) {
-		if password == "" && token == "" {
-			return ItemView{}, "", ErrPasswordRequired
-		}
-		return ItemView{}, "", ErrInvalidPassword
+	if err := s.checkAndVerifyAccessLocked(it, password, token, now); err != nil {
+		return ItemView{}, "", err
 	}
 
 	it.DownloadCount++
@@ -1503,12 +1651,9 @@ func (s *Store) AcquireFiles(code, fileID, password, token string, countDownload
 		s.mu.Unlock()
 		return ItemView{}, nil, nil, ErrInvalidInput
 	}
-	if !s.verifyAccessLocked(it, password, token, now) {
+	if err := s.checkAndVerifyAccessLocked(it, password, token, now); err != nil {
 		s.mu.Unlock()
-		if password == "" && token == "" {
-			return ItemView{}, nil, nil, ErrPasswordRequired
-		}
-		return ItemView{}, nil, nil, ErrInvalidPassword
+		return ItemView{}, nil, nil, err
 	}
 
 	stType := it.StorageType
@@ -1626,12 +1771,11 @@ func (s *Store) Destroy(code, password, token string) error {
 		return ErrNotFound
 	}
 
-	if it.HasPassword && !s.verifyAccessLocked(it, password, token, now) {
-		s.mu.Unlock()
-		if password == "" && token == "" {
-			return ErrPasswordRequired
+	if it.HasPassword {
+		if err := s.checkAndVerifyAccessLocked(it, password, token, now); err != nil {
+			s.mu.Unlock()
+			return err
 		}
-		return ErrInvalidPassword
 	}
 
 	if it.activeStreams == 0 {
@@ -1673,19 +1817,24 @@ func (s *Store) getActiveLocked(code string, now time.Time, token string) (*Rela
 	return it, nil
 }
 
+func (s *Store) verifyTokenOnlyLocked(it *RelayItem, token string, now time.Time) bool {
+	if token == "" {
+		return false
+	}
+	if it.ManageToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(it.ManageToken)) == 1 {
+		return true
+	}
+	if it.ViewerToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(it.ViewerToken)) == 1 &&
+		(it.LeaseExpiresAt.IsZero() || now.Before(it.LeaseExpiresAt)) {
+		return true
+	}
+	expected := s.issueAccessToken(it)
+	return subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
+}
+
 func (s *Store) verifyAccessLocked(it *RelayItem, password, token string, now time.Time) bool {
-	if token != "" {
-		if it.ManageToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(it.ManageToken)) == 1 {
-			return true
-		}
-		if it.ViewerToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(it.ViewerToken)) == 1 &&
-			(it.LeaseExpiresAt.IsZero() || now.Before(it.LeaseExpiresAt)) {
-			return true
-		}
-		expected := s.issueAccessToken(it)
-		if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 {
-			return true
-		}
+	if s.verifyTokenOnlyLocked(it, token, now) {
+		return true
 	}
 	if !it.HasPassword {
 		return true
@@ -1693,8 +1842,66 @@ func (s *Store) verifyAccessLocked(it *RelayItem, password, token string, now ti
 	if password == "" {
 		return false
 	}
+	if !it.pwdLockedUntil.IsZero() && now.Before(it.pwdLockedUntil) {
+		return false
+	}
 	got := hashPassword(it.PasswordSalt, password)
 	return subtle.ConstantTimeCompare([]byte(got), []byte(it.PasswordHash)) == 1
+}
+
+func (s *Store) checkAndVerifyAccessLocked(it *RelayItem, password, token string, now time.Time) error {
+	// Valid creator manage_token, viewer lease token, or previously-issued access token always succeeds
+	// even if password guessing on this item is temporarily rate-locked.
+	if s.verifyTokenOnlyLocked(it, token, now) {
+		return nil
+	}
+	if !it.HasPassword {
+		return nil
+	}
+	if password == "" && token == "" {
+		return ErrPasswordRequired
+	}
+	if !it.pwdLockedUntil.IsZero() && now.Before(it.pwdLockedUntil) {
+		retrySec := int((it.pwdLockedUntil.Sub(now) + 999*time.Millisecond) / time.Second)
+		if retrySec < 1 {
+			retrySec = 1
+		}
+		return &RateLimitError{
+			Reason:        RateLimitReasonItemPasswordLocked,
+			ErrorCode:     "PASSWORD_ATTEMPTS_LOCKED",
+			RetryAfterSec: retrySec,
+			Limit:         itemMaxPasswordFailures,
+			Message:       fmt.Sprintf("该提取码连续密码验证失败次数过多，已临时锁定密码尝试，请 %d 秒后再试", retrySec),
+		}
+	}
+	if password != "" {
+		got := hashPassword(it.PasswordSalt, password)
+		if subtle.ConstantTimeCompare([]byte(got), []byte(it.PasswordHash)) == 1 {
+			it.pwdFailures = 0
+			it.pwdLockedUntil = time.Time{}
+			it.pwdStrikes = 0
+			return nil
+		}
+	}
+	it.pwdFailures++
+	if it.pwdFailures >= itemMaxPasswordFailures {
+		it.pwdStrikes++
+		if it.pwdStrikes > 4 {
+			it.pwdStrikes = 4
+		}
+		cooldown := calcItemPasswordCooldown(it.pwdStrikes)
+		it.pwdLockedUntil = now.Add(cooldown)
+		it.pwdFailures = 0
+		retrySec := int(cooldown / time.Second)
+		return &RateLimitError{
+			Reason:        RateLimitReasonItemPasswordLocked,
+			ErrorCode:     "PASSWORD_ATTEMPTS_LOCKED",
+			RetryAfterSec: retrySec,
+			Limit:         itemMaxPasswordFailures,
+			Message:       fmt.Sprintf("该提取码连续密码验证失败次数过多，已临时锁定密码尝试，请 %d 秒后再试", retrySec),
+		}
+	}
+	return ErrInvalidPassword
 }
 
 func (s *Store) issueAccessToken(it *RelayItem) string {

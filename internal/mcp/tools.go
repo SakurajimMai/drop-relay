@@ -347,16 +347,7 @@ func toolStoreErrorResult(err error) *CallToolResult {
 }
 
 func validatePinCode(code string) (string, bool) {
-	c := strings.TrimSpace(code)
-	if len(c) != 4 {
-		return "", false
-	}
-	for i := 0; i < 4; i++ {
-		if c[i] < '0' || c[i] > '9' {
-			return "", false
-		}
-	}
-	return c, true
+	return store.ValidatePinCode(code)
 }
 
 func shareURLFor(baseURL string, kind store.Kind, code string) string {
@@ -453,12 +444,19 @@ func (s *Server) logRelayStoreError(callCtx CallContext, action, target string, 
 		return
 	}
 	if errors.Is(err, store.ErrRateLimited) {
-		if shouldLog, suppressed := s.store.ShouldAuditRateLimit(callCtx.ClientIP); shouldLog {
-			reason := "rate_limited"
-			var rlErr *store.RateLimitError
-			if errors.As(err, &rlErr) && rlErr.Reason != "" {
-				reason = rlErr.Reason
-			}
+		reason := "rate_limited"
+		var rlErr *store.RateLimitError
+		if errors.As(err, &rlErr) && rlErr.Reason != "" {
+			reason = rlErr.Reason
+		}
+		var shouldLog bool
+		var suppressed int
+		if reason == store.RateLimitReasonExtractBruteForce || reason == store.RateLimitReasonItemPasswordLocked {
+			shouldLog, suppressed = s.store.ShouldAuditExtractRateLimit(callCtx.ClientIP)
+		} else {
+			shouldLog, suppressed = s.store.ShouldAuditRateLimit(callCtx.ClientIP)
+		}
+		if shouldLog {
 			detail := fmt.Sprintf("via=mcp, reason=%s, suppressed=%d", reason, suppressed)
 			s.logAudit(callCtx, audit.CategorySecurity, audit.ActionRelayRateLimited, target, audit.StatusFailed, detail)
 		}
@@ -591,22 +589,40 @@ func (s *Server) toolExtractText(ctx context.Context, callCtx CallContext, rawAr
 	}
 	code, ok := validatePinCode(args.Code)
 	if !ok {
-		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的 4 位数字提取码", "", nil)
+		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）", "", nil)
 	}
-
-	kind, err := s.store.KindOf(code, args.Token)
-	if err != nil {
+	if err := s.store.CheckIPExtractAllowed(callCtx.ClientIP); err != nil {
+		s.store.RecordIPExtractFailure(callCtx.ClientIP)
 		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
 		return toolStoreErrorResult(err)
 	}
-	if kind != store.KindTxt {
+
+	peekView, err := s.store.Peek(code, args.Token)
+	if err != nil {
+		if store.IsExtractBruteForceFailure(err) {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		}
+		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
+		return toolStoreErrorResult(err)
+	}
+	if peekView.Kind != store.KindTxt {
 		return toolErrorWithCode("MCP_KIND_MISMATCH",
-			fmt.Sprintf("提取码 %s 属于 %s 类型而非文本便签，请改用 relay_inspect 查看清单或 relay_download_file 读取文件", code, kind),
-			"请调用 relay_download_file 读取该提取码下的文件", map[string]any{"code": code, "actual_kind": string(kind)})
+			fmt.Sprintf("提取码 %s 属于 %s 类型而非文本便签，请改用 relay_inspect 查看清单或 relay_download_file 读取文件", code, peekView.Kind),
+			"请调用 relay_download_file 读取该提取码下的文件", map[string]any{"code": code, "actual_kind": string(peekView.Kind)})
+	}
+	if peekView.E2EE {
+		shareURL := shareURLFor(callCtx.BaseURL, store.KindTxt, code)
+		return toolErrorWithCode("E2EE_CLIENT_DECRYPT_REQUIRED",
+			"该便签启用了浏览器零知识端到端加密（E2EE），服务端不持有解密密钥，已阻止 MCP 直接读取以防误焚",
+			"请将带 #key=... 的分享链接在浏览器中打开完成本地零知识解密",
+			map[string]any{"code": code, "e2ee": true, "share_url": shareURL})
 	}
 
 	view, raw, err := s.store.ExtractTextWithContext(ctx, code, args.Password, args.Token)
 	if err != nil {
+		if store.IsExtractBruteForceFailure(err) {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		}
 		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
 		return toolStoreErrorResult(err)
 	}
@@ -918,7 +934,12 @@ func (s *Server) toolInspect(_ context.Context, callCtx CallContext, rawArgs jso
 	}
 	code, ok := validatePinCode(args.Code)
 	if !ok {
-		return toolErrorResult("请输入有效的 4 位数字提取码")
+		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）", "", nil)
+	}
+	if err := s.store.CheckIPExtractAllowed(callCtx.ClientIP); err != nil {
+		s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
+		return toolStoreErrorResult(err)
 	}
 
 	var (
@@ -930,12 +951,18 @@ func (s *Server) toolInspect(_ context.Context, callCtx CallContext, rawArgs jso
 	if strings.TrimSpace(args.Password) == "" && strings.TrimSpace(args.Token) == "" {
 		view, err = s.store.Peek(code, "")
 		if err != nil {
+			if store.IsExtractBruteForceFailure(err) {
+				s.store.RecordIPExtractFailure(callCtx.ClientIP)
+			}
 			return toolStoreErrorResult(err)
 		}
 		unlocked = !view.HasPassword
 	} else {
 		view, accessToken, err = s.store.InspectFiles(code, args.Password, args.Token)
 		if err != nil {
+			if store.IsExtractBruteForceFailure(err) {
+				s.store.RecordIPExtractFailure(callCtx.ClientIP)
+			}
 			s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
 			return toolStoreErrorResult(err)
 		}
@@ -950,6 +977,7 @@ func (s *Server) toolInspect(_ context.Context, callCtx CallContext, rawArgs jso
 		"title":               view.Title,
 		"unlocked":            unlocked,
 		"has_password":        view.HasPassword,
+		"e2ee":                view.E2EE,
 		"burn_after_read":     view.BurnAfterRead,
 		"max_downloads":       view.MaxDownloads,
 		"download_count":      view.DownloadCount,
@@ -995,21 +1023,40 @@ func (s *Server) toolDownloadFile(ctx context.Context, callCtx CallContext, rawA
 	}
 	code, ok := validatePinCode(args.Code)
 	if !ok {
-		return toolErrorResult("请输入有效的 4 位数字提取码")
+		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）", "", nil)
+	}
+	if err := s.store.CheckIPExtractAllowed(callCtx.ClientIP); err != nil {
+		s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		s.logRelayStoreError(callCtx, audit.ActionRelayDownload, code, err)
+		return toolStoreErrorResult(err)
 	}
 
-	kind, err := s.store.KindOf(code, args.Token)
+	peekView, err := s.store.Peek(code, args.Token)
 	if err != nil {
+		if store.IsExtractBruteForceFailure(err) {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		}
 		s.logRelayStoreError(callCtx, audit.ActionRelayDownload, code, err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
+	if peekView.E2EE {
+		shareURL := shareURLFor(callCtx.BaseURL, peekView.Kind, code)
+		return toolErrorWithCode("E2EE_CLIENT_DECRYPT_REQUIRED",
+			"该中转项启用了浏览器零知识端到端加密（E2EE），服务端不持有解密密钥，已阻止 MCP 直接读取以防误焚",
+			"请在浏览器中打开带 #key=... 的分享链接完成本地零知识解密与下载",
+			map[string]any{"code": code, "kind": string(peekView.Kind), "e2ee": true, "share_url": shareURL})
+	}
+	kind := peekView.Kind
 
 	// Graceful support if caller passes a text relay code to relay_download_file.
 	if kind == store.KindTxt {
 		view, raw, err := s.store.ExtractTextWithContext(ctx, code, args.Password, args.Token)
 		if err != nil {
+			if store.IsExtractBruteForceFailure(err) {
+				s.store.RecordIPExtractFailure(callCtx.ClientIP)
+			}
 			s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
-			return toolErrorResult(err.Error())
+			return toolStoreErrorResult(err)
 		}
 		s.logAudit(callCtx, audit.CategoryRelay, audit.ActionRelayExtract, code, audit.StatusSuccess,
 			fmt.Sprintf("via=mcp, kind=txt, download_count=%d, burned_now=%t", view.DownloadCount, view.BurnedNow))
@@ -1038,8 +1085,11 @@ func (s *Server) toolDownloadFile(ctx context.Context, callCtx CallContext, rawA
 	// Inspect metadata & verify password/token first without consuming download quota.
 	inspected, accessTok, err := s.store.InspectFiles(code, args.Password, args.Token)
 	if err != nil {
+		if store.IsExtractBruteForceFailure(err) {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		}
 		s.logRelayStoreError(callCtx, audit.ActionRelayDownload, code, err)
-		return toolErrorResult(err.Error())
+		return toolStoreErrorResult(err)
 	}
 	if len(inspected.Files) == 0 {
 		return toolErrorResult("该中转项中没有可读取的文件")
@@ -1225,10 +1275,18 @@ func (s *Server) toolDestroy(_ context.Context, callCtx CallContext, rawArgs jso
 	}
 	code, ok := validatePinCode(args.Code)
 	if !ok {
-		return toolErrorResult("请输入有效的 4 位数字提取码")
+		return toolErrorWithCode("INVALID_PIN_CODE", "请输入有效的提取码（4 位数字、6 位数字或 6 位字母数字）", "", nil)
+	}
+	if err := s.store.CheckIPExtractAllowed(callCtx.ClientIP); err != nil {
+		s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		s.logRelayStoreError(callCtx, audit.ActionRelayDestroy, code, err)
+		return toolStoreErrorResult(err)
 	}
 
 	if err := s.store.Destroy(code, args.Password, args.Token); err != nil {
+		if store.IsExtractBruteForceFailure(err) {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+		}
 		s.logRelayStoreError(callCtx, audit.ActionRelayDestroy, code, err)
 		return toolStoreErrorResult(err)
 	}
@@ -1273,9 +1331,12 @@ func (s *Server) statusSnapshotMap() map[string]any {
 			"ip_upload_limit_count":    pol.IPUploadLimitCount,
 			"ip_upload_window_seconds": pol.IPUploadWindowSeconds,
 			"ip_max_active_items":      pol.IPMaxActiveItems,
-			"ip_max_active_mb":         pol.IPMaxActiveMB,
-			"ip_upload_max_mb":         pol.IPUploadMaxMB,
-			"feedback_enabled":         pol.FeedbackEnabled,
+			"ip_max_active_mb":          pol.IPMaxActiveMB,
+			"ip_upload_max_mb":          pol.IPUploadMaxMB,
+			"ip_extract_fail_limit":     pol.IPExtractFailLimit,
+			"ip_extract_window_seconds": pol.IPExtractWindowSeconds,
+			"pin_code_mode":             pol.PinCodeMode,
+			"feedback_enabled":          pol.FeedbackEnabled,
 			"feedback_auto_public":     pol.FeedbackAutoPublic,
 			"feedback_max_chars":       pol.FeedbackMaxChars,
 		},
@@ -1341,11 +1402,22 @@ func (s *Server) readResource(callCtx CallContext, uri string) (*ReadResourceRes
 		if !ok {
 			return nil, &RPCError{
 				Code:    ErrCodeInvalidParams,
-				Message: "资源 URI 中的提取码必须为 4 位数字，例如 drop-relay://relay/1234",
+				Message: "资源 URI 中的提取码格式无效（支持 4 位或 6 位提取码），例如 drop-relay://relay/1234",
+			}
+		}
+		if err := s.store.CheckIPExtractAllowed(callCtx.ClientIP); err != nil {
+			s.store.RecordIPExtractFailure(callCtx.ClientIP)
+			s.logRelayStoreError(callCtx, audit.ActionRelayExtract, code, err)
+			return nil, &RPCError{
+				Code:    ErrCodeInvalidParams,
+				Message: err.Error(),
 			}
 		}
 		view, err := s.store.Peek(code, "")
 		if err != nil {
+			if store.IsExtractBruteForceFailure(err) {
+				s.store.RecordIPExtractFailure(callCtx.ClientIP)
+			}
 			return nil, &RPCError{
 				Code:    ErrCodeInvalidParams,
 				Message: err.Error(),
@@ -1359,6 +1431,7 @@ func (s *Server) readResource(callCtx CallContext, uri string) (*ReadResourceRes
 			"title":             view.Title,
 			"unlocked":          unlocked,
 			"has_password":      view.HasPassword,
+			"e2ee":              view.E2EE,
 			"burn_after_read":   view.BurnAfterRead,
 			"max_downloads":     view.MaxDownloads,
 			"download_count":    view.DownloadCount,

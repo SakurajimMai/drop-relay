@@ -7,7 +7,7 @@
 <p><b>Zero-login temporary file, image &amp; text burn-after-read relay, LAN WebRTC P2P transfer hub, and tri-mode MCP server in a single static Go binary.</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.7-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.7"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.8-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.8"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -35,7 +35,7 @@
 
 DropRelay is a self-hosted **temporary file / image / text relay station and LAN cross-device P2P transfer hub**: it unifies streaming temporary file drops, clipboard screenshot galleries, byte-exact burn-after-read notes, zero-disk LAN WebRTC direct transfers, 6-in-1 pluggable cloud object storage, runtime hot-switchable SQLite / MySQL persistence, and redacted audit logging into a single static Go executable — while natively exposing Streamable HTTP, SSE, and CLI Stdio **MCP (Model Context Protocol)** endpoints so browsers, phones, and AI agents share the same **4-digit extraction PIN** workflow.
 
-- **Unified 7-View Multilingual Workspace (Light/Dark SVG Theme Toggle + 7-Day TTL + Stealth Admin)**: Six zero-login frontend views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), MCP Onboarding (`/mcp-hub`), and Guest Feedback & Feature Suggestions (`/feedback`) — defaulting to a crisp Light Mode with instant SVG Dark/Light theme switching and up to **3-day / 7-day** auto-wipe TTLs; paired with a **stealth-routed Admin Console** (fixed `/admin` is permanently disabled and returns `404`; accessed strictly via an auto-generated `/panel-<random>` path or custom `ADMIN_PATH`), with **automatic browser-language detection** and **8-language zero-reload UI switching** (**English**, **简体中文**, **日本語**, **한국어**, **繁體中文**, **Español**, **Français**, **Deutsch**).
+- **Multilingual Workspace (Light/Dark SVG Theme Toggle + 7-Day TTL + Stealth Admin)**: Seven public views — Files (`/pan`), Image Gallery (`/img`), Burn-After-Read Text (`/txt`), LAN P2P (`/p2p`), MCP Onboarding (`/mcp-hub`), Feedback (`/feedback`), and User Guide (`/docs`) — defaulting to a crisp Light Mode with instant SVG Dark/Light theme switching and up to **3-day / 7-day** auto-wipe TTLs; paired with a **stealth-routed Admin Console** (fixed `/admin` is permanently disabled and returns `404`; accessed strictly via an auto-generated `/panel-<random>` path or custom `ADMIN_PATH`), with **automatic browser-language detection** and **8-language zero-reload UI switching** (**English**, **简体中文**, **日本語**, **한국어**, **繁體中文**, **Español**, **Français**, **Deutsch**).
 - **Zero-Dependency Single Binary**: Built with `CGO_ENABLED=0`, pure-Go SQLite (`modernc.org/sqlite`), and `go:embed` static assets — zero external CDNs, zero Node.js/glibc runtime dependencies, ready for air-gapped intranets.
 - **Anti-Brute-Force & Data Sovereignty**: First boot without `ADMIN_PASSWORD` auto-generates a 16-character strong random password printed once in startup logs (no weak default credentials), backed by progressive exponential IP lockouts; protect `<DATA_DIR>/drop-relay.db`, `db_config.json`, and local relay directories.
 
@@ -63,7 +63,7 @@ DropRelay is a self-hosted **temporary file / image / text relay station and LAN
 ```mermaid
 flowchart LR
     subgraph Clients["Entrypoints & Clients"]
-        A["Web Relay Workspace<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback"]
+        A["Web Relay Workspace<br/>/pan · /img · /txt · /p2p · /mcp-hub · /feedback · /docs"]
         B["AI Agents (Tri-Mode MCP)<br/>/mcp · /mcp/sse · drop-relay -mcp-stdio"]
         C["Stealth Admin Console /panel-&lt;random&gt;<br/>Quotas · Storage · Database · Tokens · Audit"]
     end
@@ -97,18 +97,19 @@ flowchart LR
 
 | Module | Capabilities |
 | --- | --- |
-| **File Relay (`/pan`)** | **Unrestricted file types** (installers, ISOs, archives, media, engineering bundles) with a **2 GB (`2048 MB`) default single-file limit** and **6 GB (`6144 MB`) default batch limit** (hot-customizable up to 100 GB in the Admin Console); built-in **8 MB chunked resumable upload engine** (automatic exponential-backoff reconnect on weak networks, zero-loss preservation of mid-chunk flushed bytes, manual Pause / Resume / Cancel, cross-reload & server-restart checkpoint recovery, and seamless traversal of 100 MB CDN/proxy request caps); supports multi-file and **whole-folder recursive drag-and-drop uploads**, **selective checkbox batch ZIP download**, and full streaming ZIP archives with SHA-256 digests, TTL, burn-after-read, and passwords. |
-| **Image Gallery (`/img`)** | Multi-image drag-and-drop plus **`Ctrl + V` direct clipboard screenshot pasting** with instant grid thumbnails; built-in HD gallery, full-screen zoomable lightbox, and 1-click original ZIP download; **burn-after-viewing protection** issues a **one-time viewing lease token** so the active recipient loads all thumbnails and lightbox originals while immediately blocking any second extraction. |
-| **Burn-After-Read Text (`/txt`)** | Purpose-built scratchpad for temporary code snippets, long credentials, API tokens, and config files; stores and returns **raw byte streams verbatim** so Unicode characters, indentation, escape sequences, and line endings round-trip with 100% fidelity; supports burn-after-read and optional password protection. |
+| **File Relay (`/pan`)** | **Unrestricted file types** (installers, ISOs, archives, media, engineering bundles) with a **2 GB (`2048 MB`) default single-file limit** and **6 GB (`6144 MB`) default batch limit** (hot-customizable up to 100 GB in the Admin Console); built-in **8 MB chunked resumable upload engine** (automatic exponential-backoff reconnect on weak networks, zero-loss preservation of mid-chunk flushed bytes, manual Pause / Resume / Cancel, cross-reload & server-restart checkpoint recovery, and seamless traversal of 100 MB CDN/proxy request caps); supports multi-file and **whole-folder recursive drag-and-drop uploads**, **selective checkbox batch ZIP download**, and full streaming ZIP archives with SHA-256 digests, TTL, burn-after-read, passwords, and **optional browser Zero-Knowledge End-to-End Encryption (`AES-256-GCM` E2EE with a `#key=` URL fragment and locally generated QR codes. Share the full link or QR code only with the intended recipient, as both include the key)**. |
+| **Image Gallery (`/img`)** | Multi-image drag-and-drop plus **`Ctrl + V` direct clipboard screenshot pasting** with instant grid thumbnails; built-in HD gallery, full-screen zoomable lightbox, and 1-click original ZIP download; supports **Zero-Knowledge E2EE encrypted galleries & local ZIP decryption**, and **burn-after-viewing protection** issues a **one-time viewing lease token** so the active recipient loads all thumbnails and lightbox originals while immediately blocking any second extraction. |
+| **Burn-After-Read Text (`/txt`)** | Purpose-built scratchpad for temporary code snippets, long credentials, API tokens, and config files; stores and returns **raw byte streams verbatim** so Unicode characters, indentation, escape sequences, and line endings round-trip with 100% fidelity; supports burn-after-read, optional password protection, and **optional `AES-256-GCM` Zero-Knowledge E2EE**. |
 | **LAN P2P Drop (`/p2p`)** | Built-in lightweight WebSocket signaling with **opt-in same-LAN auto-discovery & zero-QR/zero-ID automatic P2P pairing** (opted-in devices on the same network auto-discover and connect via P2P automatically while unchecked devices stay invisible; zero reliance on external PeerJS cloud servers); supports **6-digit device IDs**, direct pairing URLs, and mobile QR scan pairing; powered by a **native binary `ArrayBuffer` WebRTC `RTCDataChannel` wire-speed engine with W3C Perfect Negotiation** (plus automatic zero-disk memory relay fallback), **mobile screen-off Wake Lock + wake-up chunk-level auto-resume**, receive-confirmation toggles, broadcast / 1-on-1 direct send, large file drag-and-drop, and clipboard image pasting — **zero bytes written to server disk**. |
 | **6-in-1 Cloud Storage** | Built-in drivers for `local` (local disk with zero-byte physical overwrite erasure), `s3` (AWS S3 / MinIO / S3-compatible with Path-Style & Virtual-Hosted modes), `r2` (Cloudflare R2 auto-endpoint from Account ID), `oss` (Alibaba Cloud OSS region auto-endpoint), `cos` (Tencent Cloud COS `BucketName-AppID` auto-endpoint), and `sftp` (SSH password & RSA/Ed25519/ECDSA PEM private key auth with connection pooling and recursive mkdir); **1-click live write-read-delete probe testing and runtime hot-switching** in the Admin Console. |
 | **Dual SQL Hot-Switch** | Defaults to pure-Go embedded **SQLite WAL** (`<DataDir>/drop-relay.db`, `busy_timeout=5000ms`, foreign keys, zero external dependencies); optional **MySQL 8.0+** engine (auto-enforces `parseTime=true&charset=utf8mb4&loc=Local` with a `25/10/30m` connection pool); automatic schema migrations on boot, live connection testing, `db_config.json` bootstrap persistence, and **zero-downtime runtime hot-switching** in the Admin Console. |
 | **Tri-Mode Native MCP** | Simultaneously serves modern **Streamable HTTP** (`POST/GET/DELETE /mcp` with automatic `2025-03-26` / `2024-11-05` negotiation and `Mcp-Session-Id` management), legacy **HTTP + SSE** (`/mcp/sse` + `/mcp/messages`), and **local CLI Stdio proxy** (`./drop-relay -mcp-stdio`, isolating `stdout` strictly to newline-delimited JSON-RPC frames); ships 7 tools, 2 resources, and 2 workflow prompts. |
 | **MCP Onboarding (`/mcp-hub`)** | Visual frontend hub displaying live MCP service & token-enforcement status; paste an optional `vtk_` token to **generate and copy ready-to-use JSON configs** for Kettu, Cursor, Claude Desktop (both HTTP & Stdio), Cherry Studio, and Cline. |
+| **User guide (`/docs`)** | Find instructions for sharing, retrieval, end-to-end encryption, pairing, and MCP. The help icon opens the relevant topic in a new tab so work in progress stays intact. |
 | **Guest Feedback Board (`/feedback`)** | Community feature-request and bug-report board built for public deployments; strips client IPs and optional private contact handles from all public responses (**visible strictly to administrators**), supports browser receipt tracking and per-IP anti-spam rate limiting, and lets admins **post official replies, mark suggestions as "Adopted" in 1 click**, and hot-toggle between **Instant Public Wall** and **Pre-Moderation** modes. |
 | **Structured Error Codes & Size Guards** | End-to-end client, REST, and MCP size validation across single-file, image, multi-file batch, text byte, and per-IP storage/traffic caps; every error response returns a standardized `error_code` (e.g. `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`, `TEXT_TOO_LARGE`, `IP_ACTIVE_STORAGE_EXCEEDED`, `IP_UPLOAD_TRAFFIC_EXCEEDED`), actionable `hint`, and threshold `details`, backed by `GET /api/error-codes`. |
 | **Redacted Audit Trail** | End-to-end logging across admin logins, failures, rate limits, password rotations, policy/storage/DB updates, forced destructions, maintenance sweeps, feedback replies/adoptions, and public/MCP creations, extractions, downloads, burns, and password failures; **automatically masks passwords, DSNs, and cloud SecretKeys**, with category/status/keyword filtering, CSV/JSON export, and automatic retention pruning by days and row limits. |
-| **Stealth Admin & 4-D Anti-Flood Quotas** | Permanently disables `/admin`, `/api/admin/*`, and unprefixed admin assets (all camouflaged as HTTP `404` with zero public links); auto-generates a high-entropy secret entrance path (`/panel-<random>`) and a 16-char strong random initial password on first boot (customizable via `ADMIN_PATH` / `ADMIN_PASSWORD` and **hot-rotatable online**); enforces **4-dimensional per-IP public anti-flood & size quotas** (sliding-window creation count + sliding-window upload traffic MB + concurrent active items + concurrent active storage MB across Web & passwordless MCP with debounced audit logging), **5-attempt progressive exponential IP lockout** (`5m → 24h`), and SHA-256 hashed `vtk_` MCP API keys. |
+| **Stealth Admin & Anti-Abuse Security** | Permanently disables `/admin`, `/api/admin/*`, and unprefixed admin assets (all camouflaged as HTTP `404` with zero public links); auto-generates a high-entropy secret entrance path (`/panel-<random>`) and a 16-char strong random initial password on first boot (customizable via `ADMIN_PATH` / `ADMIN_PASSWORD` and **hot-rotatable online**); supports **hot-switchable pickup code entropy modes** (`4d` 4-digit default, `6d` 6-digit 1M space, `6a` 6-char alphanumeric 1B+ space with seamless backward compatibility) plus **per-IP PIN enumeration lockout & per-item password anti-brute-force cooldown**; enforces **4-dimensional per-IP public anti-flood & size quotas**, **P2P WebSocket `Origin` CSWSH validation & per-IP connection caps**, **5-attempt progressive exponential IP lockout** (`5m → 24h`), and SHA-256 hashed `vtk_` MCP API keys. |
 | **8-Language Live i18n** | Native offline localization across all 6 public views and the stealth Admin Console in **English (`en`)**, **Simplified Chinese (`zh-CN`)**, **Japanese (`ja`)**, **Korean (`ko`)**, **Traditional Chinese (`zh-TW`)**, **Spanish (`es`)**, **French (`fr`)**, and **German (`de`)**; supports browser locale auto-detection, `?lang=` deep links, and `localStorage` persistence with **instant zero-reload switching** (preserving upload queues and active WebRTC P2P sessions) while strictly protecting user filenames, notes, and tokens from translation. |
 
 ## Relay Lifecycle & Physical Destruction
@@ -145,7 +146,7 @@ flowchart LR
 Official OCI images natively support `linux/amd64` and `linux/arm64` (cloud VMs, WSL2, Apple Silicon, Raspberry Pi) with embedded pure-Go SQLite enabled out of the box:
 
 ```bash
-# Pull the latest stable release (or pin an exact version tag such as :v1.2.7)
+# Pull the latest stable release (or pin an exact version tag such as :v1.2.8)
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # Start a single container (persists state in ./data, runs as non-root user droprelay:10001)
@@ -161,6 +162,7 @@ docker run -d --name drop-relay \
 
 Once running, open:
 - **Web Relay & LAN P2P Workspace**: `http://localhost:8090`
+- [User guide](http://localhost:8090/docs?lang=en)
 - **MCP Client Config Generator**: `http://localhost:8090/mcp-hub`
 - **Stealth Admin Console**: Run `docker logs drop-relay` to copy your auto-generated secret entrance URL (e.g. `http://localhost:8090/panel-k8m4x7p2q9w5`, or set `-e ADMIN_PATH=/my-secret-8899`; when `ADMIN_PASSWORD` is omitted, a 16-character strong random initial password is printed once on first boot; `/admin` always returns `404`)
 
@@ -171,7 +173,7 @@ Once running, open:
 **Linux (`amd64` / `arm64`)**
 
 ```bash
-VERSION="v1.2.7"
+VERSION="v1.2.8"
 ARCH="amd64"   # Use arm64 on ARM64 servers or Raspberry Pi
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -186,7 +188,7 @@ chmod +x ./drop-relay
 **macOS (Apple Silicon `arm64` / Intel `amd64`)**
 
 ```bash
-VERSION="v1.2.7"
+VERSION="v1.2.8"
 ARCH="arm64"   # Use amd64 on Intel Macs
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -202,7 +204,7 @@ chmod +x ./drop-relay
 **Windows (PowerShell `amd64` / `arm64`)**
 
 ```powershell
-$Version = "v1.2.7"
+$Version = "v1.2.8"
 $Arch = "amd64"   # Use arm64 on Windows on ARM
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -262,7 +264,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.7"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.8"}}}'
 ```
 
 ## Client Integration
@@ -373,7 +375,8 @@ All frontend assets are embedded under `web/static/`, split into the zero-login 
 | Image Gallery (`Img`) | `/img` | Drag-and-drop images & `Ctrl + V` clipboard screenshot paste, live thumbnail grid, full-screen lightbox, one-time lease burn-after-viewing |
 | Text Scratchpad (`Txt`) | `/txt` | Byte-exact temporary storage for code, secrets, and configs, 1-click copy, burn-after-read, password lock |
 | LAN P2P (`P2P`) | `/p2p`, `/qq` | Automatic subnet peer discovery, 6-digit device ID / QR pairing, receive-confirmation toggle, live transfer speed, WebRTC direct + RAM stream fallback |
-| MCP Hub | `/mcp-hub` | Live MCP status indicator, visual config generator for Kettu / Cursor / Claude / Cherry Studio / Cline with optional `vtk_` token injection, interactive tool dictionary |
+| MCP Hub | `/mcp-hub` | Live MCP status indicator, visual config generator for Kettu / Cursor / Claude / Cherry Studio / Cline with optional `vtk_` token injection |
+| User guide | `/docs` | Files, images, text, access and security, device transfers, feedback, and [MCP tools and examples](http://localhost:8090/docs?lang=en#mcp-hub) |
 | Guest Feedback | `/feedback` | Submit feature wishes or bug reports (optional private contact visible only to admin), track local submissions via receipts, browse Adopted suggestions and official admin replies |
 | Admin · Overview | `<ADMIN_PATH>` | Real-time file / image / text pool watermarks, total byte usage, online P2P count, per-backend item distribution, 1-click expired sweep or full purge |
 | Admin · Active Items | `<ADMIN_PATH>` | Filter all active PINs by module and keyword, inspect download counts, storage backend, and expiry, force-destroy any item immediately |

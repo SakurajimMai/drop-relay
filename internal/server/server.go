@@ -38,6 +38,9 @@ func New(cfg config.Config, st *store.Store, hub *p2p.Hub) (*Server, error) {
 	if hub == nil {
 		hub = p2p.NewHub()
 	}
+	if cfg.PublicBaseURL != "" {
+		hub.SetPublicBaseURL(cfg.PublicBaseURL)
+	}
 
 	s := &Server{
 		cfg:   cfg,
@@ -198,7 +201,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /icon-512.png", s.handleIcon512PNG)
 	s.mux.HandleFunc("HEAD /icon-512.png", s.handleIcon512PNG)
 
-	// Public Static Assets & SPA Module Routes (/, /pan, /img, /txt, /qq, /p2p, /mcp-hub)
+	// Public static assets and SPA routes
 	// Note: /admin, /api/admin/*, and admin-only JS/CSS assets deliberately return 404 Not Found across all HTTP methods.
 	fileServer := http.FileServer(http.FS(s.staticFS))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +210,7 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		p := r.URL.Path
-		if p == "/" || p == "/pan" || p == "/img" || p == "/txt" || p == "/qq" || p == "/p2p" || p == "/mcp-hub" || p == "/feedback" {
+		if p == "/" || p == "/pan" || p == "/img" || p == "/txt" || p == "/qq" || p == "/p2p" || p == "/mcp-hub" || p == "/feedback" || p == "/docs" {
 			s.serveIndexHTML(w, r)
 			return
 		}

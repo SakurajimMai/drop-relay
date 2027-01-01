@@ -460,11 +460,11 @@
         <header class="p2p-header">
           <div class="p2p-title">
             <span class="p2p-title-badge" aria-hidden="true">${viIcon('bolt', 16)}</span>
-            <span class="p2p-title-text">局域网飞传 · P2P 跨屏极速互传</span>
+            <span class="p2p-title-text">设备互传</span>
           </div>
           <div class="p2p-header-actions">
-            <button type="button" class="chip-btn" id="p2pQrBtn">${viIcon('qr', 14)}<span>扫码配对</span></button>
-            <button type="button" class="chip-btn" id="p2pLinkBtn">${viIcon('link', 14)}<span>复制直连链接</span></button>
+            <button type="button" class="chip-btn" id="p2pQrBtn" title="扫码配对" aria-label="扫码配对">${viIcon('qr', 14)}<span>扫码配对</span></button>
+            <button type="button" class="chip-btn" id="p2pLinkBtn" title="复制链接" aria-label="复制链接">${viIcon('link', 14)}<span>复制链接</span></button>
           </div>
         </header>
 
@@ -487,13 +487,14 @@
             type="button"
             class="p2p-mb-discover-pill ${autoDiscover ? 'active' : ''}"
             id="p2pMobileAutoDiscoverBtn"
+            aria-label="同网自动发现"
             role="checkbox"
             aria-checked="${autoDiscover}"
             title="勾选后同网同样勾选该项的设备将自动互相发现并建立 P2P 直连，免扫码免输 ID；未勾选设备互相不可见"
           >
             <span class="p2p-checkbox-box p2p-mb-check" aria-hidden="true">${viIcon('check', 11)}</span>
             ${viIcon('wifi', 13)}
-            <span class="p2p-mb-discover-txt">同网自动发现</span>
+            <span class="p2p-mb-discover-txt">同网发现</span>
           </button>
 
           <button
@@ -504,7 +505,7 @@
             aria-controls="p2pLeftPane"
           >
             ${viIcon('users', 14)}
-            <span id="p2pMobilePaneLabel">设备与配对</span>
+            <span id="p2pMobilePaneLabel">设备</span>
             <span class="p2p-mb-count" id="p2pMobilePeerCount" data-no-i18n="1">0</span>
             <span class="sr-only">台已连设备</span>
             <span class="p2p-mb-unread-dot" id="p2pMobileUnreadDot" style="display:none;" aria-hidden="true"></span>
@@ -564,10 +565,7 @@
                 <div class="p2p-confirm-pill-info">
                   <span class="p2p-confirm-pill-title">
                     ${viIcon('wifi', 14)}
-                    <span>同网自动发现并直连</span>
-                  </span>
-                  <span class="p2p-confirm-pill-sub" id="p2pAutoDiscoverSub">
-                    ${autoDiscover ? '已勾选：同网已勾选设备自动互连，免扫码免 ID' : '未勾选：对同网隐身，勾选后免扫码自动互连'}
+                    <span>同网自动发现</span>
                   </span>
                 </div>
               </div>
@@ -584,9 +582,6 @@
                   <span class="p2p-confirm-pill-title">
                     ${viIcon('shield', 14)}
                     <span>接收文件前需确认</span>
-                  </span>
-                  <span class="p2p-confirm-pill-sub" id="p2pConfirmRecvSub">
-                    ${confirmBeforeReceive ? '已开启：需确认后接收' : '已关闭：自动直接接收'}
                   </span>
                 </div>
                 <span class="toggle-switch"></span>
@@ -644,18 +639,10 @@
             </div>
 
             <div class="p2p-messages" id="p2pMessages">
-              <div class="p2p-guide-card" id="p2pEmptyGuide">
-                <div style="font-weight:800;color:var(--text-main);font-size:0.98rem;margin-bottom:8px;display:flex;align-items:center;gap:7px;">
-                  ${viIcon('wifi', 18)}<span>免登录跨屏极速互传</span>
-                </div>
-                <p style="margin:0 0 10px;">
-                  内置本地信令与同网自动发现，页面刷新自动保持配对，文件与文字<strong>绝不落盘服务器</strong>：
-                </p>
-                <div style="display:flex;flex-direction:column;gap:6px;color:var(--text-main);font-size:0.82rem;">
-                  <div><strong>1. 同网免扫码自动互连：</strong>两台同网设备勾选左侧<strong>「同网自动发现并直连」</strong>即可自动配对直连，未勾选设备互相隐身。</div>
-                  <div><strong>2. 单独发送与跨网连接：</strong>点击左侧设备进入<strong>单独发送</strong>，跨网可扫码或输入对方 6 位数字 ID。</div>
-                  <div><strong>3. 防熄屏断传与贴图：</strong>支持手机熄屏亮屏<strong>自动断点续传</strong>、拖拽超大文件或按 <strong>Ctrl + V 发送截图</strong>。</div>
-                </div>
+              <div class="p2p-empty" id="p2pEmptyGuide">
+                ${viIcon('wifi', 32)}
+                <p id="p2pEmptyText">扫码或输入对方 ID 配对</p>
+                ${ViApp.docsLink('p2p', true)}
               </div>
             </div>
 
@@ -668,8 +655,8 @@
                 id="p2pTextInput"
                 class="p2p-input"
                 rows="1"
-                placeholder="输入消息 (Enter 发送，支持拖拽文件或 Ctrl+V 粘贴截图)..."
-                aria-label="输入消息 (Enter 发送，支持拖拽文件或 Ctrl+V 粘贴截图)..."
+                placeholder="输入消息"
+                aria-label="输入消息"
               ></textarea>
               <button type="button" class="circle-btn send" id="p2pSendBtn" aria-label="发送消息" title="发送消息">
                 ${viIcon('send', 17)}
@@ -683,26 +670,25 @@
       <div class="modal-backdrop" id="p2pPairModal" role="dialog" aria-modal="true" aria-labelledby="p2pPairModalTitle">
         <div class="modal-dialog p2p-pair-dialog">
           <button type="button" class="modal-close" id="p2pPairModalClose" aria-label="关闭弹窗">✕</button>
-          <h3 id="p2pPairModalTitle" class="p2p-pair-modal-title">扫码一键自动配对</h3>
+          <h3 id="p2pPairModalTitle" class="p2p-pair-modal-title">扫码配对</h3>
 
           <div class="p2p-pair-tabs" role="tablist">
             <button type="button" class="p2p-pair-tab active" id="p2pTabShowBtn" role="tab" aria-selected="true">
               ${viIcon('qr', 14)}<span>我的配对码</span>
             </button>
             <button type="button" class="p2p-pair-tab" id="p2pTabScanBtn" role="tab" aria-selected="false">
-              ${viIcon('scan', 14)}<span>扫一扫连对方</span>
+              ${viIcon('scan', 14)}<span>扫一扫</span>
             </button>
           </div>
 
           <!-- 面板 1：展示本机二维码供手机/对端扫描 -->
           <div id="p2pPairShowPane" class="p2p-pair-pane">
-            <p class="p2p-pair-sub" id="p2pPairShowSub"></p>
             <div id="p2pLanHostSwitchWrap" class="p2p-lan-host-wrap" style="display:none;">
               <label for="p2pLanHostSelect" class="p2p-lan-host-label">扫码访问地址：</label>
               <select id="p2pLanHostSelect" class="vi-select compact"></select>
             </div>
             <div class="qr-modal-frame p2p-qr-frame">
-              <img id="p2pPairQrImg" alt="P2P 自动配对二维码" style="width:100%;height:100%;display:block;">
+              <img id="p2pPairQrImg" alt="P2P 自动配对二维码">
             </div>
             <div class="p2p-pair-id-row">
               <span class="p2p-pair-id-label">配对 ID:</span>
@@ -713,21 +699,20 @@
             </div>
             <div class="p2p-pair-wait-hint">
               <span class="p2p-pulse-dot"></span>
-              <span>等待对方扫码... 扫码后将自动配对并进入会话</span>
+              <span id="p2pPairQrStatus">等待对方扫码</span>
             </div>
             <button type="button" class="btn-outline" id="p2pModalCopyLinkBtn" style="width:100%;justify-content:center;">
-              ${viIcon('link', 15)}<span>复制直连配对链接</span>
+              ${viIcon('link', 15)}<span>复制链接</span>
             </button>
           </div>
 
           <!-- 面板 2：调用摄像头或识别二维码图片连接对端 -->
           <div id="p2pPairScanPane" class="p2p-pair-pane" style="display:none;">
-            <p class="p2p-pair-sub">对准另一台设备的配对二维码，识别成功后将自动完成配对</p>
             <div class="p2p-scan-stage" id="p2pScanStage">
               <video id="p2pQrVideo" class="p2p-scan-video" autoplay playsinline muted style="display:none;"></video>
               <div class="p2p-scan-placeholder" id="p2pScanPlaceholder">
                 ${viIcon('camera', 32)}
-                <span id="p2pScanHintText">点击下方按钮开启摄像头扫码，或拍摄/选择二维码图片</span>
+                <span id="p2pScanHintText">扫描对方的配对码</span>
               </div>
             </div>
             <div class="p2p-scan-actions">
@@ -819,15 +804,11 @@
     }
 
     function refreshPairModalShowPane() {
-      const sub = document.getElementById('p2pPairShowSub');
       const img = document.getElementById('p2pPairQrImg');
       const badge = document.getElementById('p2pPairIdBadge');
       const hostWrap = document.getElementById('p2pLanHostSwitchWrap');
       const hostSelect = document.getElementById('p2pLanHostSelect');
 
-      if (sub) {
-        sub.textContent = `使用手机相机、微信或对端「扫一扫」扫描，自动与 ${myNick} (${myId}) 建立点对点连接`;
-      }
       if (badge) {
         badge.textContent = myId;
       }
@@ -848,7 +829,8 @@
       }
 
       if (img) {
-        img.src = ViApp.qrImageUrl(magicLink(), 260);
+        const ready = ViApp.renderQR(img, magicLink());
+        document.getElementById('p2pPairQrStatus').textContent = ready ? '等待对方扫码' : '二维码不可用，请复制链接';
       }
     }
 
@@ -1138,7 +1120,7 @@
         btn.setAttribute('aria-expanded', String(isPeers));
       }
       if (label) {
-        label.textContent = isPeers ? '返回聊天' : '设备与配对';
+        label.textContent = isPeers ? '聊天' : '设备';
       }
       if (!isPeers) {
         const unreadChanged = clearVisibleChannelUnread();
@@ -2242,6 +2224,9 @@
       const inputEl = document.getElementById('p2pTextInput');
       if (!titleEl || !badgeEl || !inputEl) return;
 
+      const emptyText = document.getElementById('p2pEmptyText');
+      if (emptyText) emptyText.textContent = peers.size ? '暂无消息' : '扫码或输入对方 ID 配对';
+
       if (currentChat === 'all') {
         titleEl.textContent = `当前频道：群发 (${peers.size} 台已连设备)`;
         badgeEl.style.display = 'none';
@@ -2251,7 +2236,7 @@
         badgeEl.onclick = null;
         badgeEl.onkeydown = null;
         if (backAllBtn) backAllBtn.style.display = 'none';
-        inputEl.placeholder = '群发给所有已连设备 (Enter 发送，点击左侧设备可单独发送)...';
+        inputEl.placeholder = '发送给所有设备';
       } else {
         const p = peers.get(currentChat);
         const name = p ? `${p.nickname} (${p.id})` : currentChat;
@@ -2285,7 +2270,7 @@
           badgeEl.onkeydown = null;
         }
         if (backAllBtn) backAllBtn.style.display = peers.size > 1 ? 'inline-flex' : 'none';
-        inputEl.placeholder = `单独发送给 ${p ? p.nickname : currentChat} (Enter 发送，支持拖拽文件与 Ctrl+V 贴图)...`;
+        inputEl.placeholder = '输入消息';
       }
     }
 
@@ -2357,7 +2342,6 @@
             <div class="avatar-circle" style="width:34px;height:34px;font-size:0.85rem;background:linear-gradient(135deg,#047857,#065f46);">群</div>
             <div style="min-width:0;">
               <div style="font-size:0.88rem;font-weight:700;">群发 (所有人)</div>
-              <div style="font-size:0.72rem;color:var(--text-muted);">查看全部会话与群发广播</div>
             </div>
           </div>
           ${unreadAll > 0 ? `<span class="unread-pill">${unreadAll}</span>` : ''}
@@ -2393,7 +2377,7 @@
       lanHintEl.textContent = unpairedLan.length ? `附近发现 ${unpairedLan.length} 台` : '';
 
       if (unpairedLan.length > 0) {
-        html += `<div style="font-size:0.72rem;color:var(--text-muted);font-weight:700;padding:8px 4px 2px;">附近同网在线设备 (点击即单独发送)</div>`;
+        html += `<div style="font-size:0.72rem;color:var(--text-muted);font-weight:700;padding:8px 4px 2px;">附近设备</div>`;
         unpairedLan.forEach((lp) => {
           const safeId = ViApp.escapeHtml(lp.id);
           html += `
@@ -4476,16 +4460,12 @@
     document.getElementById('p2pRejectAllBtn').onclick = rejectAllPendingTransfers;
 
     const autoDiscoverToggleEl = document.getElementById('p2pAutoDiscoverToggle');
-    const autoDiscoverSubEl = document.getElementById('p2pAutoDiscoverSub');
     const mobileAutoDiscoverBtn = document.getElementById('p2pMobileAutoDiscoverBtn');
     const toggleAutoDiscoverMode = () => {
       autoDiscover = !autoDiscover;
       safeLocalSet(AUTO_DISCOVER_KEY, autoDiscover ? 'true' : 'false');
       autoDiscoverToggleEl.classList.toggle('active', autoDiscover);
       autoDiscoverToggleEl.setAttribute('aria-checked', String(autoDiscover));
-      autoDiscoverSubEl.textContent = autoDiscover
-        ? '已勾选：同网已勾选设备自动互连，免扫码免 ID'
-        : '未勾选：对同网隐身，勾选后免扫码自动互连';
       syncMobileBarMeta();
 
       if (!autoDiscover) {
@@ -4516,13 +4496,11 @@
     }
 
     const confirmToggleEl = document.getElementById('p2pConfirmRecvToggle');
-    const confirmSubEl = document.getElementById('p2pConfirmRecvSub');
     const toggleConfirmMode = () => {
       confirmBeforeReceive = !confirmBeforeReceive;
       safeLocalSet(CONFIRM_RECV_KEY, confirmBeforeReceive ? 'true' : 'false');
       confirmToggleEl.classList.toggle('active', confirmBeforeReceive);
       confirmToggleEl.setAttribute('aria-checked', String(confirmBeforeReceive));
-      confirmSubEl.textContent = confirmBeforeReceive ? '已开启：需确认后接收' : '已关闭：自动直接接收';
       if (!confirmBeforeReceive) {
         const waiting = getPendingConfirmEntries();
         if (waiting.length > 0) {

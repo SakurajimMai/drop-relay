@@ -27,6 +27,9 @@ type Dialect interface {
 	IndexDefinitions() []IndexDef
 	HasIndexQuery() string
 	HasIndexArgs(table, index string) []any
+	HasColumnQuery() string
+	HasColumnArgs(table, column string) []any
+	AddRelayE2EEColumnSQL(column string) string
 	VersionQuery() string
 	LikeExpr(column string) string
 	BoolInt(v bool) int
@@ -98,6 +101,8 @@ func (sqliteDialect) SchemaStatements() []string {
 			burned INTEGER NOT NULL DEFAULT 0,
 			viewer_token TEXT NOT NULL DEFAULT '',
 			lease_expires_at INTEGER NOT NULL DEFAULT 0,
+			e2ee INTEGER NOT NULL DEFAULT 0,
+			e2ee_meta TEXT NOT NULL DEFAULT '',
 			updated_at INTEGER NOT NULL DEFAULT 0
 		)`,
 		`CREATE TABLE IF NOT EXISTS relay_files (
@@ -180,6 +185,16 @@ func (sqliteDialect) HasIndexQuery() string {
 	return "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = ?"
 }
 func (sqliteDialect) HasIndexArgs(_, index string) []any { return []any{index} }
+func (sqliteDialect) HasColumnQuery() string {
+	return "SELECT COUNT(1) FROM pragma_table_info(?) WHERE name = ?"
+}
+func (sqliteDialect) HasColumnArgs(table, column string) []any { return []any{table, column} }
+func (sqliteDialect) AddRelayE2EEColumnSQL(column string) string {
+	if column == "e2ee" {
+		return "ALTER TABLE relay_items ADD COLUMN e2ee INTEGER NOT NULL DEFAULT 0"
+	}
+	return "ALTER TABLE relay_items ADD COLUMN e2ee_meta TEXT NOT NULL DEFAULT ''"
+}
 func (sqliteDialect) VersionQuery() string                { return "SELECT sqlite_version()" }
 func (sqliteDialect) LikeExpr(column string) string       { return "LOWER(" + column + ") LIKE ?" }
 func (sqliteDialect) BoolInt(v bool) int                  { return boolToInt(v) }
@@ -233,6 +248,8 @@ func (mysqlDialect) SchemaStatements() []string {
 			burned TINYINT(1) NOT NULL DEFAULT 0,
 			viewer_token VARCHAR(128) NOT NULL DEFAULT '',
 			lease_expires_at BIGINT NOT NULL DEFAULT 0,
+			e2ee TINYINT(1) NOT NULL DEFAULT 0,
+			e2ee_meta MEDIUMTEXT,
 			updated_at BIGINT NOT NULL DEFAULT 0,
 			PRIMARY KEY (code)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -321,15 +338,25 @@ func (mysqlDialect) HasIndexQuery() string {
 	return "SELECT COUNT(1) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?"
 }
 func (mysqlDialect) HasIndexArgs(table, index string) []any { return []any{table, index} }
+func (mysqlDialect) HasColumnQuery() string {
+	return "SELECT COUNT(1) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?"
+}
+func (mysqlDialect) HasColumnArgs(table, column string) []any { return []any{table, column} }
+func (mysqlDialect) AddRelayE2EEColumnSQL(column string) string {
+	if column == "e2ee" {
+		return "ALTER TABLE relay_items ADD COLUMN e2ee TINYINT(1) NOT NULL DEFAULT 0"
+	}
+	return "ALTER TABLE relay_items ADD COLUMN e2ee_meta MEDIUMTEXT"
+}
 func (mysqlDialect) VersionQuery() string                    { return "SELECT VERSION()" }
 func (mysqlDialect) LikeExpr(column string) string           { return "LOWER(" + column + ") LIKE ?" }
 func (mysqlDialect) BoolInt(v bool) int                      { return boolToInt(v) }
 
 const relayItemColumns = "code, kind, storage_type, title, created_at, expires_at, ttl_seconds, max_downloads, " +
 	"download_count, burn_after_read, has_password, password_salt, password_hash, manage_token, total_size, " +
-	"text_disk_name, burned, viewer_token, lease_expires_at, updated_at"
+	"text_disk_name, burned, viewer_token, lease_expires_at, e2ee, e2ee_meta, updated_at"
 
-const relayItemPlaceholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+const relayItemPlaceholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
 
 const relayItemUpdateSQLite = "kind = excluded.kind, storage_type = excluded.storage_type, title = excluded.title, " +
 	"created_at = excluded.created_at, expires_at = excluded.expires_at, ttl_seconds = excluded.ttl_seconds, " +
@@ -338,7 +365,8 @@ const relayItemUpdateSQLite = "kind = excluded.kind, storage_type = excluded.sto
 	"password_salt = excluded.password_salt, password_hash = excluded.password_hash, " +
 	"manage_token = excluded.manage_token, total_size = excluded.total_size, " +
 	"text_disk_name = excluded.text_disk_name, burned = excluded.burned, viewer_token = excluded.viewer_token, " +
-	"lease_expires_at = excluded.lease_expires_at, updated_at = excluded.updated_at"
+	"lease_expires_at = excluded.lease_expires_at, e2ee = excluded.e2ee, e2ee_meta = excluded.e2ee_meta, " +
+	"updated_at = excluded.updated_at"
 
 const relayItemUpdateMySQL = "kind = VALUES(kind), storage_type = VALUES(storage_type), title = VALUES(title), " +
 	"created_at = VALUES(created_at), expires_at = VALUES(expires_at), ttl_seconds = VALUES(ttl_seconds), " +
@@ -347,4 +375,5 @@ const relayItemUpdateMySQL = "kind = VALUES(kind), storage_type = VALUES(storage
 	"password_salt = VALUES(password_salt), password_hash = VALUES(password_hash), " +
 	"manage_token = VALUES(manage_token), total_size = VALUES(total_size), " +
 	"text_disk_name = VALUES(text_disk_name), burned = VALUES(burned), viewer_token = VALUES(viewer_token), " +
-	"lease_expires_at = VALUES(lease_expires_at), updated_at = VALUES(updated_at)"
+	"lease_expires_at = VALUES(lease_expires_at), e2ee = VALUES(e2ee), e2ee_meta = VALUES(e2ee_meta), " +
+	"updated_at = VALUES(updated_at)"

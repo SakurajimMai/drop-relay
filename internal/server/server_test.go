@@ -214,7 +214,7 @@ func TestEndToEnd_ImageValidationTextBurnQRAndSPARoutes(t *testing.T) {
 	}
 
 	// 4. All SPA routes & embedded assets return 200 OK
-	for _, route := range []string{"/", "/pan", "/img", "/txt", "/p2p", "/qq", "/css/app.css", "/js/app.js", "/js/relay.js", "/js/p2p.js"} {
+	for _, route := range []string{"/", "/pan", "/img", "/txt", "/p2p", "/qq", "/docs", "/js/docs.js", "/css/app.css", "/js/qrcode.js", "/js/app.js", "/js/relay.js", "/js/p2p.js"} {
 		r, err := http.Get(ts.URL + route)
 		if err != nil {
 			t.Fatalf("GET %s: %v", route, err)

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,9 @@ type Config struct {
 	IPMaxActiveItems     int
 	IPMaxActiveMB        int64
 	IPUploadMaxMB        int64
+	IPExtractFailLimit   int
+	IPExtractWindowSec   int
+	PinCodeMode          string
 	CleanupInterval      time.Duration
 	SecretKey            string
 	AdminPassword        string
@@ -76,6 +80,9 @@ func Default() Config {
 		IPMaxActiveItems:     30,                      // max 30 concurrent active items per IP
 		IPMaxActiveMB:        6144,                    // max 6 GB (6144 MB) concurrent active storage per IP
 		IPUploadMaxMB:        10240,                   // max 10 GB (10240 MB) cumulative upload traffic per window per IP
+		IPExtractFailLimit:   15,                      // max 15 failed PIN/password probes per 60s window per IP before lockout
+		IPExtractWindowSec:   60,                      // 60s sliding window for anti-enumeration lockout
+		PinCodeMode:          "4d",                    // "4d" (4-digit default), "6d" (6-digit), or "6a" (6-char alphanumeric)
 		CleanupInterval:      15 * time.Second,
 		MCPURL:               "http://127.0.0.1:8090",
 		DBDriver:             "sqlite",
@@ -90,6 +97,20 @@ func firstEnv(keys ...string) string {
 		}
 	}
 	return ""
+}
+
+// NormalizePinCodeMode normalizes user-configured PIN mode values to "4d", "6d", or "6a".
+func NormalizePinCodeMode(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "4d", "4", "4-digit", "digit4":
+		return "4d", true
+	case "6d", "6", "6-digit", "digit6":
+		return "6d", true
+	case "6a", "alnum6", "6-alnum", "alnum":
+		return "6a", true
+	default:
+		return "", false
+	}
 }
 
 // FromFlagsAndEnv parses CLI flags and environment variables into Config.
@@ -161,6 +182,21 @@ func FromFlagsAndEnv() Config {
 			cfg.IPUploadMaxMB = n
 		}
 	}
+	if v := os.Getenv("IP_EXTRACT_FAIL_LIMIT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.IPExtractFailLimit = n
+		}
+	}
+	if v := os.Getenv("IP_EXTRACT_WINDOW_SEC"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 10 {
+			cfg.IPExtractWindowSec = n
+		}
+	}
+	if v := firstEnv("PIN_MODE", "PIN_CODE_MODE"); v != "" {
+		if norm, ok := NormalizePinCodeMode(v); ok {
+			cfg.PinCodeMode = norm
+		}
+	}
 	if v := firstEnv("MCP_URL", "VITOOLBOX_MCP_URL"); v != "" {
 		cfg.MCPURL = v
 	}
@@ -223,6 +259,9 @@ func FromFlagsAndEnv() Config {
 	flag.IntVar(&cfg.IPMaxActiveItems, "ip-max-active", cfg.IPMaxActiveItems, "Max concurrent active relay items per IP; 0 disables limit (env IP_MAX_ACTIVE_ITEMS)")
 	flag.Int64Var(&cfg.IPMaxActiveMB, "ip-max-active-mb", cfg.IPMaxActiveMB, "Max concurrent active storage MB per IP; 0 disables limit (env IP_MAX_ACTIVE_MB)")
 	flag.Int64Var(&cfg.IPUploadMaxMB, "ip-upload-max-mb", cfg.IPUploadMaxMB, "Max cumulative upload MB per IP within window; 0 disables limit (env IP_UPLOAD_MAX_MB)")
+	flag.IntVar(&cfg.IPExtractFailLimit, "ip-extract-fail-limit", cfg.IPExtractFailLimit, "Max failed PIN/password attempts per IP within window before exponential lockout; 0 disables limit (env IP_EXTRACT_FAIL_LIMIT)")
+	flag.IntVar(&cfg.IPExtractWindowSec, "ip-extract-window", cfg.IPExtractWindowSec, "Sliding window seconds for per-IP PIN/password anti-brute-force limiter (env IP_EXTRACT_WINDOW_SEC)")
+	flag.StringVar(&cfg.PinCodeMode, "pin-mode", cfg.PinCodeMode, "Extraction PIN code generation mode: 4d (4-digit default), 6d (6-digit), or 6a (6-char alphanumeric) (env PIN_MODE)")
 	flag.BoolVar(&cfg.Healthcheck, "healthcheck", false, "Probe local /api/stats for container healthcheck and exit")
 	flag.BoolVar(&cfg.MCPStdio, "mcp-stdio", false, "Run as local MCP stdio proxy forwarding to a running DropRelay HTTP server")
 	flag.StringVar(&cfg.MCPURL, "mcp-url", cfg.MCPURL, "Target DropRelay HTTP base URL or /mcp endpoint for -mcp-stdio (env MCP_URL)")
@@ -253,6 +292,11 @@ func FromFlagsAndEnv() Config {
 	}
 	if cfg.MaxBatchSize < cfg.MaxFileSize {
 		cfg.MaxBatchSize = cfg.MaxFileSize
+	}
+	if norm, ok := NormalizePinCodeMode(cfg.PinCodeMode); ok {
+		cfg.PinCodeMode = norm
+	} else {
+		cfg.PinCodeMode = "4d"
 	}
 
 	return cfg

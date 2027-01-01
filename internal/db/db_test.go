@@ -388,3 +388,80 @@ func TestAuditTrimByMaxEntries(t *testing.T) {
 		t.Fatalf("expected 3 logs after trim, got total=%d len=%d err=%v", total, len(items), err)
 	}
 }
+
+func TestMigrationV3ToV4AddsRelayE2EEColumnsSeamlessly(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	d, err := Open(ctx, Config{Driver: DriverSQLite, SQLitePath: DefaultSQLitePath(dir)}, dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer d.Close()
+
+	// Simulate a pre-v4 database that already ran migrations 1..3 without e2ee / e2ee_meta columns.
+	if _, err := d.sqlDB.ExecContext(ctx, d.dialect.MigrationsTableSQL()); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
+	}
+	if _, err := d.sqlDB.ExecContext(ctx, `CREATE TABLE relay_items (
+		code TEXT PRIMARY KEY,
+		kind TEXT NOT NULL,
+		storage_type TEXT NOT NULL DEFAULT 'local',
+		title TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		ttl_seconds INTEGER NOT NULL DEFAULT 0,
+		max_downloads INTEGER NOT NULL DEFAULT 0,
+		download_count INTEGER NOT NULL DEFAULT 0,
+		burn_after_read INTEGER NOT NULL DEFAULT 0,
+		has_password INTEGER NOT NULL DEFAULT 0,
+		password_salt TEXT NOT NULL DEFAULT '',
+		password_hash TEXT NOT NULL DEFAULT '',
+		manage_token TEXT NOT NULL DEFAULT '',
+		total_size INTEGER NOT NULL DEFAULT 0,
+		text_disk_name TEXT NOT NULL DEFAULT '',
+		burned INTEGER NOT NULL DEFAULT 0,
+		viewer_token TEXT NOT NULL DEFAULT '',
+		lease_expires_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`); err != nil {
+		t.Fatalf("create legacy relay_items: %v", err)
+	}
+	for v := 1; v <= 3; v++ {
+		if _, err := d.sqlDB.ExecContext(ctx, "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, 1)", v, "legacy"); err != nil {
+			t.Fatalf("seed migration %d: %v", v, err)
+		}
+	}
+	if _, err := d.sqlDB.ExecContext(ctx, `INSERT INTO relay_items (code, kind, created_at, expires_at) VALUES ('1234', 'txt', 100, 200)`); err != nil {
+		t.Fatalf("insert legacy item: %v", err)
+	}
+
+	// Run Migrate() -> must apply Version 4 ALTER TABLE and preserve existing rows!
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate v3->v4 failed: %v", err)
+	}
+
+	items, _, err := d.LoadRelayItems(ctx)
+	if err != nil || len(items) != 1 || items[0].Code != "1234" || items[0].E2EE || items[0].E2EEMeta != "" {
+		t.Fatalf("unexpected legacy row after v4 upgrade: items=%+v err=%v", items, err)
+	}
+
+	// Verify saving and reloading a new E2EE 6-char alphanumeric item works end-to-end.
+	e2eeRow := RelayItemRow{
+		Code:      "K8M4X7",
+		Kind:      "pan",
+		CreatedAt: 300,
+		ExpiresAt: 900,
+		E2EE:      true,
+		E2EEMeta:  "DRM1.encryptedMetaPayload",
+	}
+	if err := d.SyncRelayState(ctx, []RelayItemRow{e2eeRow}, nil, nil); err != nil {
+		t.Fatalf("SyncRelayState E2EE row: %v", err)
+	}
+	items, _, err = d.LoadRelayItems(ctx)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("LoadRelayItems after E2EE insert: items=%+v err=%v", items, err)
+	}
+	if !items[1].E2EE || items[1].E2EEMeta != "DRM1.encryptedMetaPayload" {
+		t.Fatalf("expected E2EE fields persisted, got %+v", items[1])
+	}
+}

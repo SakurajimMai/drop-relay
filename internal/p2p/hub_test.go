@@ -340,3 +340,70 @@ func TestDeriveLANGroup_SpoofProtection(t *testing.T) {
 		t.Fatalf("expected untrusted public RemoteAddr to ignore forged XFF, got %s", got)
 	}
 }
+
+func TestHub_WebSocketOriginCheckAndPerIPConnCap(t *testing.T) {
+	hub := NewHub()
+	hub.SetMaxConnsPerIP(2)
+	hub.SetPublicBaseURL("https://drop.example.com")
+	srv := httptest.NewServer(http.HandlerFunc(hub.HandleWS))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	// 1. Cross-site CSWSH attempt from evil.attacker.com MUST be rejected with 403 Forbidden.
+	badOriginHdr := http.Header{"Origin": []string{"https://evil.attacker.com"}}
+	_, badResp, err := websocket.DefaultDialer.Dial(wsURL+"?id=111222", badOriginHdr)
+	if err == nil {
+		t.Fatalf("expected cross-site Origin to be rejected")
+	}
+	if badResp == nil || badResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected HTTP 403 Forbidden on cross-site Origin, got %+v", badResp)
+	}
+
+	// 2. Cross-port localhost Origin MUST also be rejected with 403 Forbidden.
+	crossPortHdr := http.Header{"Origin": []string{"http://127.0.0.1:3000"}}
+	_, cpResp, err := websocket.DefaultDialer.Dial(wsURL+"?id=111222", crossPortHdr)
+	if err == nil || cpResp == nil || cpResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected cross-port localhost Origin to be rejected with 403, err=%v resp=%+v", err, cpResp)
+	}
+
+	// 3. Same-origin srv.URL AND configured PUBLIC_BASE_URL Origin MUST both succeed.
+	ipHdr1 := http.Header{
+		"Origin":          []string{srv.URL},
+		"X-Forwarded-For": []string{"203.0.113.88"},
+	}
+	c1, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=800001&token=tok_cap_client_0001", ipHdr1)
+	if err != nil {
+		t.Fatalf("expected matching Origin to succeed: %v", err)
+	}
+	defer c1.Close()
+	_ = readMsgType(t, c1, "welcome")
+
+	ipHdr2 := http.Header{
+		"Origin":          []string{"https://drop.example.com"},
+		"X-Forwarded-For": []string{"203.0.113.88"},
+	}
+	c2, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=800002&token=tok_cap_client_0002", ipHdr2)
+	if err != nil {
+		t.Fatalf("expected PUBLIC_BASE_URL Origin to succeed: %v", err)
+	}
+	defer c2.Close()
+	_ = readMsgType(t, c2, "welcome")
+
+	// 4. Third distinct connection from SAME IP (203.0.113.88) exceeds cap=2 -> HTTP 429 Too Many Requests!
+	_, capResp, err := websocket.DefaultDialer.Dial(wsURL+"?id=800003&token=tok_cap_client_0003", ipHdr1)
+	if err == nil || capResp == nil || capResp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 3rd connection from same IP to hit 429 cap, err=%v resp=%+v", err, capResp)
+	}
+
+	// 5. Zombie-socket takeover of c1 (same id + same token) from SAME IP must STILL succeed at cap!
+	c1Resume, _, err := websocket.DefaultDialer.Dial(wsURL+"?id=800001&token=tok_cap_client_0001", ipHdr1)
+	if err != nil {
+		t.Fatalf("expected same-token takeover to bypass per-IP new-conn cap: %v", err)
+	}
+	defer c1Resume.Close()
+	wResume := readMsgType(t, c1Resume, "welcome")
+	if wResume.ID != "800001" {
+		t.Fatalf("expected resumed ID 800001, got %s", wResume.ID)
+	}
+}

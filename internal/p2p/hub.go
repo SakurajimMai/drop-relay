@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -22,9 +23,10 @@ const (
 	pingPeriod         = 25 * time.Second
 	enqueueWait        = 2 * time.Second
 	defaultGracePeriod = 180 * time.Second // 3-minute mobile screen-off / Wi-Fi sleep grace window
-	maxGraceQueueLen   = 96
-	sendBufferCap      = 512
-	maxMessageSize     = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
+	maxGraceQueueLen       = 96
+	sendBufferCap          = 512
+	maxMessageSize         = 256 * 1024 // 256 KB max frame (supports WebRTC SDP + base64 fallback chunks)
+	defaultMaxWSConnsPerIP = 32
 )
 
 // PeerInfo describes an online peer visible in LAN discovery or pairing events.
@@ -60,6 +62,7 @@ type client struct {
 	id            string
 	token         string
 	nickname      string
+	clientIP      string
 	lanGroup      string
 	discoverable  bool
 	autoPair      bool
@@ -94,23 +97,128 @@ type Hub struct {
 	clients        map[string]*client
 	grace          map[string]*graceSession
 	reconnectGrace time.Duration
+	maxConnsPerIP  int
+	publicOrigin   string
 	upgrader       websocket.Upgrader
 }
 
-// NewHub creates a new P2P signaling hub.
+// NewHub creates a new P2P signaling hub with CSWSH origin verification and per-IP connection limits.
 func NewHub() *Hub {
-	return &Hub{
+	h := &Hub{
 		clients:        make(map[string]*client),
 		grace:          make(map[string]*graceSession),
 		reconnectGrace: defaultGracePeriod,
-		upgrader: websocket.Upgrader{
-			ReadBufferSize:  32 * 1024,
-			WriteBufferSize: 32 * 1024,
-			CheckOrigin: func(r *http.Request) bool {
-				return true
-			},
-		},
+		maxConnsPerIP:  defaultMaxWSConnsPerIP,
 	}
+	h.upgrader = websocket.Upgrader{
+		ReadBufferSize:  32 * 1024,
+		WriteBufferSize: 32 * 1024,
+		CheckOrigin:     h.checkOrigin,
+	}
+	return h
+}
+
+// SetPublicBaseURL configures an optional canonical public origin URL (e.g. PUBLIC_BASE_URL)
+// permitted during WebSocket Origin verification behind reverse proxies.
+func (h *Hub) SetPublicBaseURL(rawURL string) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	var norm string
+	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+		norm = normalizeOriginHostPort(u.Scheme, u.Host)
+	}
+	h.mu.Lock()
+	h.publicOrigin = norm
+	h.mu.Unlock()
+}
+
+// SetMaxConnsPerIP configures the maximum concurrent WebSocket signaling connections allowed per client IP
+// (0 disables the per-IP limit).
+func (h *Hub) SetMaxConnsPerIP(limit int) {
+	h.mu.Lock()
+	h.maxConnsPerIP = limit
+	h.mu.Unlock()
+}
+
+func normalizeOriginHostPort(scheme, hostPort string) string {
+	hp := strings.ToLower(strings.TrimSpace(hostPort))
+	if hp == "" {
+		return ""
+	}
+	s := strings.ToLower(strings.TrimSpace(scheme))
+	host, port, err := net.SplitHostPort(hp)
+	if err != nil {
+		// No explicit port; attach default port for scheme
+		host = strings.Trim(hp, "[]")
+		if s == "https" {
+			return net.JoinHostPort(host, "443")
+		}
+		return net.JoinHostPort(host, "80")
+	}
+	host = strings.Trim(host, "[]")
+	if port == "" {
+		if s == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(host, port)
+}
+
+func (h *Hub) checkOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		// Non-browser WebSocket clients do not send an Origin header.
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	originHP := normalizeOriginHostPort(u.Scheme, u.Host)
+	if originHP == "" {
+		return false
+	}
+
+	h.mu.RLock()
+	pubOrigin := h.publicOrigin
+	h.mu.RUnlock()
+	if pubOrigin != "" && originHP == pubOrigin {
+		return true
+	}
+
+	reqScheme := "http"
+	if r.TLS != nil {
+		reqScheme = "https"
+	}
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if rh, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = rh
+	}
+	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
+	trustProxy := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
+
+	if trustProxy {
+		if xfp := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); xfp == "https" || xfp == "http" {
+			reqScheme = xfp
+		}
+		if xfh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfh != "" {
+			if originHP == normalizeOriginHostPort(reqScheme, xfh) || originHP == normalizeOriginHostPort(u.Scheme, xfh) {
+				return true
+			}
+		}
+	}
+
+	if reqHost := strings.TrimSpace(r.Host); reqHost != "" {
+		if originHP == normalizeOriginHostPort(reqScheme, reqHost) {
+			return true
+		}
+		// Behind TLS-terminating proxy that forwards Host without X-Forwarded-Proto
+		if trustProxy && !strings.Contains(reqHost, ":") && originHP == normalizeOriginHostPort(u.Scheme, reqHost) {
+			return true
+		}
+	}
+	return false
 }
 
 // OnlineCount returns the number of currently connected P2P devices.
@@ -155,13 +263,45 @@ func parseBoolQuery(raw string, defaultVal bool) (val bool, explicit bool) {
 
 // HandleWS upgrades HTTP requests to WebSocket for P2P signaling.
 func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
-	conn, err := h.upgrader.Upgrade(w, r, nil)
-	if err != nil {
+	if !h.checkOrigin(r) {
+		http.Error(w, "Forbidden WebSocket Origin", http.StatusForbidden)
 		return
 	}
 
 	reqID := strings.TrimSpace(r.URL.Query().Get("id"))
 	reqToken := sanitizeToken(r.URL.Query().Get("token"))
+	clientIP := extractWSClientIP(r)
+
+	h.mu.RLock()
+	maxPerIP := h.maxConnsPerIP
+	if maxPerIP > 0 && clientIP != "" {
+		isTakeover := false
+		if isSixDigits(reqID) {
+			if old, active := h.clients[reqID]; active && constantTimeTokenMatch(old.token, reqToken) {
+				isTakeover = true
+			}
+		}
+		if !isTakeover {
+			activeForIP := 0
+			for _, existing := range h.clients {
+				if existing.clientIP == clientIP {
+					activeForIP++
+				}
+			}
+			if activeForIP >= maxPerIP {
+				h.mu.RUnlock()
+				http.Error(w, "Too Many P2P WebSocket Connections From This IP", http.StatusTooManyRequests)
+				return
+			}
+		}
+	}
+	h.mu.RUnlock()
+
+	conn, err := h.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+
 	nickname := sanitizeNickname(r.URL.Query().Get("nickname"))
 	discoverable, hasExplicitDiscover := parseBoolQuery(r.URL.Query().Get("discover"), true)
 	autoPair, hasExplicitAutoPair := parseBoolQuery(r.URL.Query().Get("autopair"), false)
@@ -268,6 +408,7 @@ func (h *Hub) HandleWS(w http.ResponseWriter, r *http.Request) {
 		id:           assignedID,
 		token:        reqToken,
 		nickname:     nickname,
+		clientIP:     clientIP,
 		lanGroup:     lanGroup,
 		discoverable: discoverable,
 		autoPair:     autoPair,
@@ -1034,6 +1175,38 @@ func sanitizeNickname(s string) string {
 		runes = runes[:16]
 	}
 	return string(runes)
+}
+
+func extractWSClientIP(r *http.Request) string {
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = h
+	}
+	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
+	trustForwarded := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
+
+	ipStr := ""
+	if trustForwarded {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
+		}
+		if ipStr == "" {
+			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+				ipStr = xri
+			}
+		}
+	}
+	if ipStr == "" {
+		ipStr = remoteHost
+	}
+	if host, _, err := net.SplitHostPort(ipStr); err == nil {
+		ipStr = host
+	}
+	ip := net.ParseIP(strings.Trim(ipStr, "[]"))
+	if ip == nil {
+		return strings.TrimSpace(ipStr)
+	}
+	return ip.String()
 }
 
 func deriveLANGroup(r *http.Request) string {

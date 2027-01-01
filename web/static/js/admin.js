@@ -2263,6 +2263,7 @@
                   <span class="engine-tag" title="存储后端: ${escapeHtml(stMeta.name)}">${viIcon('server', 11)}<span>${escapeHtml(stMeta.code)}</span></span>
                   ${it.burn_after_read ? `<span class="prop-tag burn">${viIcon('flame', 11)}<span>阅后即焚</span></span>` : ''}
                   ${it.has_password ? `<span class="prop-tag lock">${viIcon('lock', 11)}<span>密码保护</span></span>` : ''}
+                  ${it.e2ee ? `<span class="prop-tag lock">${viIcon('shield', 11)}<span>零知识加密</span></span>` : ''}
                   ${it.burned ? `<span class="prop-tag burned">${viIcon('alert', 11)}<span>已触发焚毁</span></span>` : ''}
                 </div>
 
@@ -3092,6 +3093,9 @@
     setVal('polIpMaxActiveItems', pol.ip_max_active_items ?? 30);
     setVal('polIpMaxActiveMB', pol.ip_max_active_mb ?? 6144);
     setVal('polIpUploadMaxMB', pol.ip_upload_max_mb ?? 10240);
+    setVal('polPinCodeMode', pol.pin_code_mode || '4d');
+    setVal('polIpExtractFailLimit', pol.ip_extract_fail_limit ?? 15);
+    setVal('polIpExtractWindowSeconds', pol.ip_extract_window_seconds ?? 60);
     setVal('polFeedbackMaxChars', pol.feedback_max_chars ?? 1000);
     setVal('polFeedbackIpLimitCount', pol.feedback_ip_limit_count ?? 5);
     setVal('polFeedbackIpWindowSeconds', pol.feedback_ip_window_seconds ?? 600);
@@ -3128,6 +3132,9 @@
       ip_max_active_items: intVal('polIpMaxActiveItems'),
       ip_max_active_mb: intVal('polIpMaxActiveMB'),
       ip_upload_max_mb: intVal('polIpUploadMaxMB'),
+      pin_code_mode: (document.getElementById('polPinCodeMode')?.value || '4d').trim(),
+      ip_extract_fail_limit: intVal('polIpExtractFailLimit'),
+      ip_extract_window_seconds: intVal('polIpExtractWindowSeconds'),
       feedback_enabled: state.policy ? state.policy.feedback_enabled !== false : Boolean(state.feedbackEnabled),
       feedback_auto_public: state.policy ? state.policy.feedback_auto_public !== false : Boolean(state.feedbackAutoPublic),
       feedback_max_chars: intVal('polFeedbackMaxChars'),

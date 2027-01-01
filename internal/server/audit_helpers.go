@@ -54,12 +54,19 @@ func (s *Server) logRelayError(r *http.Request, action, target string, err error
 	}
 	if errors.Is(err, store.ErrRateLimited) {
 		ip := admin.ClientIP(r)
-		if shouldLog, suppressed := s.store.ShouldAuditRateLimit(ip); shouldLog {
-			reason := "rate_limited"
-			var rlErr *store.RateLimitError
-			if errors.As(err, &rlErr) && rlErr.Reason != "" {
-				reason = rlErr.Reason
-			}
+		reason := "rate_limited"
+		var rlErr *store.RateLimitError
+		if errors.As(err, &rlErr) && rlErr.Reason != "" {
+			reason = rlErr.Reason
+		}
+		var shouldLog bool
+		var suppressed int
+		if reason == store.RateLimitReasonExtractBruteForce || reason == store.RateLimitReasonItemPasswordLocked {
+			shouldLog, suppressed = s.store.ShouldAuditExtractRateLimit(ip)
+		} else {
+			shouldLog, suppressed = s.store.ShouldAuditRateLimit(ip)
+		}
+		if shouldLog {
 			detail := fmt.Sprintf("reason=%s, suppressed=%d", reason, suppressed)
 			s.logAudit(r, audit.CategorySecurity, audit.ActionRelayRateLimited, audit.ActorPublic, target, audit.StatusFailed, detail)
 		}
