@@ -333,6 +333,12 @@ func (r *ctxFileReader) Read(p []byte) (int, error) {
 	return r.File.Read(p)
 }
 
+// OSFile exposes the underlying *os.File to HTTP download handlers so net/http ServeContent
+// can engage kernel-level sendfile(2) zero-copy DMA directly to the TCP socket.
+func (r *ctxFileReader) OSFile() *os.File {
+	return r.File
+}
+
 // SecureWipeAndRemoveFile overwrites regular file contents with zeros (full overwrite up to 4MB;
 // head+tail 512KB overwrite for >4MB files), syncs to disk, and unlinks the file.
 func SecureWipeAndRemoveFile(path string) error {

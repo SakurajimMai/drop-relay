@@ -9,9 +9,19 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/ssh"
 )
+
+const storageCopyBufSize = 512 * 1024
+
+var storageCopyBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, storageCopyBufSize)
+		return &b
+	},
+}
 
 // BackendType identifies one of the supported storage backends.
 type BackendType string
@@ -322,7 +332,9 @@ func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) (int64, 
 	if src == nil {
 		return 0, nil
 	}
-	buf := make([]byte, 64*1024)
+	bufPtr := storageCopyBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer storageCopyBufPool.Put(bufPtr)
 	var written int64
 	for {
 		if err := ctx.Err(); err != nil {

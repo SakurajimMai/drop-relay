@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -44,7 +45,16 @@ const (
 
 	// MaxConcurrentSessionsPerIP bounds open incomplete chunked sessions from a single client IP.
 	MaxConcurrentSessionsPerIP = 6
+
+	chunkStreamIOBufSize = 512 * 1024
 )
+
+var chunkIOBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, chunkStreamIOBufSize)
+		return &b
+	},
+}
 
 var (
 	ErrUploadSessionNotFound  = errors.New("分片上传会话不存在、已过期或已清理")
@@ -725,13 +735,18 @@ func (s *Store) WriteUploadChunk(
 		return ChunkedSessionView{}, fmt.Errorf("定位分片写入偏移失败: %w", err)
 	}
 
+	bufPtr := chunkIOBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer chunkIOBufPool.Put(bufPtr)
+
+	diskWriter := bufio.NewWriterSize(partFile, chunkStreamIOBufSize)
 	rollbackToOffset := func() {
+		diskWriter.Reset(io.Discard)
 		_ = partFile.Truncate(offset)
 		fs.HashState = prevHashState
 		fs.ReceivedBytes = offset
 	}
 
-	buf := make([]byte, 64*1024)
 	var written int64
 	var sniffBuf [512]byte
 	sniffN := 0
@@ -777,7 +792,7 @@ func (s *Store) WriteUploadChunk(
 					}
 				}
 			}
-			if _, wErr := partFile.Write(buf[:n]); wErr != nil {
+			if _, wErr := diskWriter.Write(buf[:n]); wErr != nil {
 				rollbackToOffset()
 				return ChunkedSessionView{}, fmt.Errorf("写入分片暂存磁盘失败: %w", wErr)
 			}
@@ -813,6 +828,10 @@ func (s *Store) WriteUploadChunk(
 				ReceivedBytes: fs.ReceivedBytes,
 				Cause:         streamReadErr,
 			}
+		}
+		if fErr := diskWriter.Flush(); fErr != nil {
+			rollbackToOffset()
+			return ChunkedSessionView{}, fmt.Errorf("刷写分片断点缓冲失败: %w", fErr)
 		}
 		// Preserve already-flushed partial bytes so weak-network retries never re-upload them!
 		newOffset := offset + written
@@ -857,6 +876,10 @@ func (s *Store) WriteUploadChunk(
 		}
 	}
 
+	if err := diskWriter.Flush(); err != nil {
+		rollbackToOffset()
+		return ChunkedSessionView{}, fmt.Errorf("刷写分片暂存磁盘失败: %w", err)
+	}
 	newOffset := offset + written
 	if err := partFile.Truncate(newOffset); err != nil {
 		rollbackToOffset()

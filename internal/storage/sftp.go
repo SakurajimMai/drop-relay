@@ -233,7 +233,12 @@ func (d *sftpDriver) dialSession(ctx context.Context) (*sftpSession, error) {
 	_ = rawConn.SetDeadline(time.Time{})
 
 	sshClient := ssh.NewClient(sshConn, chans, reqs)
-	sftpClient, err := sftp.NewClient(sshClient)
+	sftpClient, err := sftp.NewClient(
+		sshClient,
+		sftp.UseConcurrentWrites(true),
+		sftp.UseConcurrentReads(true),
+		sftp.MaxConcurrentRequestsPerFile(64),
+	)
 	if err != nil {
 		_ = sshClient.Close()
 		return nil, fmt.Errorf("初始化 SFTP 子系统失败: %w", err)

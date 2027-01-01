@@ -2,6 +2,8 @@ package server
 
 import (
 	"archive/zip"
+	"bufio"
+	"compress/flate"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -15,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"vitoolbox/internal/admin"
@@ -23,7 +26,44 @@ import (
 	"vitoolbox/internal/store"
 )
 
-const errMaintenanceUploadDisabled = "系统当前处于维护模式，暂停新文件上传"
+const (
+	errMaintenanceUploadDisabled = "系统当前处于维护模式，暂停新文件上传"
+	relayStreamIOBufSize         = 512 * 1024
+	ipQuotaCheckStrideBytes      = 512 * 1024
+)
+
+var relayIOBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, relayStreamIOBufSize)
+		return &b
+	},
+}
+
+var fastFlateWriterPool = sync.Pool{
+	New: func() any {
+		fw, _ := flate.NewWriter(io.Discard, flate.BestSpeed)
+		return fw
+	},
+}
+
+type pooledFlateWriter struct {
+	fw *flate.Writer
+}
+
+func (p *pooledFlateWriter) Write(b []byte) (int, error) {
+	return p.fw.Write(b)
+}
+
+func (p *pooledFlateWriter) Close() error {
+	if p.fw == nil {
+		return nil
+	}
+	err := p.fw.Close()
+	p.fw.Reset(io.Discard)
+	fastFlateWriterPool.Put(p.fw)
+	p.fw = nil
+	return err
+}
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -165,7 +205,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var totalBytes int64
-	buf := make([]byte, 64*1024)
+	var lastIPCheckedBytes int64
+	bufPtr := relayIOBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer relayIOBufPool.Put(bufPtr)
 
 	for {
 		part, err := mr.NextPart()
@@ -273,6 +316,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tmpPath := tmpFile.Name()
+		tmpWriter := bufio.NewWriterSize(tmpFile, relayStreamIOBufSize)
 
 		hasher := sha256.New()
 		var fileSize int64
@@ -309,16 +353,19 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 						map[string]any{"max_batch_mb": pol.MaxBatchMB, "max_batch_bytes": maxBatchSize})
 					return
 				}
-				if ipErr := s.store.CheckIPCreateWithBytes(clientIP, totalBytes); ipErr != nil {
-					_ = tmpFile.Close()
-					_ = os.Remove(tmpPath)
-					_ = part.Close()
-					s.logRelayError(r, audit.ActionRelayCreate, "upload", ipErr)
-					writeStoreErr(w, ipErr)
-					return
+				if lastIPCheckedBytes == 0 || totalBytes-lastIPCheckedBytes >= ipQuotaCheckStrideBytes {
+					if ipErr := s.store.CheckIPCreateWithBytes(clientIP, totalBytes); ipErr != nil {
+						_ = tmpFile.Close()
+						_ = os.Remove(tmpPath)
+						_ = part.Close()
+						s.logRelayError(r, audit.ActionRelayCreate, "upload", ipErr)
+						writeStoreErr(w, ipErr)
+						return
+					}
+					lastIPCheckedBytes = totalBytes
 				}
 
-				if _, wErr := tmpFile.Write(buf[:n]); wErr != nil {
+				if _, wErr := tmpWriter.Write(buf[:n]); wErr != nil {
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					_ = part.Close()
@@ -346,6 +393,24 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 					"请检查网络稳定性后重新上传", nil)
 				return
 			}
+		}
+		if totalBytes > lastIPCheckedBytes {
+			if ipErr := s.store.CheckIPCreateWithBytes(clientIP, totalBytes); ipErr != nil {
+				_ = tmpFile.Close()
+				_ = os.Remove(tmpPath)
+				_ = part.Close()
+				s.logRelayError(r, audit.ActionRelayCreate, "upload", ipErr)
+				writeStoreErr(w, ipErr)
+				return
+			}
+			lastIPCheckedBytes = totalBytes
+		}
+		if fErr := tmpWriter.Flush(); fErr != nil {
+			_ = tmpFile.Close()
+			_ = os.Remove(tmpPath)
+			_ = part.Close()
+			writeAPIError(w, http.StatusInternalServerError, ErrCodeStorageError, "写入暂存区失败", "", nil)
+			return
 		}
 		_ = tmpFile.Close()
 		_ = part.Close()
@@ -766,6 +831,10 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", formatContentDisposition(dispType, entry.Name))
 
+	if u, ok := rc.(interface{ OSFile() *os.File }); ok && u.OSFile() != nil {
+		http.ServeContent(w, r, entry.Name, time.Now(), u.OSFile())
+		return
+	}
 	if rs, ok := rc.(io.ReadSeeker); ok {
 		http.ServeContent(w, r, entry.Name, time.Now(), rs)
 		return
@@ -776,7 +845,9 @@ func (s *Server) handleDownloadSingle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, rc)
+		bufPtr := relayIOBufPool.Get().(*[]byte)
+		defer relayIOBufPool.Put(bufPtr)
+		_, _ = io.CopyBuffer(w, rc, *bufPtr)
 	}
 }
 
@@ -868,13 +939,22 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", formatContentDisposition("attachment", zipName))
 
 	zw := zip.NewWriter(w)
+	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		fw := fastFlateWriterPool.Get().(*flate.Writer)
+		fw.Reset(out)
+		return &pooledFlateWriter{fw: fw}, nil
+	})
 	defer zw.Close()
+
+	bufPtr := relayIOBufPool.Get().(*[]byte)
+	copyBuf := *bufPtr
+	defer relayIOBufPool.Put(bufPtr)
 
 	usedNames := make(map[string]int)
 	for _, rf := range files {
 		entryName := uniqueZipName(rf.Entry.Name, usedNames)
 		method := zip.Deflate
-		if isAlreadyCompressed(entryName, rf.Entry.MimeType) {
+		if view.E2EE || isAlreadyCompressed(entryName, rf.Entry.MimeType) {
 			method = zip.Store
 		}
 		fh := &zip.FileHeader{
@@ -890,7 +970,7 @@ func (s *Server) handleDownloadZIP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		_, _ = io.Copy(fw, src)
+		_, _ = io.CopyBuffer(fw, src, copyBuf)
 		_ = src.Close()
 	}
 }
@@ -958,8 +1038,12 @@ func isAlreadyCompressed(name, mimeType string) bool {
 	}
 	ext := strings.ToLower(filepath.Ext(name))
 	switch ext {
-	case ".zip", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".apk", ".jar",
-		".docx", ".xlsx", ".pptx", ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mp3":
+	case ".drvault", ".zip", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".lz4", ".br", ".7z", ".rar",
+		".apk", ".ipa", ".jar", ".whl", ".nupkg", ".deb", ".rpm", ".iso", ".dmg", ".img",
+		".docx", ".xlsx", ".pptx", ".pdf", ".woff", ".woff2",
+		".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic",
+		".mp4", ".mkv", ".mov", ".avi", ".webm", ".ts", ".m4v",
+		".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus":
 		return true
 	}
 	return false

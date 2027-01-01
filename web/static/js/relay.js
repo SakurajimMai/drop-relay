@@ -34,7 +34,9 @@
   };
 
   const CHUNK_UPLOAD_THRESHOLD = 4 * 1024 * 1024; // >= 4 MiB automatically uses chunked resumable upload
-  const DEFAULT_CLIENT_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB per chunk (256 chunks for 2 GB)
+  const DEFAULT_CLIENT_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB initial slice
+  const MAX_ADAPTIVE_CHUNK_SIZE = 32 * 1024 * 1024; // 32 MiB adaptive max slice on high-bandwidth links (matches server MaxUploadChunkSize)
+  const PROGRESS_UI_INTERVAL_MS = 60;
   const MAX_AUTO_CHUNK_RETRIES = 5;
   const UPLOAD_SESSIONS_STORAGE_KEY = 'droprelay_upload_sessions_v1';
 
@@ -1290,7 +1292,7 @@
             kind,
             fingerprint: fp,
             label: batchLabel,
-            totalSize,
+            totalSize: session.totalSize || totalBytes,
             receivedBytes: computeConfirmedBytes(),
             fileCount: filesSnapshot.length,
             e2ee: isE2eeSession,
@@ -1306,9 +1308,8 @@
           resetSpeedWindow(computeConfirmedBytes());
           renderProgressState(computeConfirmedBytes(), session.chunkSize, 'uploading');
 
-          // 3. Stream chunks sequentially with instant mid-chunk resume & exponential backoff retry
-          const uploadSingleChunk = async (fileIdx, fileObj, offset, end) => {
-            let payloadSlice;
+          // 3. High-throughput chunked upload with double-buffered read/E2EE prefetch, adaptive 8->32 MiB sizing & instant mid-chunk resume
+          const prepareChunkPayload = async (fileIdx, fileObj, offset, end) => {
             if (isE2eeSession) {
               const encBytes = await window.ViE2EE.readEncryptedRange(
                 sessionE2eeKeyObj.keyBytes,
@@ -1317,13 +1318,23 @@
                 offset,
                 end
               );
-              payloadSlice = new Blob([encBytes], { type: 'application/octet-stream' });
-            } else {
-              payloadSlice = fileObj.slice(offset, end);
+              return new Blob([encBytes], { type: 'application/octet-stream' });
             }
+            // Materializing the next slice into memory while the current XHR flies overlaps disk I/O with network upload
+            const slice = fileObj.slice(offset, end);
+            if (typeof slice.arrayBuffer === 'function') {
+              const ab = await slice.arrayBuffer();
+              return new Blob([ab], { type: 'application/octet-stream' });
+            }
+            return slice;
+          };
+
+          const sendPreparedChunk = (fileIdx, offset, payloadSlice, activeChunkSize) => {
             if (ctrl.cancelled || ctrl.disposed) {
-              return { status: 0, body: null, networkErr: false, aborted: true };
+              return Promise.resolve({ status: 0, body: null, networkErr: false, aborted: true, elapsedMs: 0 });
             }
+            const startedMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            let lastProgUiMs = 0;
             return new Promise((resolve) => {
               const xhr = new XMLHttpRequest();
               ctrl.activeXhr = xhr;
@@ -1333,23 +1344,27 @@
 
               xhr.upload.onprogress = (e) => {
                 if (!e.lengthComputable || ctrl.paused || ctrl.cancelled || ctrl.disposed) return;
+                const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                if (e.loaded < e.total && nowMs - lastProgUiMs < PROGRESS_UI_INTERVAL_MS) return;
+                lastProgUiMs = nowMs;
                 const liveTotal = computeConfirmedBytes(fileIdx, offset + e.loaded);
-                renderProgressState(liveTotal, session.chunkSize, 'uploading');
+                renderProgressState(liveTotal, activeChunkSize, 'uploading');
               };
 
               xhr.onload = () => {
                 if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
                 let body = null;
                 try { body = JSON.parse(xhr.responseText); } catch (_) {}
-                resolve({ status: xhr.status, body, networkErr: false, aborted: false });
+                const elapsedMs = Math.max(1, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedMs);
+                resolve({ status: xhr.status, body, networkErr: false, aborted: false, elapsedMs });
               };
               xhr.onerror = () => {
                 if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
-                resolve({ status: 0, body: null, networkErr: true, aborted: false });
+                resolve({ status: 0, body: null, networkErr: true, aborted: false, elapsedMs: 0 });
               };
               xhr.onabort = () => {
                 if (ctrl.activeXhr === xhr) ctrl.activeXhr = null;
-                resolve({ status: 0, body: null, networkErr: false, aborted: true });
+                resolve({ status: 0, body: null, networkErr: false, aborted: true, elapsedMs: 0 });
               };
               xhr.send(payloadSlice);
             });
@@ -1357,6 +1372,10 @@
 
           const uploadAllMissingChunks = async () => {
             let retryAttempt = 0;
+            const baseChunkSize = Math.max(1024 * 1024, Math.min(MAX_ADAPTIVE_CHUNK_SIZE, Number(session.chunkSize || DEFAULT_CLIENT_CHUNK_SIZE)));
+            let adaptiveChunkSize = baseChunkSize;
+            let prefetched = null; // { fileIdx, offset, end, promise }
+
             for (let fileIdx = 0; fileIdx < filesSnapshot.length; fileIdx++) {
               const fileObj = filesSnapshot[fileIdx];
               const targetSize = wireFileSizes[fileIdx];
@@ -1367,34 +1386,85 @@
               while (Number(session.files[fileIdx].received_bytes || 0) < targetSize) {
                 if (ctrl.cancelled || ctrl.disposed) return false;
                 if (ctrl.paused) {
+                  prefetched = null;
                   await waitUntilUnpausedOrDelay(0);
                   if (ctrl.cancelled || ctrl.disposed) return false;
                   await syncSessionStatusFromServer();
+                  adaptiveChunkSize = baseChunkSize;
                   resetSpeedWindow(computeConfirmedBytes());
                   continue;
                 }
 
                 const offset = Number(session.files[fileIdx].received_bytes || 0);
                 if (offset >= targetSize) break;
-                const end = Math.min(targetSize, offset + session.chunkSize);
 
-                const res = await uploadSingleChunk(fileIdx, fileObj, offset, end);
+                let end;
+                let payloadPromise;
+                if (prefetched && prefetched.fileIdx === fileIdx && prefetched.offset === offset) {
+                  end = prefetched.end;
+                  payloadPromise = prefetched.promise;
+                  prefetched = null;
+                } else {
+                  prefetched = null;
+                  end = Math.min(targetSize, offset + adaptiveChunkSize);
+                  payloadPromise = prepareChunkPayload(fileIdx, fileObj, offset, end);
+                }
+
+                let payloadSlice;
+                try {
+                  payloadSlice = await payloadPromise;
+                } catch (readErr) {
+                  cleanupController(true);
+                  ViApp.toast(readErr?.message || '读取本地文件分片失败', 'error');
+                  return false;
+                }
+                if (ctrl.cancelled || ctrl.disposed) return false;
+
+                // Double-buffer prefetch: prepare the NEXT chunk on disk / WebCrypto while the current XHR uploads over the network!
+                if (!ctrl.paused && end < targetSize) {
+                  const nextEnd = Math.min(targetSize, end + adaptiveChunkSize);
+                  const nextProm = prepareChunkPayload(fileIdx, fileObj, end, nextEnd);
+                  nextProm.catch(() => {});
+                  prefetched = { fileIdx, offset: end, end: nextEnd, promise: nextProm };
+                } else if (!ctrl.paused && fileIdx + 1 < filesSnapshot.length) {
+                  const nfIdx = fileIdx + 1;
+                  const nfTarget = wireFileSizes[nfIdx];
+                  const nfOffset = Number(session.files[nfIdx]?.received_bytes || 0);
+                  if (nfOffset < nfTarget) {
+                    const nfEnd = Math.min(nfTarget, nfOffset + adaptiveChunkSize);
+                    const nextProm = prepareChunkPayload(nfIdx, filesSnapshot[nfIdx], nfOffset, nfEnd);
+                    nextProm.catch(() => {});
+                    prefetched = { fileIdx: nfIdx, offset: nfOffset, end: nfEnd, promise: nextProm };
+                  }
+                }
+
+                const res = await sendPreparedChunk(fileIdx, offset, payloadSlice, adaptiveChunkSize);
                 if (ctrl.cancelled || ctrl.disposed) return false;
 
                 if (res.aborted) {
                   // Triggered by user Pause; loop top will wait on pause gate
+                  prefetched = null;
                   continue;
                 }
 
                 if (res.status >= 200 && res.status < 300 && res.body && res.body.ok) {
                   retryAttempt = 0;
+                  const sentLen = end - offset;
+                  if (sentLen >= adaptiveChunkSize * 0.9 && res.elapsedMs > 0 && res.elapsedMs < 1300 && adaptiveChunkSize < MAX_ADAPTIVE_CHUNK_SIZE) {
+                    adaptiveChunkSize = Math.min(MAX_ADAPTIVE_CHUNK_SIZE, adaptiveChunkSize * 2);
+                  } else if (res.elapsedMs > 3800 && adaptiveChunkSize > baseChunkSize) {
+                    adaptiveChunkSize = Math.max(baseChunkSize, Math.floor(adaptiveChunkSize / 2));
+                  }
                   const newFileOffset = Number(res.body.file_received_bytes ?? end);
                   session.files[fileIdx].received_bytes = newFileOffset;
                   session.receivedBytes = computeConfirmedBytes();
                   updateSavedUploadProgress(session.uploadId, session.receivedBytes, res.body.expires_at);
-                  renderProgressState(session.receivedBytes, session.chunkSize, 'uploading');
+                  renderProgressState(session.receivedBytes, adaptiveChunkSize, 'uploading');
                   continue;
                 }
+
+                prefetched = null;
+                adaptiveChunkSize = baseChunkSize;
 
                 // Server already has a different offset (e.g. previous chunk succeeded before response dropped)
                 if (res.status === 409 && res.body && res.body.error_code === 'UPLOAD_OFFSET_MISMATCH') {
@@ -1621,8 +1691,12 @@
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/relay/upload?kind=${kind}${isE2ee ? '&e2ee=1' : ''}`, true);
 
+        let lastMpProgMs = 0;
         xhr.upload.onprogress = (e) => {
           if (!e.lengthComputable) return;
+          const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (e.loaded < e.total && nowMs - lastMpProgMs < PROGRESS_UI_INTERVAL_MS) return;
+          lastMpProgMs = nowMs;
           const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
           const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
           const speed = ViApp.formatBytes(e.loaded / elapsedSec) + '/s';

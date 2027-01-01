@@ -171,8 +171,11 @@ func newS3Driver(cfg StorageConfig) (*s3Driver, error) {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          64,
-		MaxIdleConnsPerHost:   32,
+		MaxIdleConns:          128,
+		MaxIdleConnsPerHost:   64,
+		MaxConnsPerHost:       64,
+		WriteBufferSize:       256 * 1024,
+		ReadBufferSize:        256 * 1024,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   8 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
@@ -250,6 +253,7 @@ func (d *s3Driver) Put(ctx context.Context, objectKey string, r io.Reader, size 
 
 	_, err = d.client.PutObject(ctx, d.resolved.Bucket, fullKey, r, size, minio.PutObjectOptions{
 		ContentType: ct,
+		NumThreads:  4,
 	})
 	if err != nil {
 		return mapS3Error(err)

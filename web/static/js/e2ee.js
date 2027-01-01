@@ -326,8 +326,23 @@
   // ================= Unified AES-256-GCM Dispatch =================
 
   let forceFallbackForTest = false;
+  const subtleKeyCache = typeof WeakMap === 'function' ? new WeakMap() : null;
 
-  async function importSubtleKey(keyBytes, usage) {
+  function importSubtleKey(keyBytes, usage) {
+    if (subtleKeyCache && keyBytes && typeof keyBytes === 'object') {
+      let entry = subtleKeyCache.get(keyBytes);
+      if (!entry) {
+        entry = {};
+        subtleKeyCache.set(keyBytes, entry);
+      }
+      if (!entry[usage]) {
+        entry[usage] = getCryptoObj().subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [usage]).catch((err) => {
+          delete entry[usage];
+          throw err;
+        });
+      }
+      return entry[usage];
+    }
     return getCryptoObj().subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [usage]);
   }
 
@@ -561,25 +576,38 @@
       cursor = takeEnd;
     }
 
-    // 2. Segment overlaps
-    while (cursor < end) {
-      const bodyOffset = cursor - FILE_HEADER_BYTES;
-      const segIdx = Math.min(totalSegs - 1, Math.floor(bodyOffset / ENC_SEG_BYTES));
-      const segEncStart = FILE_HEADER_BYTES + segIdx * ENC_SEG_BYTES;
-      const plainStart = segIdx * PLAIN_SEG_BYTES;
-      const plainEnd = Math.min(plainSize, plainStart + PLAIN_SEG_BYTES);
+    // 2. Segment overlaps — single combined disk read + parallel multi-segment WebCrypto AES-GCM
+    if (cursor < end) {
+      const firstBodyOffset = cursor - FILE_HEADER_BYTES;
+      const lastBodyOffset = (end - 1) - FILE_HEADER_BYTES;
+      const firstSegIdx = Math.min(totalSegs - 1, Math.floor(firstBodyOffset / ENC_SEG_BYTES));
+      const lastSegIdx = Math.min(totalSegs - 1, Math.floor(lastBodyOffset / ENC_SEG_BYTES));
+      const batchPlainStart = firstSegIdx * PLAIN_SEG_BYTES;
+      const batchPlainEnd = Math.min(plainSize, (lastSegIdx + 1) * PLAIN_SEG_BYTES);
+      const batchPlain = await readBlobBytes(fileObj.slice(batchPlainStart, batchPlainEnd));
 
-      const plainBytes = await readBlobBytes(fileObj.slice(plainStart, plainEnd));
-      const segIV = deriveSegmentIV(baseNonce, segIdx);
-      const segAAD = buildSegmentAAD(segIdx, segIdx === totalSegs - 1);
-      const encSeg = await encryptGCM(keyBytes, segIV, plainBytes, segAAD);
+      const segJobs = [];
+      for (let segIdx = firstSegIdx; segIdx <= lastSegIdx; segIdx++) {
+        const relStart = segIdx * PLAIN_SEG_BYTES - batchPlainStart;
+        const relEnd = Math.min(batchPlain.length, relStart + PLAIN_SEG_BYTES);
+        const plainBytes = batchPlain.subarray(relStart, relEnd);
+        const segIV = deriveSegmentIV(baseNonce, segIdx);
+        const segAAD = buildSegmentAAD(segIdx, segIdx === totalSegs - 1);
+        segJobs.push(encryptGCM(keyBytes, segIV, plainBytes, segAAD));
+      }
+      const encryptedSegs = await Promise.all(segJobs);
 
-      const localStart = cursor - segEncStart;
-      const localEnd = Math.min(encSeg.length, end - segEncStart);
-      const slice = encSeg.subarray(localStart, localEnd);
-      out.set(slice, writePos);
-      writePos += slice.length;
-      cursor += slice.length;
+      for (let i = 0; i < encryptedSegs.length && cursor < end; i++) {
+        const segIdx = firstSegIdx + i;
+        const segEncStart = FILE_HEADER_BYTES + segIdx * ENC_SEG_BYTES;
+        const encSeg = encryptedSegs[i];
+        const localStart = Math.max(0, cursor - segEncStart);
+        const localEnd = Math.min(encSeg.length, end - segEncStart);
+        const slice = encSeg.subarray(localStart, localEnd);
+        out.set(slice, writePos);
+        writePos += slice.length;
+        cursor += slice.length;
+      }
     }
 
     return out;
@@ -601,22 +629,29 @@
       throw new Error('E2EE_TRUNCATED_STREAM');
     }
     const encSegFull = hdr.segPlainSize + GCM_TAG_BYTES;
-    const segments = [];
+    const segments = new Array(hdr.totalSegments);
     let offset = FILE_HEADER_BYTES;
     let totalPlain = 0;
+    const PARALLEL_BATCH = 4;
 
-    for (let segIdx = 0; segIdx < hdr.totalSegments; segIdx++) {
-      const isLast = segIdx === hdr.totalSegments - 1;
-      const segLen = isLast ? (u8.length - offset) : encSegFull;
-      if (segLen < GCM_TAG_BYTES) throw new Error('E2EE_TRUNCATED_STREAM');
-      const cipherSeg = u8.subarray(offset, offset + segLen);
-      offset += segLen;
-
-      const iv = deriveSegmentIV(hdr.baseNonce, segIdx);
-      const aad = buildSegmentAAD(segIdx, isLast);
-      const plainSeg = await decryptGCM(keyBytes, iv, cipherSeg, aad);
-      totalPlain += plainSeg.length;
-      segments.push(plainSeg);
+    for (let baseIdx = 0; baseIdx < hdr.totalSegments; baseIdx += PARALLEL_BATCH) {
+      const batchEnd = Math.min(hdr.totalSegments, baseIdx + PARALLEL_BATCH);
+      const jobs = [];
+      for (let segIdx = baseIdx; segIdx < batchEnd; segIdx++) {
+        const isLast = segIdx === hdr.totalSegments - 1;
+        const segLen = isLast ? (u8.length - offset) : encSegFull;
+        if (segLen < GCM_TAG_BYTES) throw new Error('E2EE_TRUNCATED_STREAM');
+        const cipherSeg = u8.subarray(offset, offset + segLen);
+        offset += segLen;
+        const iv = deriveSegmentIV(hdr.baseNonce, segIdx);
+        const aad = buildSegmentAAD(segIdx, isLast);
+        jobs.push(decryptGCM(keyBytes, iv, cipherSeg, aad));
+      }
+      const batchPlain = await Promise.all(jobs);
+      for (let i = 0; i < batchPlain.length; i++) {
+        totalPlain += batchPlain[i].length;
+        segments[baseIdx + i] = batchPlain[i];
+      }
     }
 
     if (totalPlain !== hdr.plainSize) {
@@ -660,63 +695,79 @@
     }
 
     const reader = res.body.getReader();
-    let pending = new Uint8Array(0);
-    let receivedTotal = 0;
+    const hdrBuf = new Uint8Array(FILE_HEADER_BYTES);
+    let hdrFilled = 0;
     let hdr = null;
+    let segBuf = null;
+    let segFilled = 0;
     let segIdx = 0;
+    let encSegFull = 0;
+    let receivedTotal = 0;
+    let lastProgAt = 0;
     const plainSegments = [];
 
-    const appendChunk = (chunk) => {
-      if (!pending.length) {
-        pending = chunk;
-        return;
-      }
-      const merged = new Uint8Array(pending.length + chunk.length);
-      merged.set(pending, 0);
-      merged.set(chunk, pending.length);
-      pending = merged;
-    };
-
-    const consume = (n) => {
-      const slice = pending.subarray(0, n);
-      pending = pending.subarray(n);
-      return slice;
+    const expectedSegLen = (idx) => {
+      const isLast = idx === hdr.totalSegments - 1;
+      return isLast
+        ? (hdr.plainSize - idx * hdr.segPlainSize) + GCM_TAG_BYTES
+        : encSegFull;
     };
 
     while (true) {
       const { done, value } = await reader.read();
       if (value && value.length > 0) {
         receivedTotal += value.length;
-        appendChunk(value);
-      }
+        let pos = 0;
 
-      if (!hdr && pending.length >= FILE_HEADER_BYTES) {
-        hdr = parseFileHeader(consume(FILE_HEADER_BYTES));
-      }
+        if (!hdr) {
+          const takeHdr = Math.min(FILE_HEADER_BYTES - hdrFilled, value.length);
+          hdrBuf.set(value.subarray(0, takeHdr), hdrFilled);
+          hdrFilled += takeHdr;
+          pos += takeHdr;
+          if (hdrFilled === FILE_HEADER_BYTES) {
+            hdr = parseFileHeader(hdrBuf);
+            encSegFull = hdr.segPlainSize + GCM_TAG_BYTES;
+            segBuf = new Uint8Array(encSegFull);
+          }
+        }
 
-      if (hdr) {
-        if (onProgress) onProgress(receivedTotal, hdr.totalEncryptedSize);
-        const encSegFull = hdr.segPlainSize + GCM_TAG_BYTES;
-        while (segIdx < hdr.totalSegments) {
-          const isLast = segIdx === hdr.totalSegments - 1;
-          const expectedEncLen = isLast
-            ? (hdr.plainSize - segIdx * hdr.segPlainSize) + GCM_TAG_BYTES
-            : encSegFull;
-          if (pending.length < expectedEncLen) break;
+        if (hdr && onProgress) {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (receivedTotal >= hdr.totalEncryptedSize || now - lastProgAt >= 60) {
+            lastProgAt = now;
+            onProgress(receivedTotal, hdr.totalEncryptedSize);
+          }
+        }
 
-          const cipherSeg = consume(expectedEncLen);
-          const iv = deriveSegmentIV(hdr.baseNonce, segIdx);
-          const aad = buildSegmentAAD(segIdx, isLast);
-          const plainSeg = await decryptGCM(keyBytes, iv, cipherSeg, aad);
-          plainSegments.push(plainSeg);
-          segIdx++;
+        while (hdr && pos < value.length) {
+          if (segIdx >= hdr.totalSegments) {
+            throw new Error('E2EE_TRUNCATED_STREAM');
+          }
+          const wantLen = expectedSegLen(segIdx);
+          if (wantLen < GCM_TAG_BYTES || wantLen > segBuf.length) {
+            throw new Error('E2EE_TRUNCATED_STREAM');
+          }
+          const take = Math.min(wantLen - segFilled, value.length - pos);
+          segBuf.set(value.subarray(pos, pos + take), segFilled);
+          segFilled += take;
+          pos += take;
+
+          if (segFilled === wantLen) {
+            const isLast = segIdx === hdr.totalSegments - 1;
+            const iv = deriveSegmentIV(hdr.baseNonce, segIdx);
+            const aad = buildSegmentAAD(segIdx, isLast);
+            const plainSeg = await decryptGCM(keyBytes, iv, segBuf.subarray(0, wantLen), aad);
+            plainSegments.push(plainSeg);
+            segIdx++;
+            segFilled = 0;
+          }
         }
       }
 
       if (done) break;
     }
 
-    if (!hdr || segIdx !== hdr.totalSegments || pending.length !== 0) {
+    if (!hdr || segIdx !== hdr.totalSegments || segFilled !== 0) {
       throw new Error('E2EE_TRUNCATED_STREAM');
     }
     return new Blob(plainSegments, { type: mimeType || 'application/octet-stream' });

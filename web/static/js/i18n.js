@@ -2559,7 +2559,6 @@
       : '▾';
 
     const curMeta = LOCALES.find((x) => x.code === currentLang) || LOCALES[0];
-    const autoText = translatePreservingWhitespace('跟随浏览器语言', currentLang);
 
     wrap.innerHTML = `
       <button type="button" class="vi-lang-btn" aria-haspopup="listbox" aria-expanded="false">
@@ -2568,22 +2567,12 @@
         <span class="vi-lang-chev">${chevSvg}</span>
       </button>
       <div class="vi-lang-menu" role="listbox">
-        <button
-          type="button"
-          class="vi-lang-opt ${langMode === 'auto' ? 'active' : ''}"
-          role="option"
-          aria-selected="${langMode === 'auto'}"
-          data-lang-code="auto"
-        >
-          <span class="vi-lang-auto-label">${autoText}</span>
-          <span class="vi-lang-code">AUTO</span>
-        </button>
         ${LOCALES.map((loc) => `
           <button
             type="button"
-            class="vi-lang-opt ${langMode !== 'auto' && loc.code === currentLang ? 'active' : ''}"
+            class="vi-lang-opt ${loc.code === currentLang ? 'active' : ''}"
             role="option"
-            aria-selected="${langMode !== 'auto' && loc.code === currentLang}"
+            aria-selected="${loc.code === currentLang}"
             data-lang-code="${loc.code}"
           >
             <span>${loc.label}</span>
@@ -2684,7 +2673,6 @@
     const curMeta = LOCALES.find((x) => x.code === currentLang) || LOCALES[0];
     const tip = translatePreservingWhitespace('切换界面语言', currentLang);
     const menuLabel = translatePreservingWhitespace('界面语言', currentLang);
-    const autoText = translatePreservingWhitespace('跟随浏览器语言', currentLang);
     document.querySelectorAll('.vi-lang-switcher').forEach((sw) => {
       const btn = sw.querySelector('.vi-lang-btn');
       if (btn) {
@@ -2697,13 +2685,9 @@
       }
       const cur = sw.querySelector('.vi-lang-cur');
       if (cur) cur.textContent = curMeta.short;
-      const autoLbl = sw.querySelector('.vi-lang-auto-label');
-      if (autoLbl) autoLbl.textContent = autoText;
       sw.querySelectorAll('[data-lang-code]').forEach((opt) => {
         const code = opt.getAttribute('data-lang-code');
-        const active = code === 'auto'
-          ? langMode === 'auto'
-          : (langMode !== 'auto' && code === currentLang);
+        const active = code === currentLang;
         opt.classList.toggle('active', active);
         opt.setAttribute('aria-selected', String(active));
       });
