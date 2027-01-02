@@ -13,11 +13,12 @@ import (
 
 	"vitoolbox/internal/admin"
 	"vitoolbox/internal/audit"
+	"vitoolbox/internal/netutil"
 	"vitoolbox/internal/storage"
 )
 
 func isSecureRequest(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+	return r.TLS != nil || netutil.ForwardedProto(r) == "https"
 }
 
 func setAdminSessionCookie(w http.ResponseWriter, r *http.Request, token string) {

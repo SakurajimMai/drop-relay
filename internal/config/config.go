@@ -38,6 +38,7 @@ type Config struct {
 	AdminPassword        string
 	AdminPath            string
 	PublicBaseURL        string
+	TrustedProxies       string
 	Healthcheck          bool
 
 	// MCP CLI stdio proxy configuration.
@@ -62,12 +63,12 @@ func Default() Config {
 	return Config{
 		Addr:                 ":8090",
 		DataDir:              "./data",
-		MaxFileSize:          2 * 1024 * 1024 * 1024,  // 2 GB (2048 MB) per single file by default (any file type)
-		MaxBatchSize:         6 * 1024 * 1024 * 1024,  // 6 GB (6144 MB) per multi-file batch by default
-		MaxImageSize:         25 * 1024 * 1024,        // 25 MB per image
+		MaxFileSize:          2 * 1024 * 1024 * 1024, // 2 GB (2048 MB) per single file by default (any file type)
+		MaxBatchSize:         6 * 1024 * 1024 * 1024, // 6 GB (6144 MB) per multi-file batch by default
+		MaxImageSize:         25 * 1024 * 1024,       // 25 MB per image
 		MaxImagesPerBatch:    20,
 		MaxFilesPerBatch:     50,
-		MaxTextBytes:         512 * 1024,              // 512 KB text/credentials
+		MaxTextBytes:         512 * 1024, // 512 KB text/credentials
 		MaxPanItems:          200,
 		MaxImgItems:          1000,
 		MaxTxtItems:          2000,
@@ -133,6 +134,9 @@ func FromFlagsAndEnv() Config {
 	}
 	if v := firstEnv("PUBLIC_BASE_URL", "BASE_URL", "SITE_URL"); v != "" {
 		cfg.PublicBaseURL = v
+	}
+	if v := firstEnv("TRUSTED_PROXIES", "VITOOLBOX_TRUSTED_PROXIES"); v != "" {
+		cfg.TrustedProxies = v
 	}
 	if v := firstEnv("MAX_FILE_MB", "VITOOLBOX_MAX_FILE_MB"); v != "" {
 		if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 {
@@ -254,6 +258,7 @@ func FromFlagsAndEnv() Config {
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Initial admin console password (env ADMIN_PASSWORD; auto-generated strong password on first boot if unset)")
 	flag.StringVar(&cfg.AdminPath, "admin-path", cfg.AdminPath, "Secret admin console entry path, e.g. /panel-x8k2m9p4 (env ADMIN_PATH; /admin is forbidden; auto-generated if unset)")
 	flag.StringVar(&cfg.PublicBaseURL, "public-url", cfg.PublicBaseURL, "Canonical public origin URL for SEO sitemap, OpenGraph & hreflang, e.g. https://drop.example.com (env PUBLIC_BASE_URL)")
+	flag.StringVar(&cfg.TrustedProxies, "trusted-proxies", cfg.TrustedProxies, "Comma-separated extra trusted proxy IPs or CIDRs in addition to loopback, RFC1918 & official Cloudflare edge CIDRs (env TRUSTED_PROXIES)")
 	flag.IntVar(&cfg.IPUploadLimitCount, "ip-upload-limit", cfg.IPUploadLimitCount, "Max creations/uploads per IP within window; 0 disables limit (env IP_UPLOAD_LIMIT)")
 	flag.IntVar(&cfg.IPUploadWindowSec, "ip-upload-window", cfg.IPUploadWindowSec, "Sliding window seconds for per-IP upload rate limit (env IP_UPLOAD_WINDOW_SEC)")
 	flag.IntVar(&cfg.IPMaxActiveItems, "ip-max-active", cfg.IPMaxActiveItems, "Max concurrent active relay items per IP; 0 disables limit (env IP_MAX_ACTIVE_ITEMS)")

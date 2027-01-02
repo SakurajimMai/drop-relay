@@ -33,7 +33,7 @@ DROPRELAY_REQUIRE_RELEASE_SIGNING=1 ./gradlew :app:assembleDebug :app:assembleRe
 
 ### 自定义默认服务器地址
 
-工程默认预置正式环境地址 `http://154.88.65.173:8090`（安装后也可随时在「设置 → 服务器节点」中添加、测速并切换任意自建实例）。若希望在编译期覆盖默认预置地址：
+工程默认预置正式环境地址 `https://www.denlu.top`（安装后也可随时在「设置 → 服务器节点」中添加、测速并切换任意自建实例）。若希望在编译期覆盖默认预置地址：
 
 ```bash
 DROPRELAY_SERVER_URL="https://drop.example.com" ./gradlew :app:assembleRelease

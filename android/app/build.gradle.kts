@@ -10,12 +10,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val DEFAULT_APP_VERSION_NAME = "1.2.11"
+val DEFAULT_APP_VERSION_NAME = "1.2.12"
 
 val defaultServerUrl: String = (
     providers.gradleProperty("droprelay.serverUrl").orNull
         ?: System.getenv("DROPRELAY_SERVER_URL")
-        ?: "http://154.88.65.173:8090"
+        ?: "https://www.denlu.top"
     ).trim()
 
 fun escapeBuildConfigString(raw: String): String =

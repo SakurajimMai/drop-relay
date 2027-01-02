@@ -1,11 +1,11 @@
 package admin
 
 import (
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
+
+	"vitoolbox/internal/netutil"
 )
 
 // LoginRateLimiter enforces a per-IP sliding-window limit on failed admin login attempts
@@ -202,29 +202,9 @@ func (l *LoginRateLimiter) pruneIP(ip string, now time.Time) []time.Time {
 	return keep
 }
 
-// ClientIP extracts a normalized client IP for rate limiting, trusting X-Forwarded-For / X-Real-IP
-// only when the immediate peer is loopback or private LAN (e.g. local reverse proxy).
+// ClientIP extracts a spoof-proof, normalized client IP for rate limiting, per-IP quotas, and audit trails,
+// trusting CF-Connecting-IP / X-Forwarded-For / X-Real-IP only from loopback, private LAN,
+// official Cloudflare edge networks, or operator-configured TRUSTED_PROXIES.
 func ClientIP(r *http.Request) string {
-	remoteHost := strings.TrimSpace(r.RemoteAddr)
-	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
-		remoteHost = h
-	}
-	remoteIP := net.ParseIP(remoteHost)
-	trustForwarded := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
-
-	if trustForwarded {
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if first != "" {
-				return first
-			}
-		}
-		if xrip := strings.TrimSpace(r.Header.Get("X-Real-IP")); xrip != "" {
-			return xrip
-		}
-	}
-	if remoteHost == "" {
-		return "unknown"
-	}
-	return remoteHost
+	return netutil.ClientIP(r)
 }

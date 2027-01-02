@@ -6,11 +6,12 @@ import (
 	"encoding/xml"
 	"fmt"
 	"html"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"vitoolbox/internal/netutil"
 )
 
 var seoSupportedLangs = []string{"zh-CN", "en", "ja", "ko", "zh-TW", "es", "fr", "de"}
@@ -105,12 +106,7 @@ func isSafeHostHeader(h string) bool {
 }
 
 func isTrustedProxyPeer(remoteAddr string) bool {
-	host := strings.TrimSpace(remoteAddr)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
-	return ip == nil || ip.IsLoopback() || ip.IsPrivate()
+	return netutil.IsTrustedProxyPeer(remoteAddr)
 }
 
 // resolvePublicOrigin builds a safe, injection-proof scheme://host origin for canonical, hreflang, OpenGraph, and sitemap URLs.
@@ -128,7 +124,7 @@ func (s *Server) resolvePublicOrigin(r *http.Request) string {
 	host := strings.TrimSpace(r.Host)
 
 	if isTrustedProxyPeer(r.RemoteAddr) {
-		if xfp := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); xfp == "https" || xfp == "http" {
+		if xfp := netutil.ForwardedProto(r); xfp == "https" || xfp == "http" {
 			scheme = xfp
 		}
 		if xfh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); isSafeHostHeader(xfh) {
@@ -1212,12 +1208,11 @@ func (s *Server) buildSEOHeadTags(r *http.Request, lang, explicitLang, brand str
 	return b.String(), robotsDirective
 }
 
-// Keep the route heading visible while the app loads. The extended overview is a fallback for non-JS visitors.
+// Non-JavaScript fallback for crawlers and text browsers; wrapped in <noscript> so JS-enabled browsers never flash SSR text on refresh.
 func buildSEOSSRMainArticle(canonicalPath, lang string, copyData seoRouteCopy) string {
 	var b strings.Builder
-	b.WriteString(`<article class="card seo-ssr-shell" id="seoSsrContent" data-no-i18n="1">`)
+	b.WriteString(`<noscript><article class="card seo-ssr-shell" id="seoSsrContent" data-no-i18n="1">`)
 	fmt.Fprintf(&b, `<h1 class="seo-ssr-title">%s</h1>`, html.EscapeString(copyData.H1))
-	b.WriteString(`<noscript>`)
 	fmt.Fprintf(&b, `<p class="seo-ssr-summary">%s</p>`, html.EscapeString(copyData.Summary))
 	if len(copyData.Bullets) > 0 {
 		fmt.Fprintf(&b, `<h2 class="seo-ssr-h2">%s</h2><ul class="seo-ssr-list">`, html.EscapeString(copyData.SectionH2))
@@ -1238,7 +1233,7 @@ func buildSEOSSRMainArticle(canonicalPath, lang string, copyData seoRouteCopy) s
 		}
 		fmt.Fprintf(&b, `<a href="%s"%s>%s</a>`, html.EscapeString(href), activeAttr, html.EscapeString(seoNavLabel(rt, lang)))
 	}
-	b.WriteString(`</nav></noscript></article>`)
+	b.WriteString(`</nav></article></noscript>`)
 	return b.String()
 }
 

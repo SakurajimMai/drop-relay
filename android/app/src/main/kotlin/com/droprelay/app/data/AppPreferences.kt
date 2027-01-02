@@ -120,7 +120,7 @@ class AppPreferences(context: Context) {
 
     fun addOrSelectServer(name: String, rawUrl: String): ServerProfile {
         val normUrl = ShareLinkParser.normalizeServerOrigin(rawUrl)
-        require(normUrl.isNotBlank()) { "请输入有效的服务器地址（如 http://154.88.65.173:8090 或 https://drop.example.com）" }
+        require(normUrl.isNotBlank()) { "请输入有效的服务器地址（如 https://www.denlu.top 或 http://192.168.1.10:8090）" }
         val existing = _servers.value.firstOrNull { it.url.equals(normUrl, ignoreCase = true) }
         if (existing != null) {
             selectServer(existing.id)
@@ -208,7 +208,7 @@ class AppPreferences(context: Context) {
         id = "preset_official",
         name = "正式环境服务器",
         url = ShareLinkParser.normalizeServerOrigin(BuildConfig.DEFAULT_SERVER_URL)
-            .ifBlank { "http://154.88.65.173:8090" },
+            .ifBlank { "https://www.denlu.top" },
         isPreset = true,
     )
 
@@ -223,8 +223,15 @@ class AppPreferences(context: Context) {
         if (parsed.isNullOrEmpty()) {
             return listOf(preset)
         }
-        val hasPresetUrl = parsed.any { it.url.equals(preset.url, ignoreCase = true) }
-        return if (hasPresetUrl) parsed else listOf(preset) + parsed
+        val migrated = parsed.map { item ->
+            if (item.id == preset.id || (item.isPreset && item.url.equals("http://154.88.65.173:8090", ignoreCase = true))) {
+                preset
+            } else {
+                item
+            }
+        }.distinctBy { it.url.lowercase() }
+        val hasPresetUrl = migrated.any { it.url.equals(preset.url, ignoreCase = true) }
+        return if (hasPresetUrl) migrated else listOf(preset) + migrated
     }
 
     private fun saveServersInternal(list: List<ServerProfile>) {

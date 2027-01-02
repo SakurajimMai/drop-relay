@@ -164,7 +164,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_VERSION_NAME: ${{ steps.version.outputs.app_version }}
-          DROPRELAY_SERVER_URL: ${{ vars.DROPRELAY_SERVER_URL || 'http://154.88.65.173:8090' }}
+          DROPRELAY_SERVER_URL: ${{ vars.DROPRELAY_SERVER_URL || 'https://www.denlu.top' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}

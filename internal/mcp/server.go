@@ -15,6 +15,7 @@ import (
 
 	"vitoolbox/internal/admin"
 	"vitoolbox/internal/audit"
+	"vitoolbox/internal/netutil"
 	"vitoolbox/internal/store"
 )
 
@@ -192,12 +193,15 @@ func (s *Server) checkEnabledAndAuth(w http.ResponseWriter, r *http.Request, exi
 func (s *Server) resolveBaseURL(r *http.Request) string {
 	if r != nil {
 		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		if r.TLS != nil || netutil.ForwardedProto(r) == "https" {
 			scheme = "https"
 		}
-		host := strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
-		if host != "" {
-			host = strings.TrimSpace(strings.Split(host, ",")[0])
+		host := ""
+		if netutil.IsTrustedProxyPeer(r.RemoteAddr) {
+			host = strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+			if host != "" {
+				host = strings.TrimSpace(strings.Split(host, ",")[0])
+			}
 		}
 		if host == "" {
 			host = strings.TrimSpace(r.Host)
@@ -224,7 +228,7 @@ func (s *Server) maxRPCBodyBytes() int64 {
 	// Base64 encoding expands binary bytes by ~34%; allow generous headroom above MaxBatchMB.
 	maxBytes := (pol.MaxBatchMB*1024*1024)*3/2 + 8*1024*1024
 	if maxBytes < 16*1024*1024 {
-		maxBytes = 16 * 1024*1024
+		maxBytes = 16 * 1024 * 1024
 	}
 	return maxBytes
 }

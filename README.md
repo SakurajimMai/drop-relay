@@ -7,7 +7,7 @@
 <p><b>把免登录文件 / 图片 / 文本即焚中转、局域网 WebRTC P2P 飞传与三模式 MCP 智能服务收进单个 Go 静态二进制。</b></p>
 
 <p>
-  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.11-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.11"></a>
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><img src="https://img.shields.io/badge/version-1.2.12-ff7b29?style=flat-square&labelColor=27272a" alt="version 1.2.12"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=27272a" alt="MIT License"></a>
   <a href="./go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B%20%C2%B7%20CGO__ENABLED%3D0-52525b?style=flat-square&labelColor=27272a" alt="Go 1.26+ CGO_ENABLED=0"></a>
   <a href="https://github.com/SakurajimMai/drop-relay/pkgs/container/drop-relay"><img src="https://img.shields.io/badge/GHCR-linux%2Famd64%20%C2%B7%20arm64-52525b?style=flat-square&labelColor=27272a" alt="GHCR multi-arch"></a>
@@ -146,7 +146,7 @@ flowchart LR
 官方镜像原生支持 `linux/amd64` 与 `linux/arm64`（云服务器、WSL2、Apple Silicon、树莓派均可直接拉取），默认启用内嵌纯 Go SQLite，开箱即用：
 
 ```bash
-# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.11）
+# 拉取最新正式版镜像（生产环境也可固定版本标签 :v1.2.12）
 docker pull ghcr.io/sakurajimmai/drop-relay:latest
 
 # 单容器启动（数据持久化至宿主机 ./data，容器内以非特权用户 droprelay:10001 运行）
@@ -173,7 +173,7 @@ docker run -d --name drop-relay \
 **Linux（`amd64` / `arm64`）**
 
 ```bash
-VERSION="v1.2.11"
+VERSION="v1.2.12"
 ARCH="amd64"   # ARM64 服务器或树莓派请改为 arm64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_linux_${ARCH}.tar.gz"
@@ -188,7 +188,7 @@ chmod +x ./drop-relay
 **macOS（Apple Silicon `arm64` / Intel `amd64`）**
 
 ```bash
-VERSION="v1.2.11"
+VERSION="v1.2.12"
 ARCH="arm64"   # Intel Mac 请改为 amd64
 
 curl -fLO "https://github.com/SakurajimMai/drop-relay/releases/download/${VERSION}/drop-relay_${VERSION}_darwin_${ARCH}.tar.gz"
@@ -204,7 +204,7 @@ chmod +x ./drop-relay
 **Windows（PowerShell `amd64` / `arm64`）**
 
 ```powershell
-$Version = "v1.2.11"
+$Version = "v1.2.12"
 $Arch = "amd64"   # Windows on ARM 请改为 arm64
 $ZipFile = "drop-relay_${Version}_windows_${Arch}.zip"
 
@@ -264,7 +264,7 @@ curl -s http://127.0.0.1:8090/api/relay/text \
 curl -i -s -X POST http://127.0.0.1:8090/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.11"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-check","version":"1.2.12"}}}'
 ```
 
 ## 客户端接入

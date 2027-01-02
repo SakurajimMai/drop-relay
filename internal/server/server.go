@@ -12,6 +12,7 @@ import (
 
 	"vitoolbox/internal/config"
 	"vitoolbox/internal/mcp"
+	"vitoolbox/internal/netutil"
 	"vitoolbox/internal/p2p"
 	"vitoolbox/internal/store"
 	"vitoolbox/web"
@@ -34,6 +35,9 @@ func New(cfg config.Config, st *store.Store, hub *p2p.Hub) (*Server, error) {
 	staticFS, err := web.StaticFS()
 	if err != nil {
 		return nil, err
+	}
+	if cfg.TrustedProxies != "" {
+		_ = netutil.ConfigureTrustedProxies(cfg.TrustedProxies)
 	}
 	if hub == nil {
 		hub = p2p.NewHub()
@@ -93,10 +97,10 @@ func isHiddenAdminAsset(urlPath string) bool {
 }
 
 var allowedAdminAssetFiles = map[string]string{
-	"css/admin.css":          "text/css; charset=utf-8",
-	"css/admin-extra.css":    "text/css; charset=utf-8",
-	"js/admin.js":            "text/javascript; charset=utf-8",
-	"js/i18n-dict-admin.js":  "text/javascript; charset=utf-8",
+	"css/admin.css":         "text/css; charset=utf-8",
+	"css/admin-extra.css":   "text/css; charset=utf-8",
+	"js/admin.js":           "text/javascript; charset=utf-8",
+	"js/i18n-dict-admin.js": "text/javascript; charset=utf-8",
 }
 
 // Handler returns the root http.Handler with security headers and stealth dynamic admin routing applied.
@@ -219,7 +223,11 @@ func (s *Server) registerRoutes() {
 				http.NotFound(w, r)
 				return
 			}
-			w.Header().Set("Cache-Control", "no-cache")
+			if r.URL.Query().Get("v") != "" {
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			fileServer.ServeHTTP(w, r)
 			return
 		}

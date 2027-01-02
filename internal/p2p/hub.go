@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"vitoolbox/internal/netutil"
 )
 
 const (
@@ -191,15 +193,10 @@ func (h *Hub) checkOrigin(r *http.Request) bool {
 	if r.TLS != nil {
 		reqScheme = "https"
 	}
-	remoteHost := strings.TrimSpace(r.RemoteAddr)
-	if rh, _, err := net.SplitHostPort(remoteHost); err == nil {
-		remoteHost = rh
-	}
-	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
-	trustProxy := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
+	trustProxy := netutil.IsTrustedProxyPeer(r.RemoteAddr)
 
 	if trustProxy {
-		if xfp := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); xfp == "https" || xfp == "http" {
+		if xfp := netutil.ForwardedProto(r); xfp == "https" || xfp == "http" {
 			reqScheme = xfp
 		}
 		if xfh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfh != "" {
@@ -1178,59 +1175,11 @@ func sanitizeNickname(s string) string {
 }
 
 func extractWSClientIP(r *http.Request) string {
-	remoteHost := strings.TrimSpace(r.RemoteAddr)
-	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
-		remoteHost = h
-	}
-	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
-	trustForwarded := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
-
-	ipStr := ""
-	if trustForwarded {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
-		}
-		if ipStr == "" {
-			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-				ipStr = xri
-			}
-		}
-	}
-	if ipStr == "" {
-		ipStr = remoteHost
-	}
-	if host, _, err := net.SplitHostPort(ipStr); err == nil {
-		ipStr = host
-	}
-	ip := net.ParseIP(strings.Trim(ipStr, "[]"))
-	if ip == nil {
-		return strings.TrimSpace(ipStr)
-	}
-	return ip.String()
+	return netutil.ClientIP(r)
 }
 
 func deriveLANGroup(r *http.Request) string {
-	remoteHost := strings.TrimSpace(r.RemoteAddr)
-	if h, _, err := net.SplitHostPort(remoteHost); err == nil {
-		remoteHost = h
-	}
-	remoteIP := net.ParseIP(strings.Trim(remoteHost, "[]"))
-	trustForwarded := remoteIP == nil || remoteIP.IsLoopback() || remoteIP.IsPrivate()
-
-	ipStr := ""
-	if trustForwarded {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			ipStr = strings.TrimSpace(strings.Split(xff, ",")[0])
-		}
-		if ipStr == "" {
-			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-				ipStr = xri
-			}
-		}
-	}
-	if ipStr == "" {
-		ipStr = remoteHost
-	}
+	ipStr := netutil.ClientIP(r)
 	if host, _, err := net.SplitHostPort(ipStr); err == nil {
 		ipStr = host
 	}

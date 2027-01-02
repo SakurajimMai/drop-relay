@@ -335,9 +335,41 @@ func TestDeriveLANGroup_SpoofProtection(t *testing.T) {
 	reqSpoof, _ := http.NewRequest(http.MethodGet, "http://example.com/api/p2p/ws", nil)
 	reqSpoof.RemoteAddr = "198.51.100.99:54321"
 	reqSpoof.Header.Set("X-Forwarded-For", "203.0.113.50")
+	reqSpoof.Header.Set("CF-Connecting-IP", "203.0.113.50")
 
 	if got := deriveLANGroup(reqSpoof); got != "pub-198.51.100.99" {
-		t.Fatalf("expected untrusted public RemoteAddr to ignore forged XFF, got %s", got)
+		t.Fatalf("expected untrusted public RemoteAddr to ignore forged XFF/CF-Connecting-IP, got %s", got)
+	}
+
+	// Two devices on the same home Wi-Fi routed via DIFFERENT Cloudflare edge IPs must share the same LAN room,
+	// while a stranger routed via the SAME Cloudflare edge IP must be isolated.
+	reqHomeA, _ := http.NewRequest(http.MethodGet, "http://www.denlu.top/api/p2p/ws", nil)
+	reqHomeA.Host = "www.denlu.top"
+	reqHomeA.RemoteAddr = "172.70.142.10:41000"
+	reqHomeA.Header.Set("CF-Connecting-IP", "203.0.113.50")
+	reqHomeA.Header.Set("Origin", "https://www.denlu.top")
+	reqHomeA.Header.Set("Cf-Visitor", `{"scheme":"https"}`)
+
+	reqHomeB, _ := http.NewRequest(http.MethodGet, "http://www.denlu.top/api/p2p/ws", nil)
+	reqHomeB.Host = "www.denlu.top"
+	reqHomeB.RemoteAddr = "104.21.7.148:42000"
+	reqHomeB.Header.Set("CF-Connecting-IP", "203.0.113.50")
+
+	reqStranger, _ := http.NewRequest(http.MethodGet, "http://www.denlu.top/api/p2p/ws", nil)
+	reqStranger.Host = "www.denlu.top"
+	reqStranger.RemoteAddr = "172.70.142.10:43000"
+	reqStranger.Header.Set("CF-Connecting-IP", "198.51.100.77")
+
+	if gA, gB := deriveLANGroup(reqHomeA), deriveLANGroup(reqHomeB); gA != "pub-203.0.113.50" || gA != gB {
+		t.Fatalf("expected home Wi-Fi peers across Cloudflare edges to share pub-203.0.113.50, got %s vs %s", gA, gB)
+	}
+	if gS := deriveLANGroup(reqStranger); gS != "pub-198.51.100.77" {
+		t.Fatalf("expected stranger on same Cloudflare edge to be isolated in pub-198.51.100.77, got %s", gS)
+	}
+
+	hub := NewHub()
+	if !hub.checkOrigin(reqHomeA) {
+		t.Fatalf("expected checkOrigin to accept https://www.denlu.top from Cloudflare edge with Cf-Visitor")
 	}
 }
 
