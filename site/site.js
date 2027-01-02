@@ -1,6 +1,6 @@
 /* ==========================================================================
    DropRelay Official Website Runtime (8-Language Zero-Reload i18n, Theme,
-   Interactive Product Stage, Local QR Renderer & Live GitHub Release Sync)
+   Kettu Custom Language Menu, Interactive Stage, Local QR & Release Sync)
    ========================================================================== */
 (function () {
   'use strict';
@@ -10,8 +10,22 @@
   var DEFAULT_VERSION = 'v1.2.12';
   var REPO_SLUG = 'SakurajimMai/drop-relay';
   var LIVE_DEMO_URL = 'https://www.denlu.top';
+  var THEME_COLOR_LIGHT = '#f5f6f8';
+  var THEME_COLOR_DARK = '#0b0e17';
+  var MOBILE_BREAKPOINT = 980;
 
   var SUPPORTED_LANGS = ['zh-CN', 'en', 'ja', 'ko', 'zh-TW', 'es', 'fr', 'de'];
+
+  var LANG_LABELS = {
+    'zh-CN': { full: '简体中文', short: '简中' },
+    'en': { full: 'English', short: 'EN' },
+    'ja': { full: '日本語', short: 'JA' },
+    'ko': { full: '한국어', short: 'KO' },
+    'zh-TW': { full: '繁體中文', short: '繁中' },
+    'es': { full: 'Español', short: 'ES' },
+    'fr': { full: 'Français', short: 'FR' },
+    'de': { full: 'Deutsch', short: 'DE' }
+  };
 
   // Compact tuple dictionary: key -> [zh-CN, en, ja, ko, zh-TW, es, fr, de]
   var DICT = {
@@ -35,6 +49,148 @@
       'Relais temporaire de fichiers/textes et hub P2P WebRTC LAN en un seul binaire sans CGO : reprise par blocs 2 Go, chiffrement E2EE AES-256-GCM, stockage multi-cloud 6-en-1, app Android native et MCP.',
       'Einzel-Binary (Zero-CGO) Datei-/Text-Relay & LAN-WebRTC-P2P-Hub: 2 GB Chunk-Resume, AES-256-GCM Zero-Knowledge-E2EE, 6-in-1 Multi-Cloud-Speicher, native Android-App und KI-MCP-Server.'
     ],
+
+    skip_to_content: [
+      '跳至主要内容',
+      'Skip to main content',
+      'メインコンテンツへスキップ',
+      '본문으로 바로가기',
+      '跳至主要內容',
+      'Ir al contenido principal',
+      'Aller au contenu principal',
+      'Zum Hauptinhalt springen'
+    ],
+    aria_home: [
+      'DropRelay 首页',
+      'DropRelay Home',
+      'DropRelay ホーム',
+      'DropRelay 홈',
+      'DropRelay 首頁',
+      'Inicio de DropRelay',
+      'Accueil DropRelay',
+      'DropRelay Startseite'
+    ],
+    aria_primary_nav: [
+      '主导航',
+      'Primary navigation',
+      'メインナビゲーション',
+      '주요 탐색',
+      '主導覽',
+      'Navegación principal',
+      'Navigation principale',
+      'Hauptnavigation'
+    ],
+    aria_lang_switcher: [
+      '切换语言',
+      'Switch language',
+      '言語を切り替え',
+      '언어 변경',
+      '切換語言',
+      'Cambiar idioma',
+      'Changer de langue',
+      'Sprache wechseln'
+    ],
+    aria_lang_menu: [
+      '选择界面语言',
+      'Select interface language',
+      '表示言語を選択',
+      '인터페이스 언어 선택',
+      '選擇介面語言',
+      'Seleccionar idioma',
+      'Choisir la langue',
+      'Sprache auswählen'
+    ],
+    aria_theme_to_dark: [
+      '切换至深色主题',
+      'Switch to dark theme',
+      'ダークテーマに切り替え',
+      '다크 테마로 전환',
+      '切換至深色主題',
+      'Cambiar a tema oscuro',
+      'Passer au thème sombre',
+      'Zum dunklen Design wechseln'
+    ],
+    aria_theme_to_light: [
+      '切换至浅色主题',
+      'Switch to light theme',
+      'ライトテーマに切り替え',
+      '라이트 테마로 전환',
+      '切換至淺色主題',
+      'Cambiar a tema claro',
+      'Passer au thème clair',
+      'Zum hellen Design wechseln'
+    ],
+    aria_github_repo: [
+      'GitHub 开源仓库',
+      'GitHub Repository',
+      'GitHub リポジトリ',
+      'GitHub 저장소',
+      'GitHub 開源倉庫',
+      'Repositorio en GitHub',
+      'Dépôt GitHub',
+      'GitHub-Repository'
+    ],
+    aria_menu_open: [
+      '打开导航菜单',
+      'Open navigation menu',
+      'ナビゲーションメニューを開く',
+      '탐색 메뉴 열기',
+      '開啟導覽選單',
+      'Abrir menú de navegación',
+      'Ouvrir le menu de navigation',
+      'Navigationsmenü öffnen'
+    ],
+    aria_menu_close: [
+      '关闭导航菜单',
+      'Close navigation menu',
+      'ナビゲーションメニューを閉じる',
+      '탐색 메뉴 닫기',
+      '關閉導覽選單',
+      'Cerrar menú de navegación',
+      'Fermer le menu de navigation',
+      'Navigationsmenü schließen'
+    ],
+    aria_stage_tabs: [
+      '核心能力演示',
+      'Product capabilities',
+      '製品機能プレビュー',
+      '핵심 기능 미리보기',
+      '核心能力展示',
+      'Capacidades del producto',
+      'Fonctionnalités clés',
+      'Produktfunktionen'
+    ],
+    aria_deploy_tabs: [
+      '部署方式切换',
+      'Deployment modes',
+      'デプロイ方式の切り替え',
+      '배포 방식 선택',
+      '部署方式切換',
+      'Modos de despliegue',
+      'Modes de déploiement',
+      'Deployment-Modi'
+    ],
+    aria_apk_qr: [
+      'Android APK 下载二维码',
+      'Android APK download QR code',
+      'Android APK ダウンロード用 QR コード',
+      'Android APK 다운로드 QR 코드',
+      'Android APK 下載 QR Code',
+      'Código QR para descargar APK de Android',
+      'Code QR de téléchargement APK Android',
+      'QR-Code zum Android-APK-Download'
+    ],
+    drawer_release_label: [
+      '当前版本',
+      'Latest release',
+      '最新リリース',
+      '최신 버전',
+      '目前版本',
+      'Versión actual',
+      'Version actuelle',
+      'Aktuelle Version'
+    ],
+
     nav_features: ['核心架构', 'Architecture', 'コア機能', '핵심 아키텍처', '核心架構', 'Arquitectura', 'Architecture', 'Architektur'],
     nav_downloads: ['多端下载', 'Downloads', 'ダウンロード', '다운로드', '多端下載', 'Descargas', 'Téléchargements', 'Downloads'],
     nav_deploy: ['极速部署', 'Self-Host', 'セルフホスト', '빠른 배포', '極速部署', 'Despliegue', 'Déploiement', 'Deployment'],
@@ -52,11 +208,11 @@
       'MIT Open Source · Reine Go-Einzeldatei + Native Kotlin-Android-App'
     ],
     hero_title_1: [
-      '免登录跨端文件加密中转与 ',
+      '免登录跨端文件加密中转与',
       'Zero-login encrypted file relay & ',
       'ログイン不要の暗号化中継と ',
       '무로그인 암호화 파일 릴레이 및 ',
-      '免登入跨端檔案加密中轉與 ',
+      '免登入跨端檔案加密中轉與',
       'Retransmisión cifrada sin cuenta y ',
       'Relais de fichiers chiffré sans compte & ',
       'Verschlüsselter Datei-Relay ohne Login & '
@@ -95,7 +251,7 @@
     tab_android: ['03 原生 Android 端', '03 Native Android', '03 ネイティブ Android', '03 네이티브 Android', '03 原生 Android 端', '03 Android nativo', '03 Android natif', '03 Natives Android'],
     tab_mcp: ['04 AI Agent MCP', '04 AI Agent MCP', '04 AI Agent MCP', '04 AI Agent MCP', '04 AI Agent MCP', '04 Agentes IA MCP', '04 Agents IA MCP', '04 KI-Agent MCP'],
 
-    st1_badge: ['DRE2EE01 端到端加密已就绪', 'DRE2EE01 E2EE Active', 'DRE2EE01 E2EE 有効', 'DRE2EE01 E2EE 활성화', 'DRE2EE01 端到端加密已就緒', 'DRE2EE01 E2EE activo', 'DRE2EE01 E2EE actif', 'DRE2EE01 E2EE aktiv'],
+    st1_badge: ['DRE2EE01 端到端加密已就绪', 'DRE2EE01 E2EE Active', 'DRE2EE01 E2EE 有効', 'DRE2EE01 E2EE 활성화', 'DRE2EE01 端到端加密已就绪', 'DRE2EE01 E2EE activo', 'DRE2EE01 E2EE actif', 'DRE2EE01 E2EE aktiv'],
     st1_pin_label: ['6 位提取码（#key 仅保留在本地锚点）', '6-Digit PIN (#key stays in URL hash)', '6桁暗証番号（#keyはURLハッシュのみ）', '6자리 추출 코드 (#key는 로컬 해시에만 유지)', '6 位提取碼（#key 僅保留在本機錨點）', 'PIN de 6 dígitos (#key solo en hash local)', 'PIN à 6 chiffres (#key reste dans le hash)', '6-stellige PIN (#key bleibt im URL-Hash)'],
     st1_title: ['2GB+ 分片续传与浏览器/移动端互通零知识加密', 'Multi-GB Chunked Resume & Cross-Platform Zero-Knowledge E2EE', '2GB超の分割レジュームと端末間ゼロ知識暗号化', '2GB+ 청크 이어받기 및 크로스 플랫폼 영지식 암호화', '2GB+ 分片續傳與瀏覽器/行動端互通零知識加密', 'Subida reanudable multi-GB y cifrado E2EE multiplataforma', 'Reprise multi-Go par blocs et chiffrement E2EE inter-plateforme', 'Multi-GB-Chunk-Resume & plattformübergreifendes Zero-Knowledge-E2EE'],
     st1_desc: ['支持 8→32 MiB 自适应双缓冲分片与逐片 SHA-256 校验，天然穿透 Cloudflare 100MB 单请求限制；加密模式下文件名、文本与文件流均在客户端完成 AES-256-GCM 封装，服务端与对象存储仅落盘密文。', 'Adaptive 8→32 MiB double-buffered chunks with per-chunk SHA-256 cleanly bypass Cloudflare 100 MB request limits. In E2EE mode, filenames, notes, and file streams are encrypted locally with AES-256-GCM before upload.', '8〜32MiB適応型チャンクとSHA-256検証によりCloudflareの100MB制限を自然に突破。E2EE時はファイル名・本文・データ本体を端末内でAES-256-GCM暗号化し、サーバーには暗号文のみ保存します。', '8→32MiB 적응형 청크와 SHA-256 검증으로 Cloudflare 100MB 제한을 우회합니다. E2EE 모드에서는 파일명, 텍스트, 파일 스트림 모두 클라이언트에서 AES-256-GCM으로 암호화됩니다.', '支援 8→32 MiB 自適應雙緩衝分片與逐片 SHA-256 校驗，天然穿透 Cloudflare 100MB 單請求限制；加密模式下檔名、文字與檔案流均在用戶端完成 AES-256-GCM 封裝，伺服器與雲端僅存密文。', 'Fragmentos adaptativos de 8→32 MiB con SHA-256 superan el límite de 100 MB de Cloudflare. En modo E2EE, nombres, notas y archivos se cifran localmente con AES-256-GCM antes de subir.', 'Les blocs adaptatifs de 8→32 Mio avec SHA-256 franchissent la limite de 100 Mo de Cloudflare. En mode E2EE, noms, textes et flux sont chiffrés localement en AES-256-GCM.', 'Adaptive 8→32-MiB-Chunks mit SHA-256 umgehen das 100-MB-Limit von Cloudflare mühelos. Im E2EE-Modus werden Dateinamen, Notizen und Streams lokal per AES-256-GCM verschlüsselt.'],
@@ -114,7 +270,7 @@
     sec_arch_desc: ['每一处存储、网络与加密细节均经过生产级打磨，既能跑在 512MB 内存的轻量云主机上，也能挂载对象存储承载 TB 级公网中转。', 'Every storage, network, and cryptographic path is hardened for real-world public deployments—from a 512 MB VPS to TB-scale S3/B2 cloud object storage.', '512MBの軽量VPSからS3/B2オブジェクトストレージを活用した大規模公開運用まで、すべての暗号・通信経路を本番環境向けに最適化。', '512MB 경량 VPS부터 TB급 S3/B2 오브젝트 스토리지 연동까지 모든 암호화 및 네트워크 경로가 프로덕션 수준으로 최적화되어 있습니다.', '每一處儲存、網路與加密細節均經過生產級打磨，既能跑在 512MB 記憶體的輕量主機上，也能掛載物件儲存承載 TB 級公網中轉。', 'Cada ruta de red, almacenamiento y criptografía está blindada para producción: desde un VPS de 512 MB hasta almacenamiento S3/B2 a escala de TB.', 'Chaque brique réseau, stockage et cryptographie est durcie pour la production, du VPS 512 Mo au stockage objet S3/B2 multi-To.', 'Jeder Speicher-, Netzwerk- und Kryptopfad ist produktionsgehärtet — vom 512-MB-VPS bis zum TB-großen S3/B2-Objektspeicher.'],
 
     b1_title: ['客户端零知识加密与纯本地离线二维码', 'Client-Side Zero-Knowledge E2EE & Local Offline QR', '端末内ゼロ知識暗号化と完全ローカルQR生成', '클라이언트 영지식 암호화 및 100% 로컬 오프라인 QR', '用戶端零知識加密與純本機離線 QR Code', 'Cifrado E2EE en cliente y QR 100% local sin red', 'E2EE zéro-connaissance côté client & QR 100 % local', 'Clientseitiges Zero-Knowledge-E2EE & lokaler Offline-QR'],
-    b1_desc: ['采用 NIST SP 800-38D AES-256-GCM 4MiB 分段认证加密（DRE2EE01），解密密钥通过 URL #key= 片段传递且永不发往服务端；分享二维码由浏览器 Canvas/SVG 或 Android ZXing 在本地直接渲染，彻底杜绝二维码接口泄密。', 'NIST SP 800-38D AES-256-GCM 4 MiB segmented streaming encryption (DRE2EE01). Keys travel exclusively in the #key= URL fragment and never touch the server; share QR codes render locally in browser SVG/Canvas or Android ZXing.', 'AES-256-GCM 4MiBセグメント暗号化（DRE2EE01）を採用。復号鍵はURLの#key=フラグメントのみで 전달されサーバーへ送信されません。共有QRコードもブラウザ・アプリ内でローカル生成。', 'AES-256-GCM 4MiB 세그먼트 스트리밍 암호화(DRE2EE01)를 적용해 복호화 키(#key=)가 서버로 절대 전송되지 않으며, 공유 QR 코드 또한 브라우저와 앱 내부에서 로컬로 생성됩니다.', '採用 AES-256-GCM 4MiB 分段認證加密（DRE2EE01），解密金鑰透過 URL #key= 片段傳遞且永不發往伺服器；分享 QR Code 全程於本機直接渲染，杜絕金鑰外洩。', 'Cifrado por segmentos de 4 MiB AES-256-GCM (DRE2EE01). La clave viaja solo en el fragmento #key= y los códigos QR se generan localmente sin peticiones al servidor.', 'Chiffrement segmenté 4 Mio AES-256-GCM (DRE2EE01). La clé reste dans le fragment #key= et les QR codes sont générés localement sans appel serveur.', 'AES-256-GCM 4-MiB-Segmentverschlüsselung (DRE2EE01). Schlüssel verbleiben im #key=-Fragment; QR-Codes werden rein lokal im Browser oder per ZXing erzeugt.'],
+    b1_desc: ['采用 NIST SP 800-38D AES-256-GCM 4MiB 分段认证加密（DRE2EE01），解密密钥通过 URL #key= 片段传递且永不发往服务端；分享二维码由浏览器 Canvas/SVG 或 Android ZXing 在本地直接渲染，彻底杜绝二维码接口泄密。', 'NIST SP 800-38D AES-256-GCM 4 MiB segmented streaming encryption (DRE2EE01). Keys travel exclusively in the #key= URL fragment and never touch the server; share QR codes render locally in browser SVG/Canvas or Android ZXing.', 'AES-256-GCM 4MiBセグメント暗号化（DRE2EE01）を採用。復号鍵はURLの#key=フラグメントのみで伝達されサーバーへ送信されません。共有QRコードもブラウザ・アプリ内でローカル生成。', 'AES-256-GCM 4MiB 세그먼트 스트리밍 암호화(DRE2EE01)를 적용해 복호화 키(#key=)가 서버로 절대 전송되지 않으며, 공유 QR 코드 또한 브라우저와 앱 내부에서 로컬로 생성됩니다.', '採用 AES-256-GCM 4MiB 分段認證加密（DRE2EE01），解密金鑰透過 URL #key= 片段傳遞且永不發往伺服器；分享 QR Code 全程於本機直接渲染，杜絕金鑰外洩。', 'Cifrado por segmentos de 4 MiB AES-256-GCM (DRE2EE01). La clave viaja solo en el fragmento #key= y los códigos QR se generan localmente sin peticiones al servidor.', 'Chiffrement segmenté 4 Mio AES-256-GCM (DRE2EE01). La clé reste dans le fragment #key= et les QR codes sont générés localement sans appel serveur.', 'AES-256-GCM 4-MiB-Segmentverschlüsselung (DRE2EE01). Schlüssel verbleiben im #key=-Fragment; QR-Codes werden rein lokal im Browser oder per ZXing erzeugt.'],
 
     b2_title: ['Linux sendfile 零拷贝与双缓冲极速传输', 'Zero-Copy sendfile(2) & Double-Buffered Pipeline', 'Linux sendfile ゼロコピー＆ダブルバッファ高速転送', 'Linux sendfile 제로카피 및 더블 버퍼 고속 전송', 'Linux sendfile 零拷貝與雙緩衝極速傳輸', 'Zero-Copy sendfile(2) y tubería de doble búfer', 'Zero-Copy sendfile(2) et pipeline double-buffer', 'Zero-Copy sendfile(2) & Double-Buffered-Pipeline'],
     b2_desc: ['服务端内置 512KiB 缓冲池、Linux 内核态 sendfile(2) 零拷贝直出与 flate.BestSpeed 流式 ZIP 打包；前端与 Android 端预读下一分片并自适应扩窗至 32MiB，跑满千兆带宽。', '512 KiB pooled I/O buffers, kernel-space Linux sendfile(2) downloads, and streaming ZIP archiving paired with double-buffered client read-ahead scaling from 8 MiB to 32 MiB chunks.', '512KiBバッファプール、Linuxカーネルsendfile(2)ゼロコピー配信、高速ストリーミングZIP生成を搭載。クライアント側は次チャンク先読みと最大32MiBへの自動拡大で回線帯域を最大限活用。', '512KiB 버퍼 풀, Linux 커널 sendfile(2) 제로카피 다운로드, 스트리밍 ZIP 패키징과 클라이언트 더블 버퍼 프리페치(8→32MiB)로 기가비트 대역폭을 극대화합니다.', '伺服器內建 512KiB 緩衝池、Linux 核心態 sendfile(2) 零拷貝直出與流式 ZIP 打包；前端與 Android 端預讀下一分片並自適應擴窗至 32MiB，跑滿頻寬。', 'Búferes de 512 KiB, descargas sendfile(2) sin copia en Linux y empaquetado ZIP en streaming junto con lectura anticipada de 8 a 32 MiB.', 'Tampons 512 Kio, téléchargements Linux sendfile(2) zéro-copie et ZIP en flux continu couplés à un préchargement client 8→32 Mio.', '512-KiB-Pufferpool, Linux-sendfile(2)-Zero-Copy-Downloads und Streaming-ZIP kombiniert mit Client-Read-Ahead von 8 bis 32 MiB.'],
@@ -146,6 +302,7 @@
     sec_dep_desc: ['官方多架构镜像同步发布于 GHCR（linux/amd64 与 linux/arm64），首次启动自动生成随机高熵隐身后台路径与 16 位强密码。', 'Multi-arch OCI images (linux/amd64 & linux/arm64) ship on GHCR. First boot auto-generates a stealth admin path and 16-character strong password.', 'マルチアーキテクチャ対応イメージ（amd64/arm64）をGHCRで配信。初回起動時にランダムなステルス管理パスと16文字の強力パスワードを自動生成します。', 'GHCR을 통해 멀티 아키텍처(amd64/arm64) 이미지를 제공하며 첫 실행 시 랜덤 스텔스 관리자 경로와 16자리 강력한 초기 비밀번호를 자동 생성합니다.', '官方多架構映像檔同步發布於 GHCR（linux/amd64 與 linux/arm64），首次啟動自動產生隨機隱身後台路徑與 16 位強密碼。', 'Imágenes multiarquitectura (amd64 y arm64) en GHCR. El primer arranque genera automáticamente una ruta admin secreta y contraseña fuerte.', 'Images multi-architectures (amd64 & arm64) sur GHCR. Le premier démarrage génère automatiquement un chemin admin furtif et un mot de passe fort.', 'Multi-Arch-Container (amd64 & arm64) auf GHCR. Beim Erststart werden automatisch ein geheimer Admin-Pfad und ein 16-stelliges Passwort erzeugt.'],
     copy_btn: ['复制代码', 'Copy', 'コピー', '복사', '複製程式碼', 'Copiar', 'Copier', 'Kopieren'],
     copied_btn: ['✓ 已复制', '✓ Copied', '✓ コピー完了', '✓ 복사됨', '✓ 已複製', '✓ Copiado', '✓ Copié', '✓ Kopiert'],
+    copy_fail_btn: ['请手动复制', 'Press Ctrl+C', '手動でコピー', '수동 복사 필요', '請手動複製', 'Copia manual', 'Copie manuelle', 'Manuell kopieren'],
 
     sec_cmp_kicker: ['WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY', 'WHY DROPRELAY'],
     sec_cmp_title: ['为什么选择 DropRelay？', 'How DropRelay Compares', '従来ツールとの比較', '왜 DropRelay인가요?', '為什麼選擇 DropRelay？', '¿Por qué elegir DropRelay?', 'Pourquoi choisir DropRelay ?', 'Warum DropRelay?'],
@@ -238,8 +395,32 @@
     lang: 'zh-CN',
     theme: 'light',
     version: DEFAULT_VERSION,
-    activeCodeTab: 'compose'
+    activeCodeTab: 'compose',
+    langMenuOpen: false,
+    mobileMenuOpen: false
   };
+
+  var copyResetTimer = null;
+
+  function setClassFlag(el, cls, enabled) {
+    if (!el) return;
+    if (enabled) {
+      el.classList.add(cls);
+    } else {
+      el.classList.remove(cls);
+    }
+  }
+
+  function isViewportMax(maxWidth) {
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: ' + maxWidth + 'px)').matches;
+    }
+    return (window.innerWidth || document.documentElement.clientWidth || 1280) <= maxWidth;
+  }
+
+  function isMobileNavViewport() {
+    return isViewportMax(MOBILE_BREAKPOINT);
+  }
 
   function normalizeLang(raw) {
     if (!raw) return '';
@@ -259,8 +440,13 @@
   function detectInitialLang() {
     try {
       var params = new URLSearchParams(window.location.search);
-      var qLang = normalizeLang(params.get('lang'));
-      if (qLang) return qLang;
+      var rawQuery = params.get('lang');
+      if (rawQuery && String(rawQuery).trim().toLowerCase() === 'auto') {
+        try { localStorage.removeItem(LANG_KEY); } catch (_) {}
+      } else {
+        var qLang = normalizeLang(rawQuery);
+        if (qLang) return qLang;
+      }
     } catch (_) {}
     try {
       var saved = normalizeLang(localStorage.getItem(LANG_KEY));
@@ -282,6 +468,28 @@
     return tuple[idx] || tuple[0];
   }
 
+  function updateLangSwitcherUI() {
+    var meta = LANG_LABELS[state.lang] || LANG_LABELS['zh-CN'];
+    var fullEl = document.getElementById('langLabelFull');
+    var shortEl = document.getElementById('langLabelShort');
+    if (fullEl) fullEl.textContent = meta.full;
+    if (shortEl) shortEl.textContent = meta.short;
+
+    var opts = document.querySelectorAll('#langMenu [role="option"]');
+    for (var i = 0; i < opts.length; i++) {
+      var optLang = opts[i].getAttribute('data-lang');
+      var selected = optLang === state.lang;
+      opts[i].setAttribute('aria-selected', selected ? 'true' : 'false');
+    }
+  }
+
+  function updateMobileMenuAria() {
+    var menuBtn = document.getElementById('mobileMenuBtn');
+    if (!menuBtn) return;
+    menuBtn.setAttribute('aria-expanded', state.mobileMenuOpen ? 'true' : 'false');
+    menuBtn.setAttribute('aria-label', state.mobileMenuOpen ? t('aria_menu_close') : t('aria_menu_open'));
+  }
+
   function applyI18n(lang, persistManual) {
     var norm = normalizeLang(lang) || 'zh-CN';
     state.lang = norm;
@@ -293,8 +501,7 @@
     var descMeta = document.querySelector('meta[name="description"]');
     if (descMeta) descMeta.setAttribute('content', t('meta_desc'));
 
-    var sel = document.getElementById('langSelect');
-    if (sel && sel.value !== norm) sel.value = norm;
+    updateLangSwitcherUI();
 
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i++) {
@@ -302,9 +509,37 @@
       if (DICT[k]) nodes[i].textContent = t(k);
     }
 
+    var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
+    for (var j = 0; j < ariaNodes.length; j++) {
+      var ak = ariaNodes[j].getAttribute('data-i18n-aria');
+      if (DICT[ak]) ariaNodes[j].setAttribute('aria-label', t(ak));
+    }
+
+    // Sync responsive comparison card labels with active language column headers
+    var colCells = document.querySelectorAll('[data-col-i18n]');
+    for (var c = 0; c < colCells.length; c++) {
+      var ck = colCells[c].getAttribute('data-col-i18n');
+      if (DICT[ck]) colCells[c].setAttribute('data-label', t(ck));
+    }
+
+    var qrSvg = document.querySelector('#apkQrMount svg');
+    if (qrSvg) {
+      qrSvg.setAttribute('aria-label', t('aria_apk_qr'));
+    }
+
+    renderThemeIcon();
+    updateMobileMenuAria();
+
     var copyBtnLabel = document.getElementById('copyCodeLabel');
     if (copyBtnLabel && !copyBtnLabel.hasAttribute('data-copied-lock')) {
       copyBtnLabel.textContent = t('copy_btn');
+    }
+  }
+
+  function syncThemeColorMeta() {
+    var meta = document.getElementById('themeColorMeta') || document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', state.theme === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
     }
   }
 
@@ -313,16 +548,17 @@
     if (!btn) return;
     if (state.theme === 'dark') {
       btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-      btn.setAttribute('aria-label', 'Switch to light theme');
+      btn.setAttribute('aria-label', t('aria_theme_to_light'));
     } else {
       btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
-      btn.setAttribute('aria-label', 'Switch to dark theme');
+      btn.setAttribute('aria-label', t('aria_theme_to_dark'));
     }
   }
 
   function applyTheme(theme, persist) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
+    syncThemeColorMeta();
     if (persist) {
       try { localStorage.setItem(THEME_KEY, state.theme); } catch (_) {}
     }
@@ -340,7 +576,7 @@
       var svg = mount.querySelector('svg');
       if (svg) {
         svg.setAttribute('role', 'img');
-        svg.setAttribute('aria-label', 'Android APK QR Code');
+        svg.setAttribute('aria-label', t('aria_apk_qr'));
         svg.removeAttribute('width');
         svg.removeAttribute('height');
       }
@@ -376,6 +612,16 @@
       if (el) el.setAttribute('href', binMap[plat]);
     });
 
+    var jsonLdEl = document.getElementById('appJsonLd');
+    if (jsonLdEl && jsonLdEl.textContent) {
+      try {
+        var ld = JSON.parse(jsonLdEl.textContent);
+        ld.softwareVersion = v.replace(/^v/, '');
+        ld.downloadUrl = 'https://github.com/' + REPO_SLUG + '/releases/tag/' + v;
+        jsonLdEl.textContent = JSON.stringify(ld, null, 2);
+      } catch (_) {}
+    }
+
     renderApkQr(apkUrl);
     renderCodeSnippet();
   }
@@ -385,6 +631,203 @@
     if (!pre) return;
     var snippets = getCodeSnippets(state.version);
     pre.textContent = snippets[state.activeCodeTab] || snippets.compose;
+  }
+
+  function positionLangMenu() {
+    var menu = document.getElementById('langMenu');
+    var trigger = document.getElementById('langTrigger');
+    if (!menu || menu.hidden) return;
+    menu.style.left = '';
+    menu.style.right = '0';
+    menu.style.transform = '';
+    menu.style.maxHeight = '';
+
+    var vh = window.innerHeight || document.documentElement.clientHeight || 320;
+    if (trigger) {
+      var triggerRect = trigger.getBoundingClientRect();
+      menu.style.maxHeight = Math.max(160, Math.floor(vh - triggerRect.bottom - 12)) + 'px';
+    }
+
+    var rect = menu.getBoundingClientRect();
+    var vw = document.documentElement.clientWidth || window.innerWidth || 320;
+    var pad = 8;
+    var dx = 0;
+
+    if (rect.left < pad) {
+      dx = pad - rect.left;
+    }
+    if (rect.right + dx > vw - pad) {
+      dx = (vw - pad) - rect.right;
+    }
+    if (rect.left + dx < pad) {
+      dx = pad - rect.left;
+    }
+
+    if (dx !== 0) {
+      menu.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+    }
+  }
+
+  function setLangMenuOpen(open, focusMode) {
+    var trigger = document.getElementById('langTrigger');
+    var menu = document.getElementById('langMenu');
+    if (!trigger || !menu) return;
+
+    state.langMenuOpen = Boolean(open);
+    trigger.setAttribute('aria-expanded', state.langMenuOpen ? 'true' : 'false');
+    menu.hidden = !state.langMenuOpen;
+
+    if (state.langMenuOpen) {
+      positionLangMenu();
+      var options = Array.prototype.slice.call(menu.querySelectorAll('[role="option"]'));
+      if (options.length) {
+        var target = null;
+        if (focusMode === 'first') {
+          target = options[0];
+        } else if (focusMode === 'last') {
+          target = options[options.length - 1];
+        } else {
+          target = menu.querySelector('[role="option"][aria-selected="true"]') || options[0];
+        }
+        if (target && focusMode !== 'none') {
+          target.focus();
+        }
+      }
+    } else {
+      menu.style.transform = '';
+      menu.style.maxHeight = '';
+      if (focusMode === 'restore') {
+        trigger.focus();
+      }
+    }
+  }
+
+  function syncMobileNavVisibility() {
+    var mainNav = document.getElementById('mainNav');
+    if (!mainNav) return;
+    if (isMobileNavViewport()) {
+      mainNav.hidden = !state.mobileMenuOpen;
+      setClassFlag(mainNav, 'open', state.mobileMenuOpen);
+      if (!state.mobileMenuOpen) {
+        mainNav.style.maxHeight = '';
+      }
+    } else {
+      state.mobileMenuOpen = false;
+      mainNav.hidden = false;
+      mainNav.classList.remove('open');
+      mainNav.style.maxHeight = '';
+    }
+    updateMobileMenuAria();
+  }
+
+  function setMobileMenuOpen(open, restoreFocus) {
+    var mainNav = document.getElementById('mainNav');
+    var menuBtn = document.getElementById('mobileMenuBtn');
+    var siteHeader = document.querySelector('.site-header');
+    if (!mainNav || !menuBtn) return;
+
+    if (!isMobileNavViewport()) {
+      state.mobileMenuOpen = false;
+      mainNav.hidden = false;
+      mainNav.classList.remove('open');
+      mainNav.style.maxHeight = '';
+      updateMobileMenuAria();
+      return;
+    }
+
+    state.mobileMenuOpen = Boolean(open);
+    mainNav.hidden = !state.mobileMenuOpen;
+    setClassFlag(mainNav, 'open', state.mobileMenuOpen);
+    updateMobileMenuAria();
+
+    if (state.mobileMenuOpen) {
+      if (siteHeader) {
+        var vh = window.innerHeight || document.documentElement.clientHeight || 320;
+        var headerRect = siteHeader.getBoundingClientRect();
+        mainNav.style.maxHeight = Math.max(160, Math.floor(vh - headerRect.bottom - 8)) + 'px';
+      }
+      var firstLink = mainNav.querySelector('a, button');
+      if (firstLink) {
+        firstLink.focus();
+      }
+    } else {
+      mainNav.style.maxHeight = '';
+      if (restoreFocus) {
+        menuBtn.focus();
+      }
+    }
+  }
+
+  function bindLangSwitcher() {
+    var switcher = document.getElementById('langSwitcher');
+    var trigger = document.getElementById('langTrigger');
+    var menu = document.getElementById('langMenu');
+    if (!switcher || !trigger || !menu) return;
+
+    var options = Array.prototype.slice.call(menu.querySelectorAll('[role="option"]'));
+
+    trigger.addEventListener('click', function () {
+      setLangMenuOpen(!state.langMenuOpen, state.langMenuOpen ? 'none' : 'selected');
+    });
+
+    trigger.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setLangMenuOpen(true, 'first');
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setLangMenuOpen(true, 'last');
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setLangMenuOpen(!state.langMenuOpen, state.langMenuOpen ? 'none' : 'selected');
+      }
+    });
+
+    options.forEach(function (opt, idx) {
+      opt.addEventListener('click', function () {
+        var lang = opt.getAttribute('data-lang');
+        applyI18n(lang, true);
+        setLangMenuOpen(false, 'restore');
+      });
+
+      opt.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          options[(idx + 1) % options.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          options[(idx - 1 + options.length) % options.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          options[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          options[options.length - 1].focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          var lang = opt.getAttribute('data-lang');
+          applyI18n(lang, true);
+          setLangMenuOpen(false, 'restore');
+        } else if (e.key === 'Tab') {
+          setLangMenuOpen(false, 'none');
+        }
+      });
+    });
+
+    // Capture-phase Escape: top-most popover consumes Escape first
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.langMenuOpen) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setLangMenuOpen(false, 'restore');
+      }
+    }, true);
+
+    document.addEventListener('click', function (e) {
+      if (state.langMenuOpen && !switcher.contains(e.target)) {
+        setLangMenuOpen(false, 'none');
+      }
+    });
   }
 
   function bindTabs() {
@@ -406,7 +849,7 @@
       });
       stagePanels.forEach(function (panel) {
         var active = panel.id === 'stage-' + targetId;
-        panel.classList.toggle('active', active);
+        setClassFlag(panel, 'active', active);
         panel.hidden = !active;
       });
       if (addrEl && addrMap[targetId]) {
@@ -419,9 +862,23 @@
         selectStage(tab.getAttribute('data-stage-target'));
       });
       tab.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        var nextIdx = -1;
+        var isGrid = isViewportMax(680);
+        if (e.key === 'ArrowRight') {
+          nextIdx = (idx + 1) % stageTabs.length;
+        } else if (e.key === 'ArrowLeft') {
+          nextIdx = (idx - 1 + stageTabs.length) % stageTabs.length;
+        } else if (e.key === 'ArrowDown' && isGrid) {
+          nextIdx = (idx + 2) % stageTabs.length;
+        } else if (e.key === 'ArrowUp' && isGrid) {
+          nextIdx = (idx - 2 + stageTabs.length) % stageTabs.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = stageTabs.length - 1;
+        }
+        if (nextIdx >= 0) {
           e.preventDefault();
-          var nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : stageTabs.length - 1)) % stageTabs.length;
           stageTabs[nextIdx].focus();
           selectStage(stageTabs[nextIdx].getAttribute('data-stage-target'));
         }
@@ -429,16 +886,106 @@
     });
 
     var codeTabs = Array.prototype.slice.call(document.querySelectorAll('.code-tab'));
-    codeTabs.forEach(function (tab) {
+    var codePanel = document.getElementById('codePanel');
+
+    function selectCodeTab(targetTab) {
+      if (!targetTab) return;
+      var key = targetTab.getAttribute('data-code-tab');
+      state.activeCodeTab = key;
+      codeTabs.forEach(function (tEl) {
+        var active = tEl === targetTab;
+        tEl.setAttribute('aria-selected', active ? 'true' : 'false');
+        tEl.setAttribute('tabindex', active ? '0' : '-1');
+      });
+      if (codePanel && targetTab.id) {
+        codePanel.setAttribute('aria-labelledby', targetTab.id);
+      }
+      renderCodeSnippet();
+    }
+
+    codeTabs.forEach(function (tab, idx) {
       tab.addEventListener('click', function () {
-        var key = tab.getAttribute('data-code-tab');
-        state.activeCodeTab = key;
-        codeTabs.forEach(function (tEl) {
-          tEl.setAttribute('aria-selected', tEl === tab ? 'true' : 'false');
-        });
-        renderCodeSnippet();
+        selectCodeTab(tab);
+      });
+      tab.addEventListener('keydown', function (e) {
+        var nextIdx = -1;
+        var isGrid = isViewportMax(560);
+        if (e.key === 'ArrowRight') {
+          nextIdx = (idx + 1) % codeTabs.length;
+        } else if (e.key === 'ArrowLeft') {
+          nextIdx = (idx - 1 + codeTabs.length) % codeTabs.length;
+        } else if (e.key === 'ArrowDown' && isGrid) {
+          nextIdx = (idx + 2) % codeTabs.length;
+        } else if (e.key === 'ArrowUp' && isGrid) {
+          nextIdx = (idx - 2 + codeTabs.length) % codeTabs.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = codeTabs.length - 1;
+        }
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          codeTabs[nextIdx].focus();
+          selectCodeTab(codeTabs[nextIdx]);
+        }
       });
     });
+  }
+
+  function fallbackCopyText(text) {
+    var prevFocus = document.activeElement;
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    var ok = false;
+    try {
+      ta.focus();
+      ta.select();
+      if (typeof ta.setSelectionRange === 'function') {
+        ta.setSelectionRange(0, text.length);
+      }
+      ok = document.execCommand('copy');
+    } catch (_) {
+      ok = false;
+    } finally {
+      if (ta.parentNode) {
+        ta.parentNode.removeChild(ta);
+      }
+    }
+    if (prevFocus && typeof prevFocus.focus === 'function') {
+      try { prevFocus.focus(); } catch (_) {}
+    }
+    return ok;
+  }
+
+  function copyTextRobust(text, onSuccess, onFailure) {
+    var tryFallback = function () {
+      if (fallbackCopyText(text)) {
+        onSuccess();
+      } else if (typeof onFailure === 'function') {
+        onFailure();
+      }
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        var res = navigator.clipboard.writeText(text);
+        if (res && typeof res.then === 'function') {
+          res.then(
+            function () { onSuccess(); },
+            function () { tryFallback(); }
+          );
+          return;
+        }
+      }
+    } catch (_) {
+      // Fall through to execCommand fallback
+    }
+    tryFallback();
   }
 
   function bindActions() {
@@ -449,69 +996,140 @@
       });
     }
 
-    var langSelect = document.getElementById('langSelect');
-    if (langSelect) {
-      langSelect.addEventListener('change', function () {
-        applyI18n(langSelect.value, true);
-      });
-    }
-
     var menuBtn = document.getElementById('mobileMenuBtn');
     var mainNav = document.getElementById('mainNav');
+    var siteHeader = document.querySelector('.site-header');
     if (menuBtn && mainNav) {
       menuBtn.addEventListener('click', function () {
-        var open = mainNav.classList.toggle('open');
-        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        setMobileMenuOpen(!state.mobileMenuOpen, false);
       });
-      mainNav.querySelectorAll('a').forEach(function (link) {
-        link.addEventListener('click', function () {
-          mainNav.classList.remove('open');
-          menuBtn.setAttribute('aria-expanded', 'false');
+
+      var navLinks = mainNav.querySelectorAll('a');
+      for (var i = 0; i < navLinks.length; i++) {
+        navLinks[i].addEventListener('click', function () {
+          setMobileMenuOpen(false, false);
         });
+      }
+
+      // Bubble-phase Escape closes mobile nav drawer only if language menu did not consume it
+      window.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !e.defaultPrevented && state.mobileMenuOpen) {
+          e.preventDefault();
+          setMobileMenuOpen(false, true);
+        }
       });
+
+      document.addEventListener('click', function (e) {
+        if (!state.mobileMenuOpen) return;
+        if (siteHeader && siteHeader.contains(e.target)) return;
+        setMobileMenuOpen(false, false);
+      });
+
+      if (siteHeader) {
+        siteHeader.addEventListener('focusout', function (e) {
+          if (!state.mobileMenuOpen) return;
+          if (e.relatedTarget && !siteHeader.contains(e.relatedTarget)) {
+            setMobileMenuOpen(false, false);
+          }
+        });
+      }
     }
+
+    window.addEventListener('resize', function () {
+      if (state.langMenuOpen) {
+        setLangMenuOpen(false, 'none');
+      }
+      syncMobileNavVisibility();
+    });
 
     var copyBtn = document.getElementById('copyCodeBtn');
     var copyLabel = document.getElementById('copyCodeLabel');
+    var copyStatusLive = document.getElementById('copyStatusLive');
     if (copyBtn && copyLabel) {
+      var showCopyFeedback = function (dictKey) {
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        var msg = t(dictKey);
+        copyLabel.setAttribute('data-copied-lock', '1');
+        copyLabel.textContent = msg;
+        if (copyStatusLive) {
+          copyStatusLive.textContent = msg;
+        }
+        copyResetTimer = setTimeout(function () {
+          copyLabel.removeAttribute('data-copied-lock');
+          copyLabel.textContent = t('copy_btn');
+          if (copyStatusLive) {
+            copyStatusLive.textContent = '';
+          }
+          copyResetTimer = null;
+        }, 1800);
+      };
+
       copyBtn.addEventListener('click', function () {
         var snippets = getCodeSnippets(state.version);
         var text = snippets[state.activeCodeTab] || snippets.compose;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).catch(function () {});
-        }
-        copyLabel.setAttribute('data-copied-lock', '1');
-        copyLabel.textContent = t('copied_btn');
-        setTimeout(function () {
-          copyLabel.removeAttribute('data-copied-lock');
-          copyLabel.textContent = t('copy_btn');
-        }, 1800);
+        copyTextRobust(
+          text,
+          function () { showCopyFeedback('copied_btn'); },
+          function () { showCopyFeedback('copy_fail_btn'); }
+        );
       });
     }
   }
 
   function syncLatestGitHubRelease() {
     if (typeof window.fetch !== 'function') return;
-    fetch('https://api.github.com/repos/' + REPO_SLUG + '/releases/latest', {
+    var settled = false;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeoutId = setTimeout(function () {
+      settled = true;
+      if (controller) {
+        try { controller.abort(); } catch (_) {}
+      }
+    }, 4500);
+
+    var clearTimer = function () {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    var fetchOpts = {
       headers: { 'Accept': 'application/vnd.github+json' }
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    };
+    if (controller) {
+      fetchOpts.signal = controller.signal;
+    }
+
+    fetch('https://api.github.com/repos/' + REPO_SLUG + '/releases/latest', fetchOpts)
+      .then(function (r) {
+        if (settled || !r || !r.ok) return null;
+        return r.json();
+      })
       .then(function (data) {
+        clearTimer();
+        if (settled) return;
+        settled = true;
         if (data && typeof data.tag_name === 'string' && /^v\d+\.\d+\.\d+$/.test(data.tag_name)) {
           updateVersionLinks(data.tag_name);
         }
       })
-      .catch(function () {});
+      .catch(function () {
+        settled = true;
+        clearTimer();
+      });
   }
 
   function init() {
     var currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
     state.theme = currentTheme === 'dark' ? 'dark' : 'light';
-    renderThemeIcon();
+    syncThemeColorMeta();
 
     var initialLang = detectInitialLang();
     applyI18n(initialLang, false);
 
+    syncMobileNavVisibility();
+    bindLangSwitcher();
     bindTabs();
     bindActions();
     updateVersionLinks(DEFAULT_VERSION);
