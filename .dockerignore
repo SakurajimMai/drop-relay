@@ -3,6 +3,7 @@
 .env
 .env.*
 !.env.example
+android/
 data/
 mysql-data/
 drop-relay

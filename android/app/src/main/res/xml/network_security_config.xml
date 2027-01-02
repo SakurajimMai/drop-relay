@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Supports self-hosted LAN/IP HTTP DropRelay servers (e.g. http://154.88.65.173:8090 or 192.168.x.x) as well as standard HTTPS domains -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
