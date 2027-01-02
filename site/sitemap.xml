@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://sakurajimmai.github.io/drop-relay/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://sakurajimmai.github.io/drop-relay/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://sakurajimmai.github.io/drop-relay/?lang=zh-CN"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://sakurajimmai.github.io/drop-relay/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://sakurajimmai.github.io/drop-relay/?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://sakurajimmai.github.io/drop-relay/?lang=ko"/>
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://sakurajimmai.github.io/drop-relay/?lang=zh-TW"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://sakurajimmai.github.io/drop-relay/?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://sakurajimmai.github.io/drop-relay/?lang=fr"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://sakurajimmai.github.io/drop-relay/?lang=de"/>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

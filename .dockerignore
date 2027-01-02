@@ -4,6 +4,8 @@
 .env.*
 !.env.example
 android/
+site/
+.github/
 data/
 mysql-data/
 drop-relay

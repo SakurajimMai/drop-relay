@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>DropRelay 官方网站 — 免登录大文件加密中转 · 局域网 P2P 飞传 · 原生 Android 与 MCP 服务</title>
+  <meta name="description" content="单二进制零 CGO 自建文件中转与局域网 WebRTC 直传中心：支持单文件 2GB 分片续传、AES-256-GCM 端到端零知识加密、6 合 1 多云存储（Local/S3/B2/R2/OSS/COS/SFTP）、原生 Android 客户端与 AI MCP 协议。">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://sakurajimmai.github.io/drop-relay/">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+
+  <!-- Open Graph & Social Card -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DropRelay">
+  <meta property="og:title" content="DropRelay — 免登录跨端加密中转与局域网 WebRTC P2P 飞传中心">
+  <meta property="og:description" content="单二进制零 CGO 自建文件中转、AES-256-GCM 端到端加密、6 合 1 多云对象存储、纯原生 Android 客户端与 AI MCP 服务。">
+  <meta property="og:url" content="https://sakurajimmai.github.io/drop-relay/">
+  <meta property="og:image" content="https://sakurajimmai.github.io/drop-relay/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="DropRelay — Zero-Login Encrypted File Relay &amp; LAN WebRTC P2P Hub">
+  <meta name="twitter:description" content="Single-binary zero-CGO file/image/text relay, AES-256-GCM E2EE, 6-in-1 cloud storage, native Android app &amp; AI MCP server.">
+  <meta name="twitter:image" content="https://sakurajimmai.github.io/drop-relay/assets/og-image.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "DropRelay",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Linux, macOS, Windows, Android, Web",
+    "softwareVersion": "1.2.12",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://sakurajimmai.github.io/drop-relay/",
+    "downloadUrl": "https://github.com/SakurajimMai/drop-relay/releases/latest",
+    "codeRepository": "https://github.com/SakurajimMai/drop-relay",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('droprelay_site_theme');
+        document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Sticky Frosted Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <a href="#" class="brand-link" aria-label="DropRelay Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 13 5-5 5 5"/><path d="M12 8v11"/><path d="M6 21h12" opacity="0.65"/>
+            </svg>
+          </span>
+          <span>Drop<span class="brand-tld">Relay</span></span>
+        </a>
+        <a href="https://github.com/SakurajimMai/drop-relay/releases/latest" target="_blank" rel="noopener" class="version-chip tabular" data-version-text>v1.2.12</a>
+      </div>
+
+      <nav class="main-nav" id="mainNav" aria-label="Primary">
+        <a href="#features" class="nav-link" data-i18n="nav_features">核心架构</a>
+        <a href="#downloads" class="nav-link" data-i18n="nav_downloads">多端下载</a>
+        <a href="#deploy" class="nav-link" data-i18n="nav_deploy">极速部署</a>
+        <a href="#compare" class="nav-link" data-i18n="nav_compare">方案对比</a>
+      </nav>
+
+      <div class="header-actions">
+        <select id="langSelect" class="lang-select" aria-label="Language">
+          <option value="zh-CN">简体中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+        </select>
+
+        <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Switch theme"></button>
+
+        <a href="https://github.com/SakurajimMai/drop-relay" target="_blank" rel="noopener" class="icon-btn" aria-label="GitHub Repository" title="GitHub">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+          </svg>
+        </a>
+
+        <a href="https://www.denlu.top" target="_blank" rel="noopener" class="btn btn-solid btn-sm header-cta-desktop">
+          <span data-i18n="nav_live_btn">打开在线正式站</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+        </a>
+
+        <button type="button" class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Menu" aria-expanded="false" aria-controls="mainNav">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + Interactive Kettu Product Window -->
+    <section class="hero-section">
+      <div class="container">
+        <div class="hero-top">
+          <div class="eyebrow-pill">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span data-i18n="hero_eyebrow">MIT 开源 · 纯 Go 零 CGO 单二进制 + 纯原生 Kotlin Android 客户端</span>
+          </div>
+
+          <h1 class="hero-title">
+            <span data-i18n="hero_title_1">免登录跨端文件加密中转与 </span><span class="hero-title-accent" data-i18n="hero_title_accent">局域网 P2P 飞传中心</span>
+          </h1>
+
+          <p class="hero-subtitle" data-i18n="hero_sub">
+            集大文件分片断点续传、剪贴板原图画廊、阅后即焚文本、零落盘 WebRTC 跨屏直传、6 合 1 多云对象存储与 AI MCP 协议于一体。密钥与二维码全程本地生成，到期物理零覆写销毁。
+          </p>
+
+          <div class="hero-cta-row">
+            <a href="https://www.denlu.top" target="_blank" rel="noopener" class="btn btn-solid">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span data-i18n="cta_live">立即在线体验 (denlu.top)</span>
+            </a>
+
+            <a href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_android.apk" data-apk-link class="btn btn-fox">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="cta_apk">下载 Android 客户端 (.apk)</span>
+            </a>
+
+            <a href="https://github.com/SakurajimMai/drop-relay" target="_blank" rel="noopener" class="btn btn-outline">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+              <span data-i18n="cta_github">GitHub 源码仓库</span>
+            </a>
+          </div>
+
+          <div class="hero-meta-strip">
+            <span class="meta-item">✓ <span data-i18n="meta_1">0 外部 CDN 依赖</span></span>
+            <span class="meta-item">✓ <span data-i18n="meta_2">AES-256-GCM 零知识加密</span></span>
+            <span class="meta-item">✓ <span data-i18n="meta_3">8 种界面语言静默跟随</span></span>
+            <span class="meta-item">✓ <span data-i18n="meta_4">SQLite WAL / MySQL 双引擎</span></span>
+          </div>
+        </div>
+
+        <!-- Interactive Window Showcase -->
+        <div class="stage-window">
+          <div class="window-chrome">
+            <div class="chrome-dots" aria-hidden="true">
+              <span class="chrome-dot d-red"></span>
+              <span class="chrome-dot d-amber"></span>
+              <span class="chrome-dot d-green"></span>
+            </div>
+
+            <div class="chrome-address">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span id="chromeAddrText">https://www.denlu.top/pan</span>
+            </div>
+
+            <div class="stage-tablist" role="tablist" aria-label="Product Capabilities">
+              <button type="button" class="stage-tab" role="tab" aria-selected="true" aria-controls="stage-relay" data-stage-target="relay" data-i18n="tab_relay">01 加密文件中转</button>
+              <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="stage-p2p" data-stage-target="p2p" tabindex="-1" data-i18n="tab_p2p">02 局域网 WebRTC 飞传</button>
+              <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="stage-android" data-stage-target="android" tabindex="-1" data-i18n="tab_android">03 原生 Android 端</button>
+              <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="stage-mcp" data-stage-target="mcp" tabindex="-1" data-i18n="tab_mcp">04 AI Agent MCP</button>
+            </div>
+          </div>
+
+          <div class="stage-body">
+            <!-- Tab 1: Encrypted Relay -->
+            <div class="stage-panel active" id="stage-relay" role="tabpanel">
+              <div class="preview-card">
+                <div class="preview-head">
+                  <span class="preview-badge green" data-i18n="st1_badge">DRE2EE01 端到端加密已就绪</span>
+                  <span class="tabular" style="font-family: var(--font-mono); font-size: 0.76rem; color: var(--kt-muted);">Backblaze B2 · S3</span>
+                </div>
+
+                <div class="mock-dropzone">
+                  <div class="mock-file-row">
+                    <span style="font-weight: 650; font-family: var(--font-mono);">release-dataset.tar.zst</span>
+                    <span class="tabular" style="font-family: var(--font-mono); color: var(--kt-muted);">1.48 GB · 32 MiB/chunk</span>
+                  </div>
+                  <div class="mock-progress-bar" aria-hidden="true"><div class="mock-progress-fill"></div></div>
+                  <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.74rem; color: var(--kt-muted);">
+                    <span>SHA-256 ✓ · AES-256-GCM</span>
+                    <span class="tabular">100% · Committed</span>
+                  </div>
+                </div>
+
+                <div class="pin-showcase-box">
+                  <div>
+                    <div style="font-size: 0.75rem; color: var(--kt-muted);" data-i18n="st1_pin_label">6 位提取码（#key 仅保留在本地锚点）</div>
+                    <div class="pin-digits tabular">206 841</div>
+                  </div>
+                  <span class="preview-badge fox">#key=LocalOnly</span>
+                </div>
+              </div>
+
+              <div class="stage-explain">
+                <h3 data-i18n="st1_title">2GB+ 分片续传与浏览器/移动端互通零知识加密</h3>
+                <p data-i18n="st1_desc">支持 8→32 MiB 自适应双缓冲分片与逐片 SHA-256 校验，天然穿透 Cloudflare 100MB 单请求限制；加密模式下文件名、文本与文件流均在客户端完成 AES-256-GCM 封装，服务端与对象存储仅落盘密文。</p>
+                <div class="spec-pills">
+                  <span class="spec-pill">8→32 MiB Adaptive Chunks</span>
+                  <span class="spec-pill">DRM1 / DRT1 / DRE2EE01</span>
+                  <span class="spec-pill">Local SVG/ZXing QR</span>
+                  <span class="spec-pill">TTL 1m – 7d</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: LAN WebRTC P2P -->
+            <div class="stage-panel" id="stage-p2p" role="tabpanel" hidden>
+              <div class="preview-card">
+                <div class="preview-head">
+                  <span class="preview-badge">WebRTC DataChannel · vitoolbox-p2p</span>
+                  <span class="preview-badge green">0 Disk Writes</span>
+                </div>
+
+                <div class="p2p-mesh-box">
+                  <div class="p2p-node">
+                    <div class="p2p-node-title">AmberFalcon</div>
+                    <div class="p2p-node-sub">macOS · Desktop</div>
+                  </div>
+                  <div class="p2p-pipe">
+                    <span>◄══ 60 KiB Frames ══►</span>
+                    <span>DTLS 1.3 · P2P Direct</span>
+                  </div>
+                  <div class="p2p-node">
+                    <div class="p2p-node-title">SwiftOtter</div>
+                    <div class="p2p-node-sub">Android 15 · APK</div>
+                  </div>
+                </div>
+
+                <div class="mock-file-row">
+                  <span style="font-family: var(--font-mono); font-size: 0.8rem;">0x44 0x52 0x01 · ACK Confirmed</span>
+                  <span class="tabular" style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--kt-green);">3.84 MiB Read-Ahead</span>
+                </div>
+              </div>
+
+              <div class="stage-explain">
+                <h3 data-i18n="st2_title">同 Wi-Fi 自动发现，60KiB 原生二进制帧点对点直传</h3>
+                <p data-i18n="st2_desc">基于 W3C Perfect Negotiation 建立有序 DataChannel，支持先确认后接收握手、180 秒手机息屏重连缓冲，并在跨对称 NAT 阻断时自动无缝降级至零落盘内存流中继。</p>
+                <div class="spec-pills">
+                  <span class="spec-pill">CF-Connecting-IP LAN Grouping</span>
+                  <span class="spec-pill">Confirm-to-Receive ACK</span>
+                  <span class="spec-pill">180s Screen-Off Grace</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Native Android Client -->
+            <div class="stage-panel" id="stage-android" role="tabpanel" hidden>
+              <div class="preview-card" style="align-items: center;">
+                <div class="android-phone-mock">
+                  <div class="phone-Notch" aria-hidden="true"></div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <span style="font-weight: 800; font-size: 0.86rem;">Drop<span style="color: var(--kt-fox);">Relay</span></span>
+                    <span class="preview-badge green" style="font-size: 0.68rem;">denlu.top · 42ms</span>
+                  </div>
+                  <div class="mock-file-row" style="margin-bottom: 8px; font-size: 0.76rem;">
+                    <span>AES-256-GCM E2EE</span>
+                    <span style="color: var(--kt-fox); font-weight: 700;">ON</span>
+                  </div>
+                  <div class="mock-file-row" style="font-size: 0.76rem;">
+                    <span>ACTION_SEND Share</span>
+                    <span style="font-family: var(--font-mono);">Ready</span>
+                  </div>
+                  <div class="phone-tabs">
+                    <span class="active">Relay</span>
+                    <span>Extract</span>
+                    <span>P2P</span>
+                    <span>Board</span>
+                    <span>Nodes</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="stage-explain">
+                <h3 data-i18n="st3_title">100% 纯原生 Kotlin + Jetpack Compose 打造，拒绝套壳 WebView</h3>
+                <p data-i18n="st3_desc">完整复刻 Kettu 浅/深双主题设计语言，内置快传、取件、WebRTC 飞传、反馈墙与多节点测速切换五大工作区，支持系统分享菜单直投、CameraX 离线二维码扫描与 Android Keystore 硬件级凭据保护。</p>
+                <div class="spec-pills">
+                  <span class="spec-pill">Kotlin 2.2 + Compose M3</span>
+                  <span class="spec-pill">minSdk 26 – targetSdk 36</span>
+                  <span class="spec-pill">CameraX + ZXing Offline</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 4: AI Agent MCP -->
+            <div class="stage-panel" id="stage-mcp" role="tabpanel" hidden>
+              <div class="preview-card" style="background: var(--kt-code-bg); color: var(--kt-code-ink);">
+                <div class="preview-head">
+                  <span class="preview-badge fox">MCP 2025-03-26 · Streamable HTTP</span>
+                  <span style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--kt-code-muted);">POST /mcp</span>
+                </div>
+                <pre style="margin: 0; font-family: var(--font-mono); font-size: 0.77rem; line-height: 1.6; overflow-x: auto;"><code>{
+  "tools": [
+    "relay_create_text",
+    "relay_upload_files",
+    "relay_inspect_code",
+    "relay_extract_text",
+    "relay_destroy_item",
+    "relay_server_status"
+  ]
+}</code></pre>
+              </div>
+
+              <div class="stage-explain">
+                <h3 data-i18n="st4_title">原生内置三模式 MCP 协议，让 AI 助手直接收发文件与密文</h3>
+                <p data-i18n="st4_desc">单端口同时原生支持 Streamable HTTP (/mcp)、HTTP+SSE (/mcp/sse) 与本地命令行 Stdio 代理 (-mcp-stdio)，支持在管理后台启用 Bearer Token 强制鉴权与调用频次审计。</p>
+                <div class="spec-pills">
+                  <span class="spec-pill">Streamable HTTP /mcp</span>
+                  <span class="spec-pill">SSE /mcp/sse</span>
+                  <span class="spec-pill">CLI -mcp-stdio</span>
+                  <span class="spec-pill">Bearer Token Auth</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Asymmetric 12-Col Bento Architecture Grid -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="sec_arch_kicker">ARCHITECTURE &amp; SECURITY</span>
+          <h2 class="section-title" data-i18n="sec_arch_title">为隐私、高吞吐与极简自建而生的工程架构</h2>
+          <p class="section-desc" data-i18n="sec_arch_desc">每一处存储、网络与加密细节均经过生产级打磨，既能跑在 512MB 内存的轻量云主机上，也能挂载对象存储承载 TB 级公网中转。</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-7">
+            <div>
+              <span class="bento-icon fox" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <h3 data-i18n="b1_title">客户端零知识加密与纯本地离线二维码</h3>
+              <p data-i18n="b1_desc">采用 NIST SP 800-38D AES-256-GCM 4MiB 分段认证加密（DRE2EE01），解密密钥通过 URL #key= 片段传递且永不发往服务端；分享二维码由浏览器 Canvas/SVG 或 Android ZXing 在本地直接渲染，彻底杜绝二维码接口泄密。</p>
+            </div>
+            <div class="crypto-pipeline">
+              <span class="crypto-step">Plaintext</span>
+              <span>→</span>
+              <span class="crypto-step">Local AES-256-GCM</span>
+              <span>→</span>
+              <span class="crypto-step">DRE2EE01 Ciphertext (B2/S3)</span>
+              <span>·</span>
+              <span class="crypto-step" style="color: var(--kt-fox);">#key= Never Sent</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-5">
+            <div>
+              <span class="bento-icon blue" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </span>
+              <h3 data-i18n="b2_title">Linux sendfile 零拷贝与双缓冲极速传输</h3>
+              <p data-i18n="b2_desc">服务端内置 512KiB 缓冲池、Linux 内核态 sendfile(2) 零拷贝直出与 flate.BestSpeed 流式 ZIP 打包；前端与 Android 端预读下一分片并自适应扩窗至 32MiB，跑满千兆带宽。</p>
+            </div>
+            <div class="storage-tags">
+              <span class="storage-tag">sendfile(2) Zero-Copy</span>
+              <span class="storage-tag">8→32 MiB Prefetch</span>
+              <span class="storage-tag">O(1) Local Commit</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4">
+            <div>
+              <span class="bento-icon green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+              </span>
+              <h3 data-i18n="b3_title">6 合 1 多云存储后台热切换</h3>
+              <p data-i18n="b3_desc">原生集成 Local 本地磁盘、AWS S3 / Backblaze B2、Cloudflare R2、阿里云 OSS、腾讯云 COS 与 SSH/SFTP，在管理控制台一键读写探针测试并无损热切换。</p>
+            </div>
+            <div class="storage-tags">
+              <span class="storage-tag">Local</span>
+              <span class="storage-tag">S3 / B2</span>
+              <span class="storage-tag">Cloudflare R2</span>
+              <span class="storage-tag">OSS</span>
+              <span class="storage-tag">COS</span>
+              <span class="storage-tag">SFTP</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4">
+            <div>
+              <span class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <h3 data-i18n="b4_title">隐身管理入口与 Cloudflare 真实 IP 防护</h3>
+              <p data-i18n="b4_desc">彻底禁用 /admin（固定返回 404 防扫描器探测），内置 Cloudflare 官方 22 组 IPv4/IPv6 边缘网段白名单提取真实访客 IP，精准执行单 IP 四维配额与指数退避防爆破。</p>
+            </div>
+            <div class="storage-tags">
+              <span class="storage-tag">/admin → 404</span>
+              <span class="storage-tag">CF-Connecting-IP</span>
+              <span class="storage-tag">4D IP Quotas</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4">
+            <div>
+              <span class="bento-icon fox" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              </span>
+              <h3 data-i18n="b5_title">到期物理零覆写擦除与阅后即焚租约</h3>
+              <p data-i18n="b5_desc">支持 Peek→Extract 二段式防聊天软件链接预抓取误焚毁机制；一旦达到下载上限或有效期，本地文件先执行零字节物理覆写再删除，云端 B2/S3 对象同步彻底销毁。</p>
+            </div>
+            <div class="storage-tags">
+              <span class="storage-tag">Peek → Extract</span>
+              <span class="storage-tag">Zero-Overwrite</span>
+              <span class="storage-tag">15s Auto-GC</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Multi-Platform Downloads + Local SVG QR Code -->
+    <section class="section" id="downloads">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="sec_dl_kicker">MULTI-PLATFORM RELEASES</span>
+          <h2 class="section-title" data-i18n="sec_dl_title">全平台客户端与单二进制服务端下载</h2>
+          <p class="section-desc" data-i18n="sec_dl_desc">所有发布产物均由 GitHub Actions 自动编译、RSA-4096 v2/v3 签名并附带 SHA-256 校验清单。</p>
+        </div>
+
+        <div class="downloads-layout">
+          <div class="apk-spotlight">
+            <div>
+              <span class="preview-badge fox" data-i18n="apk_badge">Android 8.0+ · 纯原生 Compose</span>
+              <h3 style="margin: 12px 0 8px; font-family: var(--font-display); font-size: 1.4rem; font-weight: 820;" data-i18n="apk_title">DropRelay Android 客户端</h3>
+              <p style="margin: 0 0 18px; color: var(--kt-text); font-size: 0.91rem;" data-i18n="apk_desc">
+                开箱预置正式服 https://www.denlu.top，同时支持自由添加、测速切换任意自建 DropRelay 服务器节点。支持 arm64-v8a / armeabi-v7a / x86_64。
+              </p>
+              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <a href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_android.apk" data-apk-link class="btn btn-fox">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span data-i18n="apk_dl_btn">直接下载签名 APK</span>
+                  <span class="tabular" style="font-family: var(--font-mono); font-size: 0.78rem; opacity: 0.9;" data-version-text>v1.2.12</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="apk-qr-frame">
+              <div class="apk-qr-box" id="apkQrMount" aria-label="APK Download QR"></div>
+              <div class="apk-qr-caption" data-i18n="apk_qr_label">手机相机扫码直装 APK</div>
+            </div>
+          </div>
+
+          <div class="binary-matrix">
+            <div>
+              <h3 style="margin: 0 0 6px; font-family: var(--font-display); font-size: 1.15rem; font-weight: 780;" data-i18n="server_bin_title">服务端单二进制静态包 (Zero-CGO)</h3>
+              <p style="margin: 0 0 14px; font-size: 0.86rem; color: var(--kt-text);" data-i18n="server_bin_sub">解压即运行，内嵌完整 8 语种前端、管理后台与纯 Go SQLite 引擎：</p>
+              <div class="binary-grid">
+                <a class="binary-item" data-bin="linux_amd64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_linux_amd64.tar.gz">
+                  <span>Linux x86_64</span><span class="binary-arch">.tar.gz</span>
+                </a>
+                <a class="binary-item" data-bin="linux_arm64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_linux_arm64.tar.gz">
+                  <span>Linux ARM64</span><span class="binary-arch">.tar.gz</span>
+                </a>
+                <a class="binary-item" data-bin="darwin_arm64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_darwin_arm64.tar.gz">
+                  <span>macOS Silicon</span><span class="binary-arch">arm64</span>
+                </a>
+                <a class="binary-item" data-bin="darwin_amd64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_darwin_amd64.tar.gz">
+                  <span>macOS Intel</span><span class="binary-arch">amd64</span>
+                </a>
+                <a class="binary-item" data-bin="windows_amd64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_windows_amd64.zip">
+                  <span>Windows x64</span><span class="binary-arch">.zip</span>
+                </a>
+                <a class="binary-item" data-bin="windows_arm64" href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_windows_arm64.zip">
+                  <span>Windows ARM64</span><span class="binary-arch">.zip</span>
+                </a>
+              </div>
+            </div>
+
+            <a href="https://github.com/SakurajimMai/drop-relay/releases/latest" target="_blank" rel="noopener" style="font-size: 0.82rem; font-weight: 650; color: var(--kt-blue);" data-i18n="all_releases_link">
+              查看全部发行版与 SHA-256 校验文件 (checksums.txt) →
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 30-Second Self-Hosting & MCP Quickstart -->
+    <section class="section section-alt" id="deploy">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="sec_dep_kicker">30-SECOND SELF-HOSTING</span>
+          <h2 class="section-title" data-i18n="sec_dep_title">30 秒私有化部署与 AI 客户端接入</h2>
+          <p class="section-desc" data-i18n="sec_dep_desc">官方多架构镜像同步发布于 GHCR（linux/amd64 与 linux/arm64），首次启动自动生成随机高熵隐身后台路径与 16 位强密码。</p>
+        </div>
+
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <div class="code-tabs" role="tablist" aria-label="Deployment Modes">
+              <button type="button" class="code-tab" role="tab" aria-selected="true" data-code-tab="compose">Docker Compose</button>
+              <button type="button" class="code-tab" role="tab" aria-selected="false" data-code-tab="docker">Docker CLI</button>
+              <button type="button" class="code-tab" role="tab" aria-selected="false" data-code-tab="binary">Static Binary</button>
+              <button type="button" class="code-tab" role="tab" aria-selected="false" data-code-tab="mcp">MCP JSON</button>
+            </div>
+
+            <button type="button" class="copy-code-btn" id="copyCodeBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span id="copyCodeLabel" data-i18n="copy_btn">复制代码</span>
+            </button>
+          </div>
+          <pre class="terminal-pre"><code id="codePre"></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison Matrix -->
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="sec_cmp_kicker">WHY DROPRELAY</span>
+          <h2 class="section-title" data-i18n="sec_cmp_title">为什么选择 DropRelay？</h2>
+        </div>
+
+        <div class="compare-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th data-i18n="cmp_col_dim">能力维度</th>
+                <th class="highlight-col" data-i18n="cmp_col_dr">DropRelay (本项目)</th>
+                <th data-i18n="cmp_col_cloud">传统登录网盘</th>
+                <th data-i18n="cmp_col_p2p">纯网页 P2P 工具</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="font-weight: 650;" data-i18n="cmp_r1_k">异步离线暂存 + 实时局域网直传</td>
+                <td class="highlight-col" data-i18n="cmp_r1_dr">双模式合一（对方不在线也能凭 6 位码提取）</td>
+                <td data-i18n="cmp_r1_c">仅中心化存储（强制注册登录）</td>
+                <td data-i18n="cmp_r1_p">必须双方同时在线保持页面打开</td>
+              </tr>
+              <tr>
+                <td style="font-weight: 650;" data-i18n="cmp_r2_k">端到端零知识加密与离线二维码</td>
+                <td class="highlight-col" data-i18n="cmp_r2_dr">AES-256-GCM 客户端加密，#key 与二维码永不触网</td>
+                <td data-i18n="cmp_r2_c">服务端持有明文并扫描内容</td>
+                <td data-i18n="cmp_r2_p">仅传输层 DTLS，无离线加密托管</td>
+              </tr>
+              <tr>
+                <td style="font-weight: 650;" data-i18n="cmp_r3_k">多云存储后端与私有部署成本</td>
+                <td class="highlight-col" data-i18n="cmp_r3_dr">单二进制 ~20MB 内存，支持 Local/S3/B2/R2/OSS/COS/SFTP</td>
+                <td data-i18n="cmp_r3_c">重型微服务依赖（Redis/PostgreSQL/Java 等）</td>
+                <td data-i18n="cmp_r3_p">通常无持久化存储或需额外部署信令组件</td>
+              </tr>
+              <tr>
+                <td style="font-weight: 650;" data-i18n="cmp_r4_k">原生移动 App 与 AI MCP 生态</td>
+                <td class="highlight-col" data-i18n="cmp_r4_dr">纯原生 Jetpack Compose APK + 内置三模式 /mcp 服务</td>
+                <td data-i18n="cmp_r4_c">体积臃肿客户端，无自建 MCP 接口</td>
+                <td data-i18n="cmp_r4_p">仅网页端，不支持系统级分享菜单与 AI 调用</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="section" style="padding-top: 12px;">
+      <div class="container">
+        <div class="cta-banner">
+          <h2 data-i18n="bottom_title">即刻在线体验，或在你的服务器上 30 秒完成自建</h2>
+          <p data-i18n="bottom_desc">完全开源免费（MIT 协议），无追踪脚本、无广告、无账号绑定。</p>
+          <div class="hero-cta-row" style="margin-bottom: 0;">
+            <a href="https://www.denlu.top" target="_blank" rel="noopener" class="btn btn-solid" data-i18n="cta_live">立即在线体验 (denlu.top)</a>
+            <a href="https://github.com/SakurajimMai/drop-relay/releases/download/v1.2.12/drop-relay_v1.2.12_android.apk" data-apk-link class="btn btn-fox" data-i18n="cta_apk">下载 Android 客户端 (.apk)</a>
+            <a href="https://github.com/SakurajimMai/drop-relay" target="_blank" rel="noopener" class="btn btn-outline" data-i18n="cta_github">GitHub 源码仓库</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span data-i18n="footer_copy">MIT License · DropRelay 开源跨端加密中转与飞传中心</span>
+      <div class="footer-links">
+        <a href="https://www.denlu.top" target="_blank" rel="noopener">denlu.top</a>
+        <a href="https://www.denlu.top/docs" target="_blank" rel="noopener" data-i18n="footer_docs">在线使用文档</a>
+        <a href="https://github.com/SakurajimMai/drop-relay/releases" target="_blank" rel="noopener" data-i18n="footer_releases">历史版本与下载</a>
+        <a href="https://github.com/SakurajimMai/drop-relay/issues" target="_blank" rel="noopener" data-i18n="footer_issues">问题反馈</a>
+        <a href="https://github.com/SakurajimMai/drop-relay" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./qrcode.js"></script>
+  <script src="./site.js"></script>
+</body>
+</html>

@@ -15,6 +15,12 @@
 </p>
 
 <p>
+  <a href="https://sakurajimmai.github.io/drop-relay/"><b>🌐 官方网站 (Official Website)</b></a> &nbsp;·&nbsp;
+  <a href="https://www.denlu.top"><b>🚀 在线正式站 (denlu.top)</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/SakurajimMai/drop-relay/releases/latest"><b>📱 Android 客户端下载</b></a>
+</p>
+
+<p>
   <b>简体中文</b> &nbsp;·&nbsp; <a href="./README.en.md">English</a>
 </p>
 

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sakurajimmai.github.io/drop-relay/sitemap.xml
